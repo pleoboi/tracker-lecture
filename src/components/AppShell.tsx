@@ -7,9 +7,9 @@ import { useAuth } from "../lib/auth-context";
 import ChatPopup, { ChatButton } from "./ChatPopup";
 import { supabase } from "../lib/supabase";
 import type { Book } from "../lib/types";
-import GuideModal from "./GuideModal";
+import GuidedTour from "./GuidedTour";
 import WhatsNewModal from "./WhatsNewModal";
-import ProfileSetupModal from "./ProfileSetupModal";
+import { WHATS_NEW_VERSION, TOURS } from "../lib/guide-content";
 import ReferralPromptModal from "./ReferralPromptModal";
 import AddBookModal from "./AddBookModal";
 import LogReadingModal from "./LogReadingModal";
@@ -22,9 +22,6 @@ import { userUniverses, universeRedirect } from "../lib/universes";
 
 type NavItem = { name: string; href: string; icon: React.ReactNode; shortName?: string };
 
-// Incrémenter pour refaire apparaître le rappel "Nouveautés" (une fois par
-// compte déjà en place) après un prochain lot de fonctionnalités.
-const WHATS_NEW_VERSION = "2026-11-quiz-stats-chat";
 
 const allNavItems: NavItem[] = [
   {
@@ -113,7 +110,8 @@ const mangaDesktopNavItems = [mangaHomeItem, mangaCommunityItem, mangaStatsItem,
 const mangaMobileNavLeft  = [mangaHomeItem, mangaCommunityItem];
 const mangaMobileNavRight = [mangaStatsItem, allNavItems[5]];
 
-const NO_SHELL_PATHS = ["/login", "/register", "/", "/email-sent"];
+// Pages publiques : elles ont leur propre en-tête et pied de page (SiteChrome)
+const NO_SHELL_PATHS = ["/login", "/register", "/", "/email-sent", "/bienvenue", "/faq", "/conditions", "/confidentialite", "/mentions-legales"];
 
 function isActive(pathname: string, href: string) {
   if (href === "/accueil") return pathname === "/accueil";
@@ -247,6 +245,7 @@ function ModeSwitch({ manga, compact = false }: { manga: boolean; compact?: bool
     <div
       role="tablist"
       aria-label="Basculer entre livres et manga"
+      data-tour="mode"
       className={`flex items-center rounded-full border border-line bg-card p-0.5 ${manga ? "border-2 border-ink" : ""}`}
     >
       {options.map((o) => (
@@ -298,6 +297,7 @@ function MobileTopBar({
         <ModeSwitch manga={manga} compact />
         <button
           onClick={onGuide}
+          data-tour="guide"
           aria-label="Guide d'utilisation"
           className="hidden h-8 w-8 items-center justify-center rounded-full border border-line bg-card text-xs font-bold text-muted min-[400px]:flex"
         >
@@ -370,6 +370,7 @@ function TopBar({
               <Link
                 key={resolved.href}
                 href={resolved.href}
+                data-tour={`nav:${resolved.href}`}
                 className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-[13px] font-medium"
                 style={{
                   background: active ? "color-mix(in srgb, var(--color-violet) 12%, transparent)" : "transparent",
@@ -391,6 +392,7 @@ function TopBar({
         <div className="flex items-center gap-2">
           <button
             onClick={onGuide}
+          data-tour="guide"
             title="Guide d'utilisation"
             className="flex h-8 w-8 items-center justify-center rounded-full border border-line bg-card text-sm font-bold text-muted transition-colors hover:border-violet hover:text-violet-deep"
           >
@@ -425,6 +427,7 @@ function NavLink({ item, pathname }: { item: NavItem; pathname: string }) {
     <Link
       href={item.href}
       aria-label={item.shortName ?? item.name}
+      data-tour={`nav:${item.href}`}
       className="flex flex-1 flex-col items-center py-1"
       style={{ transition: "opacity 0.18s cubic-bezier(0.32,0.72,0,1)" }}
     >
@@ -489,6 +492,7 @@ function BottomNav({ pathname, onPlus, userId, manga }: { pathname: string; onPl
           <button
             onClick={onPlus}
             aria-label="Actions rapides"
+            data-tour="plus"
             className="-mt-6 flex h-[52px] w-[52px] items-center justify-center rounded-full bg-violet"
             style={{
               boxShadow: "0 6px 20px color-mix(in srgb, var(--color-violet) 55%, transparent), 0 2px 6px color-mix(in srgb, var(--color-violet) 30%, transparent)",
@@ -533,7 +537,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }, [user, pathname, router]);
   const [showGuide, setShowGuide] = useState(false);
   const [showWhatsNew, setShowWhatsNew] = useState(false);
-  const [showProfileSetup, setShowProfileSetup] = useState(false);
   const [showReferralPrompt, setShowReferralPrompt] = useState(false);
   const [showActionMenu, setShowActionMenu] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
@@ -620,10 +623,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     const hasSeen = (data as { has_seen_onboarding?: boolean | null } | null)?.has_seen_onboarding;
     let showingWhatsNew = false;
     if (hasSeen === false) {
-      setShowProfileSetup(true);
+      setShowGuide(true);
     } else if (data === null && typeof window !== "undefined") {
       const lsKey = `onboarding_done_${uid}`;
-      if (!localStorage.getItem(lsKey)) setShowProfileSetup(true);
+      if (!localStorage.getItem(lsKey)) setShowGuide(true);
     } else if (hasSeen === true && typeof window !== "undefined") {
       const wnKey = `whats_new_seen_${uid}_${WHATS_NEW_VERSION}`;
       if (!localStorage.getItem(wnKey)) {
@@ -959,6 +962,29 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setTimeout(() => setShellToast(null), 3500);
   };
 
+  // Visite guidée : actions demandées par les étapes (menu +, fenêtres ouvertes pendant la visite)
+  const onTourFx = (fx: "menuOpen" | "menuClose" | "closeModals") => {
+    if (fx === "menuOpen") setShowActionMenu(true);
+    if (fx === "menuClose") setShowActionMenu(false);
+    if (fx === "closeModals") {
+      setShowAdd(false);
+      setShowAddManga(false);
+      setShowLog(false);
+      setShowLogManga(false);
+      // Fenetres propres a une page (ex. « + Livre » de l'accueil) : elles se ferment avec Echap
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    }
+  };
+
+  const finishTour = async () => {
+    setShowGuide(false);
+    setShowActionMenu(false);
+    onTourFx("closeModals");
+    if (!user?.id) return;
+    try { localStorage.setItem(`onboarding_done_${user.id}`, "1"); } catch { /* ignore */ }
+    await supabase.from("user_profiles").upsert({ id: user.id, has_seen_onboarding: true }, { onConflict: "id" });
+  };
+
   const openAdd = () => { setShowActionMenu(false); setShowAdd(true); };
 
   const openLog = async () => {
@@ -1042,9 +1068,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             style={{ bottom: "calc(max(env(safe-area-inset-bottom), 1rem) + 5rem)" }}
             onClick={(e) => e.stopPropagation()}
           >
-            {actionItems.map((a) => (
+            {actionItems.map((a, i) => (
               <button
                 key={a.title}
+                data-tour={`action-${i}`}
                 onClick={a.onClick}
                 className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-violet-soft active:bg-violet-soft"
               >
@@ -1241,17 +1268,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <ProfileSetupModal
-        open={showProfileSetup}
-        onClose={() => { setShowProfileSetup(false); setShowGuide(true); }}
-        userId={user?.id}
-      />
-
-      <GuideModal
-        userId={user?.id}
+      <GuidedTour
+        steps={(manga ? TOURS.manga : TOURS.books)[typeof window !== "undefined" && window.innerWidth < 768 ? "mobile" : "desktop"]}
         open={showGuide}
-        onClose={() => setShowGuide(false)}
-        onAddBook={() => setShowAdd(true)}
+        onClose={finishTour}
+        onFx={onTourFx}
       />
 
       <WhatsNewModal

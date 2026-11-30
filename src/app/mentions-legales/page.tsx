@@ -15,7 +15,7 @@ export default function MentionsLegalesPage() {
           agissant en son nom propre.
         </p>
         <p>
-          Contact : <a className="text-violet-deep underline underline-offset-2" href="mailto:ricard.leo07@gmail.com">ricard.leo07@gmail.com</a>
+          Contact : <a className="text-violet-deep underline underline-offset-2" href="mailto:swena.contact@gmail.com">swena.contact@gmail.com</a>
         </p>
         <p>Directeur de la publication : Léo Ricard.</p>
       </LegalSection>

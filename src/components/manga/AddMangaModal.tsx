@@ -201,6 +201,7 @@ export default function AddMangaModal({
         <div className="flex flex-col gap-3">
           <input
             autoFocus
+            data-tour="add-search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="One Piece, Vagabond, Solo Leveling…"

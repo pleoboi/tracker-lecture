@@ -16,7 +16,7 @@ export default function ConfidentialitePage() {
           personnelles collectées via le site et l&apos;application.
         </p>
         <p>
-          Contact : <a className="text-violet-deep underline underline-offset-2" href="mailto:ricard.leo07@gmail.com">ricard.leo07@gmail.com</a>
+          Contact : <a className="text-violet-deep underline underline-offset-2" href="mailto:swena.contact@gmail.com">swena.contact@gmail.com</a>
         </p>
       </LegalSection>
 
@@ -98,7 +98,7 @@ export default function ConfidentialitePage() {
           Deux de ces droits s&apos;exercent directement dans l&apos;application, depuis
           Mon compte : l&apos;export de vos données et la suppression de votre compte. Pour
           les autres demandes, écrivez à{" "}
-          <a className="text-violet-deep underline underline-offset-2" href="mailto:ricard.leo07@gmail.com">ricard.leo07@gmail.com</a>.
+          <a className="text-violet-deep underline underline-offset-2" href="mailto:swena.contact@gmail.com">swena.contact@gmail.com</a>.
         </p>
         <p>
           Si vous estimez que vos droits ne sont pas respectés, vous pouvez introduire une

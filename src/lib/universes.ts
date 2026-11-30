@@ -53,3 +53,18 @@ export function universeRedirect(pathname: string, universes: Universe[]): strin
 
   return null;
 }
+
+/**
+ * Un compte tout neuf qui n'a pas encore choisi ses univers passe par la page
+ * /bienvenue (une seule fois). Les anciens comptes (plus de 7 jours) ne sont
+ * jamais concernés, même sans choix enregistré.
+ */
+export function needsWelcome(
+  user: { created_at?: string; user_metadata?: Record<string, unknown> } | null | undefined,
+): boolean {
+  if (!user) return false;
+  const meta = user.user_metadata ?? {};
+  if (meta.onboarded === true || meta.universes !== undefined) return false;
+  const created = user.created_at ? Date.parse(user.created_at) : NaN;
+  return Number.isFinite(created) && Date.now() - created < 7 * 24 * 3600 * 1000;
+}

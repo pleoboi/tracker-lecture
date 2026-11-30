@@ -63,7 +63,7 @@ export default function ConditionsPage() {
           L&apos;éditeur peut retirer tout contenu contraire à ces conditions et suspendre ou
           fermer un compte en cas de manquement grave ou répété. Tout contenu problématique
           peut être signalé à{" "}
-          <a className="text-violet-deep underline underline-offset-2" href="mailto:ricard.leo07@gmail.com">ricard.leo07@gmail.com</a>.
+          <a className="text-violet-deep underline underline-offset-2" href="mailto:swena.contact@gmail.com">swena.contact@gmail.com</a>.
         </p>
       </LegalSection>
 

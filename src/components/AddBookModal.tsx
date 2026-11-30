@@ -985,6 +985,7 @@ export default function AddBookModal({
         >
           <div className={`flex gap-2 ${keyboardOffset != null ? "rounded-2xl border border-line bg-card p-2 shadow-2xl" : ""}`}>
             <input
+              data-tour="add-search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Titre ou auteur…"

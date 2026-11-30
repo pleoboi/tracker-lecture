@@ -796,10 +796,10 @@ export default function AccueilPage() {
         </div>
         {/* CTA desktop uniquement (mobile = bouton + dans la nav) */}
         <div className="hidden gap-2 md:flex">
-          <Button variant="ghost" onClick={() => setShowLog(true)} className="text-sm">
+          <Button variant="ghost" data-tour="page-log" onClick={() => setShowLog(true)} className="text-sm">
             ✏️ Noter ma lecture
           </Button>
-          <Button variant="ghost" onClick={() => setShowAdd(true)} className="text-sm">
+          <Button variant="ghost" data-tour="page-add" onClick={() => setShowAdd(true)} className="text-sm">
             ＋ Livre
           </Button>
         </div>

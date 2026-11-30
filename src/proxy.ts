@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { userUniverses, homeFor } from "./lib/universes";
+import { userUniverses, homeFor, needsWelcome } from "./lib/universes";
 
 export async function proxy(request: NextRequest) {
   const reqPath = request.nextUrl.pathname;
@@ -58,6 +58,7 @@ export async function proxy(request: NextRequest) {
 
   // Pages légales : doivent rester consultables sans compte (obligation LCEN/RGPD).
   if (
+    reqPath === "/faq" ||
     reqPath === "/mentions-legales" ||
     reqPath === "/confidentialite" ||
     reqPath === "/conditions"
@@ -95,6 +96,27 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isAuthPage = pathname === "/login" || pathname === "/register";
   const isLanding = pathname === "/";
+
+  // Compte tout neuf sans choix d'univers : page Bienvenue d'abord (une seule fois)
+  const welcome = needsWelcome(user);
+  if (pathname === "/bienvenue") {
+    if (!user) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      return NextResponse.redirect(url);
+    }
+    if (!welcome) {
+      const url = request.nextUrl.clone();
+      url.pathname = homeFor(userUniverses(user));
+      return NextResponse.redirect(url);
+    }
+    return supabaseResponse;
+  }
+  if (user && welcome && !pathname.startsWith("/api")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/bienvenue";
+    return NextResponse.redirect(url);
+  }
 
   // Landing page : accessible à tous
   if (isLanding) {

@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import { Button } from "../../components/ui";
-import AuthScene, { authCardClass } from "../../components/AuthScene";
+import AuthScene, { AuthSplit } from "../../components/AuthScene";
+import SocialAuthButtons from "../../components/SocialAuthButtons";
 
 function LoginForm() {
   const router = useRouter();
@@ -40,7 +41,7 @@ function LoginForm() {
 
   const wanted = params.get("univers");
   return (
-    <AuthScene initial={wanted === "manga" ? "manga" : wanted === "livres" ? "livres" : null}>
+    <AuthScene current="login" initial={wanted === "manga" ? "manga" : wanted === "livres" ? "livres" : null}>
       {(u) => (
       <>
 
@@ -59,11 +60,12 @@ function LoginForm() {
           </div>
         )}
 
-        <form
-          onSubmit={handleSubmit}
-          className={authCardClass(u)}
-        >
-          <h2 className="font-serif text-xl font-bold text-ink">Connexion</h2>
+        <AuthSplit u={u} eyebrow="Pas encore membre ?" title="Rejoins les lecteurs Swena" cta={{ href: "/register", label: "Créer mon compte gratuitement" }}>
+        <div>
+          <h2 className="font-serif text-2xl font-bold text-ink">Je me connecte</h2>
+          <p className="mt-1 text-[13px] leading-snug text-muted">Retrouve ta bibliothèque, tes lectures et tes statistiques.</p>
+        </div>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
 
           <div className="flex flex-col gap-1.5">
             <label className="text-[11px] font-semibold uppercase tracking-wide text-muted">
@@ -104,9 +106,12 @@ function LoginForm() {
           <Button type="submit" disabled={loading} className="w-full">
             {loading ? "Connexion…" : "Se connecter"}
           </Button>
-        </form>
 
-        <p className="mt-5 text-center text-sm text-muted">
+        </form>
+        <SocialAuthButtons next="/" />
+        </AuthSplit>
+
+        <p className="mt-5 text-center text-sm text-muted md:hidden">
           Pas encore de compte ?{" "}
           <Link
             href="/register"

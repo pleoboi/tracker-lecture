@@ -91,10 +91,10 @@ export default function MangaPage() {
           <h1 className="font-serif text-4xl text-ink">Mangathèque</h1>
         </div>
         <div className="hidden gap-2 md:flex">
-          <button onClick={() => setLogFor(null)} className="btn-press rounded-xl border-2 border-ink bg-card px-4 py-2.5 text-[13px] font-bold text-ink">
+          <button data-tour="page-log" onClick={() => setLogFor(null)} className="btn-press rounded-xl border-2 border-ink bg-card px-4 py-2.5 text-[13px] font-bold text-ink">
             Noter ma lecture
           </button>
-          <button onClick={() => setShowAdd(true)} className="btn-press rounded-xl border-2 border-ink bg-violet px-4 py-2.5 text-[13px] font-bold text-cream shadow-[3px_3px_0_var(--color-ink)]">
+          <button data-tour="page-add" onClick={() => setShowAdd(true)} className="btn-press rounded-xl border-2 border-ink bg-violet px-4 py-2.5 text-[13px] font-bold text-cream shadow-[3px_3px_0_var(--color-ink)]">
             + Ajouter un manga
           </button>
         </div>

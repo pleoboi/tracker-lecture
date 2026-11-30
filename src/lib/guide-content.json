@@ -1,0 +1,465 @@
+{
+  "_aide": "Source unique de la visite guidee (tours) et de la fenetre de nouveautes (whatsNew). Un parcours par univers ET par appareil : tours.<books|manga>.<mobile|desktop>. Chaque etape vise un vrai element du site (target = selecteur CSS, voir les attributs data-tour dans AppShell et sur les pages) ; advance 'click' = la personne touche l'element, 'next' = bouton Suivant ; fx = actions du shell (menuOpen, menuClose, closeModals). Les captures des nouveautes sont refaites par `npm run guide:shots`. Modifier une nouveaute (texte) la refait apparaitre aux membres.",
+  "shots": [
+    {
+      "id": "statistiques",
+      "path": "/dashboard"
+    },
+    {
+      "id": "messages",
+      "path": "/messages"
+    },
+    {
+      "id": "journal",
+      "path": "/journal"
+    },
+    {
+      "id": "compte",
+      "path": "/compte"
+    }
+  ],
+  "whatsNew": [
+    {
+      "id": "quiz",
+      "label": "Nouveau",
+      "title": "Un quiz sur ta lecture",
+      "body": "À la moitié et à la fin d'un livre, une question à choix multiples t'attend sur ce que tu viens de lire. Bonne réponse : +10 XP, et l'explication s'affiche dans tous les cas.",
+      "shot": null
+    },
+    {
+      "id": "stats",
+      "label": "Nouveau",
+      "title": "Des statistiques à toucher",
+      "body": "La page Statistiques a été refaite : genres, fiction ou non-fiction, longueur, époques, auteurs, coups de cœur. Touche un chiffre pour voir les livres qui se cachent derrière.",
+      "shot": "statistiques"
+    },
+    {
+      "id": "messages",
+      "label": "Nouveau",
+      "title": "Écris à tes amis",
+      "body": "Touche « Message » sur le profil d'un membre pour discuter. Quand on t'écrit, une petite fenêtre s'ouvre pour répondre tout de suite. Tes conversations sont dans l'icône bulle, en haut.",
+      "shot": "messages"
+    },
+    {
+      "id": "noter",
+      "label": "Amélioré",
+      "title": "Noter ta lecture, en plus simple",
+      "body": "Choisis ton livre par sa couverture, puis note le passage que tu viens de lire et ajoute une mini-review si tu veux. Tout est facultatif.",
+      "shot": "journal"
+    },
+    {
+      "id": "prive",
+      "label": "Nouveau",
+      "title": "Compte privé et galerie",
+      "body": "Dans Mon compte, passe en privé : le champion du jour se joue alors seulement entre toi et tes amis. Et ton profil a maintenant un onglet Galerie avec toutes tes photos de lecture.",
+      "shot": "compte"
+    }
+  ],
+  "tours": {
+    "books": {
+      "mobile": [
+        {
+          "id": "intro",
+          "advance": "next",
+          "cta": "C'est parti",
+          "title": "Une minute pour tout comprendre",
+          "body": "On te montre les boutons importants de Swena. Quand un élément est surligné, touche-le : c'est toi qui fais !"
+        },
+        {
+          "id": "plus",
+          "target": "[data-tour=\"plus\"]",
+          "advance": "click",
+          "fx": [
+            "menuClose"
+          ],
+          "title": "Le bouton +",
+          "body": "C'est ton bouton principal, en bas au milieu : il sert à ajouter un livre ou à noter ta lecture. Touche-le."
+        },
+        {
+          "id": "add",
+          "target": "[data-tour=\"action-0\"]",
+          "advance": "click",
+          "title": "Ajoute un livre",
+          "body": "Touche « Ajouter un livre »."
+        },
+        {
+          "id": "search",
+          "target": "[data-tour=\"add-search\"]",
+          "advance": "next",
+          "interactive": true,
+          "title": "Cherche ton livre",
+          "body": "Tape un titre ou un auteur, ou scanne le code-barres. La couverture, le résumé et le nombre de pages se remplissent tout seuls. Pour la visite, on n'ajoute rien."
+        },
+        {
+          "id": "log",
+          "target": "[data-tour=\"action-1\"]",
+          "advance": "next",
+          "fx": [
+            "closeModals",
+            "menuOpen"
+          ],
+          "title": "Note ta lecture",
+          "body": "Après une session, indique juste la page où tu t'es arrêté. Swena calcule les pages lues, ton rythme et ta progression."
+        },
+        {
+          "id": "home",
+          "target": "[data-tour=\"nav:/accueil\"]",
+          "advance": "click",
+          "fx": [
+            "menuClose"
+          ],
+          "title": "Ton accueil",
+          "body": "L'activité de tes amis, le champion du jour : tu peux aimer, commenter et recommander des livres. Touche Accueil."
+        },
+        {
+          "id": "library",
+          "advance": "next",
+          "title": "Ta bibliothèque",
+          "body": "Tous tes livres sont dans ta Bibliothèque : on y accède depuis l'accueil, avec le lien « Bibliothèque → » au-dessus de tes lectures en cours."
+        },
+        {
+          "id": "community",
+          "target": "[data-tour=\"nav:/communaute\"]",
+          "advance": "click",
+          "title": "La communauté",
+          "body": "Clubs de lecture, classement, suggestions de prochaines lectures. Touche Communauté."
+        },
+        {
+          "id": "stats",
+          "target": "[data-tour=\"nav:/dashboard\"]",
+          "advance": "click",
+          "title": "Tes statistiques",
+          "body": "Pages, livres, genres, auteurs préférés : touche un chiffre pour voir les livres derrière. Touche Stats."
+        },
+        {
+          "id": "profile",
+          "target": "[data-tour^=\"nav:/membre/\"]",
+          "advance": "click",
+          "title": "Ton profil",
+          "body": "Tes badges, ta galerie, tes citations et tes abonnés : c'est ce que voient tes amis. Touche Profil."
+        },
+        {
+          "id": "chat",
+          "target": "button[aria-label=\"Messages\"]",
+          "advance": "next",
+          "title": "Tes messages",
+          "body": "Ce bouton rond ouvre tes conversations : discute avec tes amis ou recommande-leur un livre."
+        },
+        {
+          "id": "help",
+          "target": "[data-tour=\"guide\"]",
+          "advance": "next",
+          "title": "Revoir la visite",
+          "body": "Ce bouton « ? », en haut, relance cette visite quand tu veux."
+        },
+        {
+          "id": "outro",
+          "advance": "next",
+          "cta": "Terminer",
+          "title": "C'est à toi !",
+          "body": "Ajoute ton premier livre avec le bouton +, et dis-nous où tu en es dans ta lecture."
+        }
+      ],
+      "desktop": [
+        {
+          "id": "intro",
+          "advance": "next",
+          "cta": "C'est parti",
+          "title": "Une minute pour tout comprendre",
+          "body": "On te montre les boutons importants de Swena. Quand un élément est surligné, clique dessus : c'est toi qui fais !"
+        },
+        {
+          "id": "home",
+          "target": "[data-tour=\"nav:/accueil\"]",
+          "advance": "click",
+          "title": "Ton accueil",
+          "body": "L'activité de tes amis, le champion du jour, tes lectures en cours. Clique sur Accueil."
+        },
+        {
+          "id": "add",
+          "target": "[data-tour=\"page-add\"]",
+          "advance": "click",
+          "title": "Ajoute un livre",
+          "body": "Le bouton « + Livre » est en haut à droite de l'accueil. Clique dessus."
+        },
+        {
+          "id": "search",
+          "target": "[data-tour=\"add-search\"]",
+          "advance": "next",
+          "interactive": true,
+          "title": "Cherche ton livre",
+          "body": "Tape un titre ou un auteur, ou saisis un code-barres. La couverture, le résumé et le nombre de pages se remplissent tout seuls. Pour la visite, on n'ajoute rien."
+        },
+        {
+          "id": "log",
+          "target": "[data-tour=\"page-log\"]",
+          "advance": "next",
+          "fx": [
+            "closeModals"
+          ],
+          "title": "Note ta lecture",
+          "body": "À côté, « Noter ma lecture » : indique la page où tu t'es arrêté, Swena calcule les pages lues, ton rythme et ta progression."
+        },
+        {
+          "id": "library",
+          "target": "[data-tour=\"nav:/bibliotheque\"]",
+          "advance": "click",
+          "title": "Ta bibliothèque",
+          "body": "Tous tes livres, filtrés par statut, genre ou année. Clique sur Bibliothèque."
+        },
+        {
+          "id": "community",
+          "target": "[data-tour=\"nav:/communaute\"]",
+          "advance": "click",
+          "title": "La communauté",
+          "body": "Clubs de lecture, classement, suggestions de prochaines lectures. Clique sur Communauté."
+        },
+        {
+          "id": "stats",
+          "target": "[data-tour=\"nav:/dashboard\"]",
+          "advance": "click",
+          "title": "Tes statistiques",
+          "body": "Pages, livres, genres, auteurs préférés : clique sur un chiffre pour voir les livres derrière. Clique sur Statistiques."
+        },
+        {
+          "id": "members",
+          "target": "[data-tour=\"nav:/membres\"]",
+          "advance": "click",
+          "title": "Les membres",
+          "body": "Trouve d'autres lecteurs, abonne-toi et découvre leurs bibliothèques. Clique sur Membres."
+        },
+        {
+          "id": "profile",
+          "target": "[data-tour^=\"nav:/membre/\"]",
+          "advance": "click",
+          "title": "Ton profil",
+          "body": "Tes badges, ta galerie, tes citations et tes abonnés : c'est ce que voient tes amis. Clique sur Profil."
+        },
+        {
+          "id": "chat",
+          "target": "button[aria-label=\"Messages\"]",
+          "advance": "next",
+          "title": "Tes messages",
+          "body": "Cette icône ouvre tes conversations : discute avec tes amis ou recommande-leur un livre."
+        },
+        {
+          "id": "help",
+          "target": "[data-tour=\"guide\"]",
+          "advance": "next",
+          "title": "Revoir la visite",
+          "body": "Ce bouton « ? » relance cette visite quand tu veux."
+        },
+        {
+          "id": "outro",
+          "advance": "next",
+          "cta": "Terminer",
+          "title": "C'est à toi !",
+          "body": "Ajoute ton premier livre avec « + Livre » et dis-nous où tu en es dans ta lecture."
+        }
+      ]
+    },
+    "manga": {
+      "mobile": [
+        {
+          "id": "intro",
+          "advance": "next",
+          "cta": "C'est parti",
+          "title": "Une minute pour tout comprendre",
+          "body": "On te montre les boutons importants côté manga. Quand un élément est surligné, touche-le : c'est toi qui fais !"
+        },
+        {
+          "id": "plus",
+          "target": "[data-tour=\"plus\"]",
+          "advance": "click",
+          "fx": [
+            "menuClose"
+          ],
+          "title": "Le bouton +",
+          "body": "C'est ton bouton principal, en bas au milieu : il sert à ajouter un manga ou à noter ta lecture. Touche-le."
+        },
+        {
+          "id": "add",
+          "target": "[data-tour=\"action-0\"]",
+          "advance": "click",
+          "title": "Ajoute un manga",
+          "body": "Touche « Ajouter un manga »."
+        },
+        {
+          "id": "search",
+          "target": "[data-tour=\"add-search\"]",
+          "advance": "next",
+          "interactive": true,
+          "title": "Cherche ta série",
+          "body": "Tape le nom d'un manga : la couverture, les tomes et les chapitres sont récupérés automatiquement. Pour la visite, on n'ajoute rien."
+        },
+        {
+          "id": "log",
+          "target": "[data-tour=\"action-1\"]",
+          "advance": "next",
+          "fx": [
+            "closeModals",
+            "menuOpen"
+          ],
+          "title": "Note ta lecture",
+          "body": "Indique les chapitres ou les tomes que tu viens de lire. Swena garde ta progression et le rythme de chaque série."
+        },
+        {
+          "id": "home",
+          "target": "[data-tour=\"nav:/manga\"]",
+          "advance": "click",
+          "fx": [
+            "menuClose"
+          ],
+          "title": "Ton accueil manga",
+          "body": "Tes séries en cours, les derniers chapitres sortis avec le lien pour les lire en français. Touche Accueil."
+        },
+        {
+          "id": "community",
+          "target": "[data-tour=\"nav:/manga/communaute\"]",
+          "advance": "click",
+          "title": "La communauté manga",
+          "body": "Les sorties de la semaine, le défi hebdomadaire et les lectures communes avec tes amis. Touche Communauté."
+        },
+        {
+          "id": "stats",
+          "target": "[data-tour=\"nav:/manga/stats\"]",
+          "advance": "click",
+          "title": "Tes stats manga",
+          "body": "Chapitres et tomes lus mois par mois, séries préférées, rythme. Touche Stats."
+        },
+        {
+          "id": "profile",
+          "target": "[data-tour^=\"nav:/manga/membre/\"]",
+          "advance": "click",
+          "title": "Ton profil manga",
+          "body": "Ta mangathèque, tes chapitres et tes abonnés. Touche Profil."
+        },
+        {
+          "id": "chat",
+          "target": "button[aria-label=\"Messages\"]",
+          "advance": "next",
+          "title": "Tes messages",
+          "body": "Ce bouton rond ouvre tes conversations : recommande une série à un ami."
+        },
+        {
+          "id": "mode",
+          "target": "[data-tour=\"mode\"]",
+          "advance": "next",
+          "title": "Livres et manga",
+          "body": "Passe d'un univers à l'autre ici, en haut : chacun a son accueil, ses stats et sa communauté."
+        },
+        {
+          "id": "help",
+          "target": "[data-tour=\"guide\"]",
+          "advance": "next",
+          "title": "Revoir la visite",
+          "body": "Ce bouton « ? », en haut, relance cette visite quand tu veux."
+        },
+        {
+          "id": "outro",
+          "advance": "next",
+          "cta": "Terminer",
+          "title": "À toi de jouer !",
+          "body": "Ajoute ton premier manga avec le bouton +, et note le dernier chapitre que tu as lu."
+        }
+      ],
+      "desktop": [
+        {
+          "id": "intro",
+          "advance": "next",
+          "cta": "C'est parti",
+          "title": "Une minute pour tout comprendre",
+          "body": "On te montre les boutons importants côté manga. Quand un élément est surligné, clique dessus : c'est toi qui fais !"
+        },
+        {
+          "id": "home",
+          "target": "[data-tour=\"nav:/manga\"]",
+          "advance": "click",
+          "title": "Ta mangathèque",
+          "body": "Tes séries en cours, les derniers chapitres sortis avec le lien pour les lire en français. Clique sur Accueil."
+        },
+        {
+          "id": "add",
+          "target": "[data-tour=\"page-add\"]",
+          "advance": "click",
+          "title": "Ajoute un manga",
+          "body": "Le bouton « + Ajouter un manga » est en haut à droite. Clique dessus."
+        },
+        {
+          "id": "search",
+          "target": "[data-tour=\"add-search\"]",
+          "advance": "next",
+          "interactive": true,
+          "title": "Cherche ta série",
+          "body": "Tape le nom d'un manga : la couverture, les tomes et les chapitres sont récupérés automatiquement. Pour la visite, on n'ajoute rien."
+        },
+        {
+          "id": "log",
+          "target": "[data-tour=\"page-log\"]",
+          "advance": "next",
+          "fx": [
+            "closeModals"
+          ],
+          "title": "Note ta lecture",
+          "body": "À côté, « Noter ma lecture » : indique les chapitres ou les tomes que tu viens de lire. Swena garde ta progression et le rythme de chaque série."
+        },
+        {
+          "id": "community",
+          "target": "[data-tour=\"nav:/manga/communaute\"]",
+          "advance": "click",
+          "title": "La communauté manga",
+          "body": "Les sorties de la semaine, le défi hebdomadaire et les lectures communes avec tes amis. Clique sur Communauté."
+        },
+        {
+          "id": "stats",
+          "target": "[data-tour=\"nav:/manga/stats\"]",
+          "advance": "click",
+          "title": "Tes stats manga",
+          "body": "Chapitres et tomes lus mois par mois, séries préférées, rythme. Clique sur Stats manga."
+        },
+        {
+          "id": "members",
+          "target": "[data-tour=\"nav:/manga/membres\"]",
+          "advance": "click",
+          "title": "Les membres",
+          "body": "Trouve d'autres lecteurs de manga et abonne-toi. Clique sur Membres."
+        },
+        {
+          "id": "profile",
+          "target": "[data-tour^=\"nav:/manga/membre/\"]",
+          "advance": "click",
+          "title": "Ton profil manga",
+          "body": "Ta mangathèque, tes chapitres et tes abonnés. Clique sur Profil."
+        },
+        {
+          "id": "chat",
+          "target": "button[aria-label=\"Messages\"]",
+          "advance": "next",
+          "title": "Tes messages",
+          "body": "Cette icône ouvre tes conversations : recommande une série à un ami."
+        },
+        {
+          "id": "mode",
+          "target": "[data-tour=\"mode\"]",
+          "advance": "next",
+          "title": "Livres et manga",
+          "body": "Passe d'un univers à l'autre ici : chacun a son accueil, ses stats et sa communauté."
+        },
+        {
+          "id": "help",
+          "target": "[data-tour=\"guide\"]",
+          "advance": "next",
+          "title": "Revoir la visite",
+          "body": "Ce bouton « ? » relance cette visite quand tu veux."
+        },
+        {
+          "id": "outro",
+          "advance": "next",
+          "cta": "Terminer",
+          "title": "À toi de jouer !",
+          "body": "Ajoute ton premier manga avec « + Ajouter un manga » et note le dernier chapitre que tu as lu."
+        }
+      ]
+    }
+  }
+}
