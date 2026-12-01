@@ -1,19 +1,33 @@
 "use client";
 
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ConversationList, { useConversations } from "../../components/chat/ConversationList";
+import GroupList, { MessageTabs, useGroups, type Group } from "../../components/chat/GroupList";
 
-// Liste des conversations en pleine page, la plus récente en haut.
-export default function MessagesPage() {
+// Messages en pleine page : conversations privées et messages des clubs (groupes), la plus récente en haut.
+function MessagesInner() {
   const router = useRouter();
   const { convos, loading, me } = useConversations();
+  const groupsData = useGroups(true);
+  const [tab, setTab] = useState<"prive" | "groupes">("prive");
+  const privateUnread = convos.reduce((s, c) => s + c.unread, 0);
+
+  const openGroup = (g: Group) => router.push(g.roomId ? `/communaute/clubs/${g.clubId}/salons/${g.roomId}` : `/communaute/clubs/${g.clubId}`);
 
   return (
-    <div className="animate-fadeIn flex flex-col gap-4 pt-4">
+    <div className="animate-fadeIn flex flex-col gap-2 pt-4">
       <h1 className="font-serif text-3xl font-black text-ink">Messages</h1>
+      <div className="-mx-3">
+        <MessageTabs tab={tab} onTab={setTab} privateUnread={privateUnread} groupUnread={groupsData.unread} />
+      </div>
 
-      {loading ? (
+      {tab === "groupes" ? (
+        <div className="overflow-hidden rounded-2xl border border-line bg-card">
+          <GroupList groups={groupsData.groups} loading={groupsData.loading} onSelect={openGroup} onDiscover={() => router.push("/communaute")} />
+        </div>
+      ) : loading ? (
         <div className="py-20 text-center text-xs font-medium uppercase tracking-wider text-muted">Chargement…</div>
       ) : convos.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line bg-card p-8 text-center">
@@ -27,5 +41,13 @@ export default function MessagesPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function MessagesPage() {
+  return (
+    <Suspense fallback={null}>
+      <MessagesInner />
+    </Suspense>
   );
 }

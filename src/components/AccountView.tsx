@@ -13,6 +13,8 @@ import { VAPID_PUBLIC_KEY, urlBase64ToUint8Array, ensurePushSubscription } from 
 import { mangaProfileHref } from "../lib/manga";
 import { userUniverses, ALL_UNIVERSES, type Universe } from "../lib/universes";
 import ReferralSection from "./ReferralSection";
+import ImageCropper from "./ImageCropper";
+import { uploadProfileImage } from "../lib/uploadImage";
 
 // ── Favorite Book Picker ────────────────────────────────────────────────────
 // Se charge tout seul depuis Supabase — pas de dépendance sur l'onglet Biblio
@@ -295,6 +297,7 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
   const [savingAvatar, setSavingAvatar] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarCropFile, setAvatarCropFile] = useState<File | null>(null);
   const [pseudoDraft, setPseudoDraft] = useState("");
   const [editingPseudo, setEditingPseudo] = useState(false);
   const [savingPseudo, setSavingPseudo] = useState(false);
@@ -394,24 +397,19 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
     }
   };
 
-  const handleAvatarFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Choix de la photo : on la recadre d'abord, puis on l'envoie
+  const handleAvatarFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !userId) return;
+    e.target.value = "";
+    if (file && userId) setAvatarCropFile(file);
+  };
+
+  const handleAvatarCropped = async (blob: Blob) => {
+    setAvatarCropFile(null);
     setAvatarUploading(true);
     setAvatarError(null);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token ?? "";
-      const form = new FormData();
-      form.append("file", file);
-      const res = await fetch("/api/avatar/upload", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-        body: form,
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Upload échoué");
-      setAvatarDraft(json.url);
+      setAvatarDraft(await uploadProfileImage(blob, "avatar.jpg"));
     } catch (err) {
       setAvatarError(err instanceof Error ? err.message : "Upload échoué. Réessaie.");
     }
@@ -601,6 +599,9 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
                       onChange={handleAvatarFileUpload}
                       disabled={avatarUploading}
                     />
+                    {avatarCropFile && (
+                      <ImageCropper file={avatarCropFile} aspect={1} shape="circle" outputWidth={512} title="Recadre ta photo" onCancel={() => setAvatarCropFile(null)} onDone={handleAvatarCropped} />
+                    )}
                   </label>
                 )}
                 {avatarError && (

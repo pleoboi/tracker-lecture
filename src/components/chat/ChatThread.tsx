@@ -1,10 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../lib/auth-context";
 import Link from "next/link";
-import { MAX_MESSAGE, markConversationRead, parseMessage, sendDirectMessage, type DirectMessage } from "../../lib/chat";
+import {
+  MAX_MESSAGE, REACTIONS, getPhotoUrl, markConversationRead, parseMessage, photoMessage, sendDirectMessage,
+  shrinkImage, uploadChatPhoto, type DirectMessage, type Reaction,
+} from "../../lib/chat";
 import QuickActions from "./QuickActions";
 
 type Attached = { id: number; title: string; cover_url: string | null };
@@ -47,6 +51,43 @@ function BookAttachment({ body, mine }: { body: string; mine: boolean }) {
   );
 }
 
+/** Photo privée d'un message : adresse temporaire réservée aux deux personnes de la conversation. */
+function PhotoAttachment({ path }: { path: string }) {
+  const [url, setUrl] = useState<string | null | undefined>(undefined);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    getPhotoUrl(path).then((u) => { if (alive) setUrl(u); }).catch(() => { if (alive) setUrl(null); });
+    return () => { alive = false; };
+  }, [path]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  if (url === undefined) return <span className="block h-[160px] w-[200px] max-w-full animate-pulse rounded-xl bg-black/10" />;
+  if (url === null) return <span className="block rounded-xl bg-black/10 px-3 py-6 text-center text-[12px] text-muted">Photo indisponible</span>;
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} aria-label="Agrandir la photo" className="block max-w-full overflow-hidden rounded-xl transition-transform duration-[140ms] hover:scale-[1.02] active:scale-[0.98]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt="Photo envoyée dans la conversation" className="max-h-[260px] w-auto max-w-full object-cover" draggable={false} />
+      </button>
+      {open && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-ink/85 p-4 backdrop-blur-sm" onClick={() => setOpen(false)} role="dialog" aria-label="Photo">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt="Photo envoyée dans la conversation" className="max-h-full max-w-full rounded-xl object-contain" />
+          <button type="button" aria-label="Fermer" onClick={() => setOpen(false)} className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] flex h-10 w-10 items-center justify-center rounded-full bg-paper/90 text-ink">✕</button>
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
 function dayLabel(iso: string) {
   const d = new Date(iso);
   const now = new Date();
@@ -57,8 +98,24 @@ function dayLabel(iso: string) {
   return d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 }
 
+const SmileIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" /><path d="M8.5 14.2a4.2 4.2 0 0 0 7 0" /><path d="M9 9.5h.01M15 9.5h.01" />
+  </svg>
+);
+const ImageIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]" aria-hidden="true">
+    <rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="1.6" /><path d="m21 16-5-5-8 8" />
+  </svg>
+);
+const CameraIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]" aria-hidden="true">
+    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" />
+  </svg>
+);
+
 /** Fil d'une conversation (bulles + saisie), utilisé en pleine page et dans le dock. */
-export default function ChatThread({ otherId, otherName, compact = false }: { otherId: string; otherName?: string; compact?: boolean }) {
+export default function ChatThread({ otherId, otherName, compact = false, manga = false }: { otherId: string; otherName?: string; compact?: boolean; manga?: boolean }) {
   const { user } = useAuth();
   const me = user?.id;
   const myName = user?.user_metadata?.display_name || user?.email?.split("@")[0] || "Un membre";
@@ -68,6 +125,21 @@ export default function ChatThread({ otherId, otherName, compact = false }: { ot
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+
+  // Réactions
+  const [reactions, setReactions] = useState<Reaction[]>([]);
+  const [reactionsOn, setReactionsOn] = useState(true);
+  const [pickerFor, setPickerFor] = useState<number | null>(null);
+  const [pickerBelow, setPickerBelow] = useState(false);
+  const idsRef = useRef<number[]>([]);
+  const reactionsOffRef = useRef(false);
+
+  // Photo en attente d'envoi
+  const [photo, setPhoto] = useState<{ file: File; preview: string } | null>(null);
+  const [attachMenu, setAttachMenu] = useState(false);
+  const galleryInput = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const touch = useMemo(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches, []);
 
   const load = useCallback(async () => {
     if (!me) return;
@@ -101,6 +173,45 @@ export default function ChatThread({ otherId, otherName, compact = false }: { ot
     if (el) el.scrollTop = el.scrollHeight;
   }, [msgs.length, loaded]);
 
+  // Réactions : chargées avec le fil, puis rafraîchies toutes les 10 s (celles de l'autre personne)
+  useEffect(() => { idsRef.current = msgs.map((m) => m.id); }, [msgs]);
+  const loadReactions = useCallback(async () => {
+    const ids = idsRef.current;
+    if (!ids.length || reactionsOffRef.current) return;
+    const { data, error: err } = await supabase.from("message_reactions").select("message_id, user_id, emoji").in("message_id", ids);
+    if (err) { reactionsOffRef.current = true; setReactionsOn(false); return; } // table pas encore créée : on masque la fonction
+    setReactions((data ?? []) as Reaction[]);
+  }, []);
+  useEffect(() => {
+    if (!msgs.length) return;
+    void loadReactions();
+    const t = setInterval(() => void loadReactions(), 10000);
+    return () => clearInterval(t);
+  }, [msgs.length, loadReactions]);
+
+  // Fermer le sélecteur d'emoji en touchant ailleurs
+  useEffect(() => {
+    if (pickerFor == null) return;
+    const close = (e: Event) => { if (!(e.target as HTMLElement).closest("[data-reaction-ui]")) setPickerFor(null); };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [pickerFor]);
+
+  const react = async (m: DirectMessage, emoji: string) => {
+    if (!me) return;
+    setPickerFor(null);
+    const mineNow = reactions.find((r) => r.message_id === m.id && r.user_id === me);
+    if (mineNow && mineNow.emoji === emoji) {
+      setReactions((prev) => prev.filter((r) => !(r.message_id === m.id && r.user_id === me)));
+      const { error: err } = await supabase.from("message_reactions").delete().eq("message_id", m.id).eq("user_id", me);
+      if (err) void loadReactions();
+    } else {
+      setReactions((prev) => [...prev.filter((r) => !(r.message_id === m.id && r.user_id === me)), { message_id: m.id, user_id: me, emoji }]);
+      const { error: err } = await supabase.from("message_reactions").upsert({ message_id: m.id, user_id: me, emoji }, { onConflict: "message_id,user_id" });
+      if (err) void loadReactions();
+    }
+  };
+
   const input = useRef<HTMLTextAreaElement>(null);
 
   const deliver = async (body: string) => {
@@ -112,12 +223,37 @@ export default function ChatThread({ otherId, otherName, compact = false }: { ot
     return true;
   };
 
+  const clearPhoto = () => {
+    setPhoto((p) => { if (p) URL.revokeObjectURL(p.preview); return null; });
+  };
+
+  const pickPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    setAttachMenu(false);
+    if (!file) return;
+    if (!file.type.startsWith("image/")) { setError("Choisis une image (JPG ou PNG)."); return; }
+    setError(null);
+    setPhoto((p) => { if (p) URL.revokeObjectURL(p.preview); return { file, preview: URL.createObjectURL(file) }; });
+  };
+
   const send = async () => {
-    if (!text.trim() || sending) return;
+    if (sending || (!photo && !text.trim())) return;
     setSending(true);
-    const ok = await deliver(text);
+    setError(null);
+    try {
+      let body = text.trim();
+      if (photo) {
+        const blob = await shrinkImage(photo.file);
+        const path = await uploadChatPhoto(blob);
+        body = photoMessage(path, body);
+      }
+      const ok = await deliver(body);
+      if (ok) { setText(""); clearPhoto(); }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "La photo n'est pas partie, réessaie.");
+    }
     setSending(false);
-    if (ok) setText("");
   };
 
   const prefill = (t: string) => {
@@ -128,6 +264,17 @@ export default function ChatThread({ otherId, otherName, compact = false }: { ot
   const lastMine = [...msgs].reverse().find((m) => m.sender_id === me);
   const bubble = compact ? "text-[13.5px] px-3 py-1.5" : "text-[14px] px-3.5 py-2";
 
+  const byMessage = useMemo(() => {
+    const map = new Map<number, Map<string, { count: number; mine: boolean }>>();
+    for (const r of reactions) {
+      const perMsg = map.get(r.message_id) ?? new Map<string, { count: number; mine: boolean }>();
+      const cur = perMsg.get(r.emoji) ?? { count: 0, mine: false };
+      perMsg.set(r.emoji, { count: cur.count + 1, mine: cur.mine || r.user_id === me });
+      map.set(r.message_id, perMsg);
+    }
+    return map;
+  }, [reactions, me]);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={scroller} className={`min-h-0 flex-1 overflow-y-auto ${compact ? "px-3 py-3" : "py-4"}`}>
@@ -137,20 +284,66 @@ export default function ChatThread({ otherId, otherName, compact = false }: { ot
         <div className="flex flex-col gap-1.5">
           {msgs.map((m, i) => {
             const mine = m.sender_id === me;
+            const parsed = parseMessage(m.body);
             const newDay = i === 0 || new Date(msgs[i - 1].created_at).toDateString() !== new Date(m.created_at).toDateString();
+            const chips = byMessage.get(m.id);
+            const time = new Date(m.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
             return (
               <div key={m.id}>
                 {newDay && <p className="my-3 text-center text-[11px] font-semibold capitalize text-muted">{dayLabel(m.created_at)}</p>}
-                <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                  <div className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl leading-snug ${bubble} ${
-                    mine ? "rounded-br-md bg-violet text-cream" : "rounded-bl-md border border-line bg-card text-ink"}`}>
+                <div className={`group relative flex items-end gap-1.5 ${mine ? "flex-row-reverse" : "flex-row"}`}>
+                  <div
+                    onDoubleClick={() => { if (reactionsOn) void react(m, "👍"); }}
+                    className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl leading-snug ${parsed.photo && !parsed.text ? "p-1.5" : bubble} ${
+                      mine ? "rounded-br-md bg-violet text-cream" : "rounded-bl-md border border-line bg-card text-ink"}`}
+                  >
                     <BookAttachment body={m.body} mine={mine} />
-                    {parseMessage(m.body).text}
-                    <span className={`ml-2 inline-block align-bottom text-[10px] ${mine ? "text-cream/70" : "text-muted"}`}>
-                      {new Date(m.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
-                    </span>
+                    {parsed.photo && <div className={parsed.text ? "mb-1.5" : ""}><PhotoAttachment path={parsed.photo} /></div>}
+                    {parsed.text}
+                    <span className={`ml-2 inline-block align-bottom text-[10px] ${mine ? "text-cream/70" : "text-muted"}`}>{time}</span>
                   </div>
+
+                  {reactionsOn && (
+                    <div className="relative shrink-0" data-reaction-ui>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          // Près du haut de la conversation, la barre s'ouvre vers le bas pour ne pas être coupée
+                          const top = scroller.current?.getBoundingClientRect().top ?? 0;
+                          setPickerBelow(e.currentTarget.getBoundingClientRect().top - top < 64);
+                          setPickerFor((cur) => (cur === m.id ? null : m.id));
+                        }}
+                        aria-label="Réagir à ce message"
+                        title="Réagir"
+                        className={`flex h-7 w-7 items-center justify-center rounded-full text-muted transition-[opacity,background-color,transform] duration-[140ms] hover:bg-card hover:text-ink active:scale-90 ${
+                          pickerFor === m.id ? "opacity-100" : "opacity-40 md:opacity-0 md:group-hover:opacity-100"}`}
+                      >
+                        <SmileIcon />
+                      </button>
+                      {pickerFor === m.id && (
+                        <div className={`animate-fadeIn absolute z-30 flex gap-0.5 rounded-full border border-line bg-paper px-1.5 py-1 shadow-xl ${pickerBelow ? "top-full mt-1" : "bottom-full mb-1"} ${mine ? "left-0" : "right-0"}`}>
+                          {REACTIONS.map((e) => (
+                            <button key={e} type="button" onClick={() => void react(m, e)} aria-label={`Réagir avec ${e}`}
+                              className="flex h-9 w-9 items-center justify-center rounded-full text-[22px] leading-none transition-transform duration-[140ms] hover:scale-125 active:scale-95">{e}</button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
+
+                {chips && chips.size > 0 && (
+                  <div className={`mt-0.5 flex flex-wrap gap-1 ${mine ? "justify-end pr-8" : "justify-start pl-1"}`}>
+                    {[...chips.entries()].map(([emoji, c]) => (
+                      <button key={emoji} type="button" onClick={() => void react(m, emoji)} aria-label={`${emoji} ${c.count}`}
+                        className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] transition-transform duration-[140ms] active:scale-90 ${
+                          c.mine ? "border-violet bg-violet-soft text-violet-deep" : "border-line bg-card text-ink-2"}`}>
+                        <span className="text-[14px] leading-none">{emoji}</span>
+                        {c.count > 1 && <span className="font-semibold">{c.count}</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {mine && m.id === lastMine?.id && m.read_at && <p className="mt-0.5 text-right text-[10.5px] text-muted">Vu</p>}
               </div>
             );
@@ -160,24 +353,65 @@ export default function ChatThread({ otherId, otherName, compact = false }: { ot
 
       {error && <p className="px-3 pb-1 text-[12px] font-medium text-danger">{error}</p>}
       <div className="border-t border-line">
-        <QuickActions me={me} otherId={otherId} onSend={deliver} onPrefill={prefill} />
+        <QuickActions me={me} otherId={otherId} onSend={deliver} onPrefill={prefill} manga={manga} />
       </div>
-      <div className={`flex items-end gap-2 ${compact ? "px-3 pb-2.5 pt-1" : "pt-1"}`}>
+
+      {photo && (
+        <div className={`flex items-center gap-3 ${compact ? "px-3" : ""} pb-1 pt-1`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo.preview} alt="Aperçu de la photo à envoyer" className="h-14 w-14 shrink-0 rounded-xl object-cover ring-1 ring-line" />
+          <p className="min-w-0 flex-1 text-[12px] leading-snug text-muted">Photo prête à envoyer. Elle reste privée : seuls vous deux la voyez.</p>
+          <button type="button" onClick={clearPhoto} aria-label="Retirer la photo" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-card hover:text-ink">✕</button>
+        </div>
+      )}
+
+      <div className={`relative flex items-end gap-2 ${compact ? "px-3 pb-2.5 pt-1" : "pt-1"}`}>
+        <input ref={galleryInput} type="file" accept="image/*" className="sr-only" onChange={pickPhoto} aria-hidden tabIndex={-1} />
+        <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="sr-only" onChange={pickPhoto} aria-hidden tabIndex={-1} />
+
+        <div className="relative shrink-0" data-attach-ui>
+          <button
+            type="button"
+            onClick={() => setAttachMenu((v) => !v)}
+            aria-label="Joindre une photo"
+            aria-expanded={attachMenu}
+            title="Joindre une photo"
+            className="flex h-[40px] w-[40px] items-center justify-center rounded-2xl border border-line bg-input text-muted transition-[color,border-color,transform] duration-[140ms] hover:border-violet hover:text-violet-deep active:scale-95"
+          >
+            <ImageIcon />
+          </button>
+          {attachMenu && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setAttachMenu(false)} aria-hidden />
+              <div className="animate-fadeIn absolute bottom-full left-0 z-20 mb-2 flex w-[190px] flex-col overflow-hidden rounded-2xl border border-line bg-paper shadow-xl">
+                <button type="button" onClick={() => galleryInput.current?.click()} className="flex items-center gap-2.5 px-3.5 py-2.5 text-left text-[13.5px] font-medium text-ink hover:bg-card">
+                  <ImageIcon />Galerie
+                </button>
+                {touch && (
+                  <button type="button" onClick={() => cameraInput.current?.click()} className="flex items-center gap-2.5 border-t border-line px-3.5 py-2.5 text-left text-[13.5px] font-medium text-ink hover:bg-card">
+                    <CameraIcon />Appareil photo
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+
         <textarea
           ref={input}
           value={text}
           onChange={(e) => setText(e.target.value.slice(0, MAX_MESSAGE))}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }}
           rows={1}
-          placeholder="Ton message…"
+          placeholder={photo ? "Ajoute un mot (facultatif)…" : "Ton message…"}
           className="max-h-28 min-h-[40px] flex-1 resize-none rounded-2xl border border-line bg-input px-3.5 py-2 text-[14px] text-ink outline-none focus:border-violet"
         />
         <button
           onClick={() => void send()}
-          disabled={!text.trim() || sending}
+          disabled={(!text.trim() && !photo) || sending}
           className="h-[40px] shrink-0 rounded-2xl bg-violet px-4 text-[13.5px] font-bold text-cream transition-transform active:scale-95 disabled:opacity-40"
         >
-          Envoyer
+          {sending ? "Envoi…" : "Envoyer"}
         </button>
       </div>
     </div>

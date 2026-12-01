@@ -113,7 +113,7 @@ const mangaMobileNavRight = [mangaStatsItem, allNavItems[5]];
 // Pages publiques : elles ont leur propre en-tête et pied de page (SiteChrome)
 const NO_SHELL_PATHS = ["/login", "/register", "/", "/email-sent", "/bienvenue", "/faq", "/conditions", "/confidentialite", "/mentions-legales"];
 
-function isActive(pathname: string, href: string) {
+function isActive(pathname: string, href: string, userId?: string) {
   if (href === "/accueil") return pathname === "/accueil";
   if (href === "/manga") {
     return isMangaPath(pathname)
@@ -124,7 +124,8 @@ function isActive(pathname: string, href: string) {
   }
   // Paramètres manga : l'onglet « Profil » reste allumé
   if (href.startsWith("/manga/membre/") && pathname.startsWith("/manga/compte")) return true;
-  if (href === "/membres") return pathname.startsWith("/membres") || pathname.startsWith("/membre/");
+  // Son propre profil allume « Profil », pas « Membres »
+  if (href === "/membres") return pathname.startsWith("/membres") || (pathname.startsWith("/membre/") && !(userId && pathname.startsWith(`/membre/${userId}`)));
   return pathname.startsWith(href);
 }
 
@@ -349,7 +350,7 @@ function TopBar({
         WebkitBackfaceVisibility: "hidden",
       }}
     >
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-10">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-10">
         <div className="flex items-center gap-4">
           <Link href={manga ? "/manga" : "/accueil"}>
             <SwenaWordmark />
@@ -365,7 +366,7 @@ function TopBar({
             const resolved = item.href === "/compte" && userId
               ? { ...item, href: manga ? mangaProfileHref(userId) : `/membre/${userId}` }
               : item;
-            const active = isActive(pathname, resolved.href);
+            const active = isActive(pathname, resolved.href, userId);
             return (
               <Link
                 key={resolved.href}
@@ -389,7 +390,8 @@ function TopBar({
           })}
         </nav>
 
-        <div className="flex items-center gap-2">
+        {/* Séparateur : les boutons ronds ne collent plus à « Profil » */}
+        <div className="flex shrink-0 items-center gap-2 border-l border-line pl-4">
           <button
             onClick={onGuide}
           data-tour="guide"

@@ -174,6 +174,13 @@ export default function DashboardPage() {
       .catch(() => {});
   };
 
+  // Supprime un objectif (erreur de chiffre, plus d'actualité) : la progression n'est pas touchée
+  const removeGoal = async (key: keyof Goals) => {
+    if (!userId) return;
+    setGoals((prev) => ({ ...prev, [key]: null }));
+    await updateGoal(key, null, userId);
+  };
+
   // ── Calculs ──────────────────────────────────────────────────────────────────
   const pagesByMonth = Array(12).fill(0);
   const booksByMonth = Array(12).fill(0);
@@ -561,10 +568,10 @@ export default function DashboardPage() {
           {isYTD && (
             <div className="grid gap-4 md:grid-cols-2">
               {goals.reading_pages_year !== null
-                ? <GoalIndicator title="Objectif pages" accent="#8b79be" unit="p." year={yearPeriod(totalPages, goals.reading_pages_year)} month={monthPeriod(pagesThisMonth, goals.reading_pages_year / 12)} />
+                ? <GoalIndicator title="Objectif pages" accent="#8b79be" unit="p." year={yearPeriod(totalPages, goals.reading_pages_year)} month={monthPeriod(pagesThisMonth, goals.reading_pages_year / 12)} onChange={(v) => setGoal("reading_pages_year", v)} onRemove={() => removeGoal("reading_pages_year")} />
                 : <GoalSetupCard label="Objectif pages" onSet={(v) => setGoal("reading_pages_year", v)} />}
               {goals.reading_books_year !== null
-                ? <GoalIndicator title="Objectif livres" accent="#6f5da6" unit="livres" year={yearPeriod(totalBooks, goals.reading_books_year)} month={monthPeriod(booksThisMonth, goals.reading_books_year / 12)} />
+                ? <GoalIndicator title="Objectif livres" accent="#6f5da6" unit="livres" year={yearPeriod(totalBooks, goals.reading_books_year)} month={monthPeriod(booksThisMonth, goals.reading_books_year / 12)} onChange={(v) => setGoal("reading_books_year", v)} onRemove={() => removeGoal("reading_books_year")} />
                 : <GoalSetupCard label="Objectif livres" onSet={(v) => setGoal("reading_books_year", v)} />}
             </div>
           )}

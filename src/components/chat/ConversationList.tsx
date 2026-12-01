@@ -6,6 +6,14 @@ import { useAuth } from "../../lib/auth-context";
 import { AvatarImg } from "../ui";
 import { parseMessage, shortTime, type DirectMessage } from "../../lib/chat";
 
+function previewLine(body: string): string {
+  const p = parseMessage(body);
+  if (p.photo) return p.text ? `Photo · ${p.text}` : "Photo";
+  if (p.bookId) return `Livre · ${p.text}`;
+  if (p.mangaId) return `Manga · ${p.text}`;
+  return p.text;
+}
+
 export type Convo = { otherId: string; name: string; avatar: string | null; last: DirectMessage; unread: number };
 
 /** Conversations de l'utilisateur, la plus récente en premier (se recharge à chaque message). */
@@ -74,7 +82,7 @@ export default function ConversationList({ convos, me, onSelect, compact = false
               </div>
               <div className="flex items-center justify-between gap-2">
                 <p className={`truncate text-[12.5px] ${c.unread ? "font-semibold text-ink" : "text-muted"}`}>
-                  {c.last.sender_id === me ? "Toi : " : ""}{parseMessage(c.last.body).bookId ? "Livre · " : parseMessage(c.last.body).mangaId ? "Manga · " : ""}{parseMessage(c.last.body).text}
+                  {c.last.sender_id === me ? "Toi : " : ""}{previewLine(c.last.body)}
                 </p>
                 {c.unread > 0 && <span className="h-2 w-2 shrink-0 rounded-full bg-violet" />}
               </div>

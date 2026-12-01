@@ -36,7 +36,7 @@ const TYPE_GRADIENT: Record<BadgeType, [string, string][]> = {
 // ── Stats helper ──────────────────────────────────────────────────────────────
 type LogRow = { book_id: string; date: string; pages_read: number | null };
 
-async function fetchBadgeStats(memberId: string): Promise<UserBadgeStats> {
+export async function fetchBadgeStats(memberId: string): Promise<UserBadgeStats> {
   const { data: logsData } = await supabase
     .from("reading_logs").select("book_id, date, pages_read")
     .eq("user_id", memberId).gte("date", BADGE_CUTOFF_DATE);

@@ -2,14 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth-context";
 import { AvatarImg } from "./ui";
-import { parseMessage, unreadCount, type DirectMessage } from "../lib/chat";
+import { messagePreview, unreadCount, type DirectMessage } from "../lib/chat";
+import { isMangaPath } from "../lib/manga";
 import ChatThread from "./chat/ChatThread";
 import ConversationList, { useConversations, type Convo } from "./chat/ConversationList";
 import NewConversation, { useFriends, type Friend } from "./chat/NewConversation";
+import GroupList, { MessageTabs, useGroups, type Group } from "./chat/GroupList";
 
 const openChat = (detail?: { otherId: string; name: string; avatar: string | null }) =>
   window.dispatchEvent(new CustomEvent("swena:open-chat", { detail }));
@@ -99,6 +101,8 @@ type Banner = Peer & { body: string };
 export default function ChatPopup({ demo }: { demo?: { convos: Convo[]; friends?: Friend[]; banner?: Banner; open?: boolean; compose?: boolean; peer?: Peer } } = {}) {
   const { user } = useAuth();
   const pathname = usePathname();
+  const router = useRouter();
+  const manga = isMangaPath(pathname);
   const live = useConversations();
   const convos = demo?.convos ?? live.convos;
   const me = live.me ?? "me";
@@ -106,6 +110,8 @@ export default function ChatPopup({ demo }: { demo?: { convos: Convo[]; friends?
   const [open, setOpen] = useState(!!demo?.open);
   const [peer, setPeer] = useState<Peer | null>(demo?.peer ?? null);
   const [composing, setComposing] = useState(!!demo?.compose);
+  const [tab, setTab] = useState<"prive" | "groupes">("prive");
+  const groupsData = useGroups(open && !demo);
   const [banner, setBanner] = useState<Banner | null>(demo?.banner ?? null);
   const friends = useFriends(open && composing ? user?.id : undefined, demo?.friends);
   const fabHidden = useHideOnScroll();
@@ -151,7 +157,7 @@ export default function ChatPopup({ demo }: { demo?: { convos: Convo[]; friends?
           setComposing(false);
           setOpen(true);
         } else {
-          if (!openRef.current) setBanner({ ...from, body: parseMessage(m.body).text });
+          if (!openRef.current) setBanner({ ...from, body: messagePreview(m.body) });
         }
       })
       .subscribe();
@@ -163,6 +169,8 @@ export default function ChatPopup({ demo }: { demo?: { convos: Convo[]; friends?
 
   const close = () => { setOpen(false); setPeer(null); setComposing(false); };
   const startWith = (f: Friend) => { setPeer({ otherId: f.id, name: f.name, avatar: f.avatar }); setComposing(false); };
+  const openGroup = (g: Group) => { close(); router.push(g.roomId ? `/communaute/clubs/${g.clubId}/salons/${g.roomId}` : `/communaute/clubs/${g.clubId}`); };
+  const expandHref = (peer ? `/messages/${peer.otherId}` : "/messages") + (manga ? "?u=manga" : "");
 
   return (
     <>
@@ -251,7 +259,7 @@ export default function ChatPopup({ demo }: { demo?: { convos: Convo[]; friends?
                 </button>
               )}
               {!composing && (
-                <Link href={peer ? `/messages/${peer.otherId}` : "/messages"} onClick={close} aria-label="Agrandir" title="Agrandir" className={iconBtn}>
+                <Link href={expandHref} onClick={close} aria-label="Agrandir" title="Agrandir" className={iconBtn}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" /></svg>
                 </Link>
               )}
@@ -259,19 +267,28 @@ export default function ChatPopup({ demo }: { demo?: { convos: Convo[]; friends?
             </div>
 
             {peer ? (
-              <ChatThread key={peer.otherId} otherId={peer.otherId} otherName={peer.name} compact />
+              <ChatThread key={peer.otherId} otherId={peer.otherId} otherName={peer.name} compact manga={manga} />
             ) : composing ? (
               <NewConversation friends={friends} onSelect={startWith} />
-            ) : convos.length ? (
-              <div className="min-h-0 overflow-y-auto py-1">
-                <ConversationList convos={convos} me={me} compact onSelect={(c) => setPeer({ otherId: c.otherId, name: c.name, avatar: c.avatar })} />
-              </div>
             ) : (
-              <div className="flex flex-col items-center gap-3 px-8 py-8 text-center">
-                <ChatIcon className="h-9 w-9 text-muted" />
-                <p className="text-[13.5px] text-muted">Aucune conversation pour l&apos;instant.</p>
-                <button onClick={() => setComposing(true)} className="rounded-xl bg-violet px-4 py-2 text-[13px] font-semibold text-cream">Écrire à un ami</button>
-              </div>
+              <>
+                <MessageTabs tab={tab} onTab={setTab} privateUnread={unread} groupUnread={groupsData.unread} />
+                {tab === "groupes" ? (
+                  <div className="min-h-0 overflow-y-auto py-1">
+                    <GroupList groups={groupsData.groups} loading={groupsData.loading} compact onSelect={openGroup} onDiscover={() => { close(); router.push("/communaute"); }} />
+                  </div>
+                ) : convos.length ? (
+                  <div className="min-h-0 overflow-y-auto py-1">
+                    <ConversationList convos={convos} me={me} compact onSelect={(c) => setPeer({ otherId: c.otherId, name: c.name, avatar: c.avatar })} />
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-3 px-8 py-8 text-center">
+                    <ChatIcon className="h-9 w-9 text-muted" />
+                    <p className="text-[13.5px] text-muted">Aucune conversation pour l&apos;instant.</p>
+                    <button onClick={() => setComposing(true)} className="rounded-xl bg-violet px-4 py-2 text-[13px] font-semibold text-cream">Écrire à un ami</button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </>

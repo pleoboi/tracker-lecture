@@ -19,6 +19,7 @@ import WrappedStory, { IconGlyph } from "../../components/WrappedStory";
 import { getMonthlyWrapped, type WrappedStats } from "../../lib/wrapped";
 import { notifyUser } from "../../lib/push.client";
 import { maskPrivateSessions } from "../../lib/privacy";
+import HomeBadges from "../../components/HomeBadges";
 
 const today = new Intl.DateTimeFormat("fr-FR", {
   weekday: "long",
@@ -1062,6 +1063,9 @@ export default function AccueilPage() {
           </div>
         </section>
       )}
+
+      {/* Badges : ceux de tes amis, et les prochains à décrocher */}
+      {userId && <HomeBadges userId={userId} />}
 
       {/* Partage du lien d'inscription, tout en bas de l'accueil */}
       <div className="mt-6">

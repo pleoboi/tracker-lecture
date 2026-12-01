@@ -2,7 +2,7 @@
 
 import { BOOK_PANEL } from "./BookSheet";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   BarChart,
   Bar,
@@ -64,22 +64,118 @@ export function GoalIndicator({
   unit,
   year,
   month,
+  onChange,
+  onRemove,
 }: {
   title: string;
   accent: string;
   unit: string;
   year: Period;
   month: Period;
+  /** Enregistre un nouvel objectif annuel. Absent : la carte n'est pas modifiable. */
+  onChange?: (value: number) => void | Promise<void>;
+  /** Supprime l'objectif. Absent : pas de bouton de suppression. */
+  onRemove?: () => void | Promise<void>;
 }) {
+  const inputId = useId();
+  const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [value, setValue] = useState("");
+
+  const num = Math.round(Number(value));
+  const valid = Number.isFinite(num) && num > 0 && num <= 1_000_000;
+  const perMonth = valid ? (num / 12 < 10 ? (num / 12).toFixed(1).replace(".", ",") : fmt(num / 12)) : null;
+
+  const open = () => { setValue(String(Math.round(year.goal))); setConfirming(false); setEditing(true); };
+  const close = () => { setEditing(false); setConfirming(false); };
+  const save = async () => {
+    if (!valid || !onChange || busy) return;
+    setBusy(true);
+    try { await onChange(num); close(); } finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (!onRemove || busy) return;
+    setBusy(true);
+    try { await onRemove(); } finally { setBusy(false); }
+  };
+
   return (
     <div className={`flex flex-col gap-4 ${BOOK_PANEL} p-4`}>
       <div className="flex items-center gap-2">
         <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: accent }} />
         <h3 className="font-serif text-[16px] font-medium text-ink">{title}</h3>
+        {onChange && !editing && (
+          <button
+            type="button"
+            onClick={open}
+            aria-label={`Modifier : ${title.toLowerCase()}`}
+            title="Modifier l'objectif"
+            className="ml-auto flex h-8 w-8 items-center justify-center rounded-full border border-line bg-paper text-muted transition-[transform,color,border-color] duration-[140ms] ease-[cubic-bezier(0.32,0.72,0,1)] hover:scale-[1.08] hover:border-violet hover:text-violet-deep active:scale-[0.93]"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+          </button>
+        )}
       </div>
-      <PeriodRow name="Année" period={year} unit={unit} accent={accent} />
-      <div className="h-px bg-line" />
-      <PeriodRow name="Ce mois" period={month} unit={unit} accent={accent} />
+
+      {editing ? (
+        <div className="flex flex-col gap-3">
+          <label htmlFor={inputId} className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+            Objectif de l&apos;année ({unit})
+          </label>
+          <input
+            id={inputId}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            value={value}
+            autoFocus
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") close(); }}
+            className="w-full rounded-xl border border-line bg-paper px-3.5 py-2.5 text-sm text-ink outline-none focus:border-violet"
+          />
+          <p className="text-[11.5px] text-muted">
+            {valid ? `Soit environ ${perMonth} ${unit} par mois.` : "Entre un nombre supérieur à 0."}
+          </p>
+
+          {confirming ? (
+            <div className="flex flex-col gap-2 rounded-xl border border-danger/40 bg-danger-soft px-3.5 py-3">
+              <p className="text-[12.5px] font-medium text-danger">Supprimer cet objectif ? Ta progression reste enregistrée.</p>
+              <div className="flex gap-2">
+                <button type="button" onClick={remove} disabled={busy} className="rounded-xl bg-danger px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50">
+                  {busy ? "Suppression…" : "Oui, supprimer"}
+                </button>
+                <button type="button" onClick={() => setConfirming(false)} disabled={busy} className="rounded-xl border border-line px-4 py-2 text-xs font-medium text-muted">
+                  Non
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={save} disabled={!valid || busy} className="rounded-xl bg-violet px-4 py-2 text-xs font-semibold text-cream transition-[opacity,transform] duration-[140ms] hover:opacity-90 active:scale-[0.97] disabled:opacity-50">
+                {busy ? "Enregistrement…" : "Enregistrer"}
+              </button>
+              <button type="button" onClick={close} disabled={busy} className="rounded-xl border border-line px-4 py-2 text-xs font-medium text-muted">
+                Annuler
+              </button>
+              {onRemove && (
+                <button type="button" onClick={() => setConfirming(true)} disabled={busy} className="ml-auto rounded-xl px-2 py-2 text-xs font-medium text-danger underline decoration-danger/40 underline-offset-2">
+                  Supprimer l&apos;objectif
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          <PeriodRow name="Année" period={year} unit={unit} accent={accent} />
+          <div className="h-px bg-line" />
+          <PeriodRow name="Ce mois" period={month} unit={unit} accent={accent} />
+        </>
+      )}
     </div>
   );
 }

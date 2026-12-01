@@ -1,0 +1,243 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import Link from "next/link";
+import { supabase } from "../lib/supabase";
+import { BADGE_DEFS, TIER_META, getStatValue, type BadgeDef, type BadgeTier } from "../lib/badges";
+import { isMangaBadgeId } from "../lib/mangaBadges";
+import { fetchBadgeStats } from "./BadgesSection";
+import BookmarkBadge from "./BookmarkArt";
+import { AvatarImg } from "./ui";
+
+type FriendBadge = { def: BadgeDef; userId: string; name: string; avatar: string | null; at: string };
+type NextBadge = { def: BadgeDef; value: number };
+
+const DEF_BY_ID = new Map(BADGE_DEFS.map((d) => [d.id, d]));
+const family = (id: string) => id.replace(/-\d+$/, "");
+
+function ago(iso: string): string {
+  const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+  if (d <= 0) return "aujourd'hui";
+  if (d === 1) return "hier";
+  if (d < 7) return `il y a ${d} jours`;
+  if (d < 30) return `il y a ${Math.round(d / 7)} sem.`;
+  return `il y a ${Math.round(d / 30)} mois`;
+}
+
+type Detail =
+  | { kind: "friend"; def: BadgeDef; name: string; avatar: string | null; at: string }
+  | { kind: "next"; def: BadgeDef; value: number };
+
+/** Petite fenêtre : à quoi correspond ce badge, et qui l'a / où j'en suis. */
+function BadgeInfoModal({ detail, onClose }: { detail: Detail; onClose: () => void }) {
+  const { def } = detail;
+  const meta = TIER_META[def.tier as BadgeTier];
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  if (typeof document === "undefined") return null;
+  const missing = detail.kind === "next" ? def.targetValue - detail.value : 0;
+  const pct = detail.kind === "next" ? Math.min(100, Math.round((detail.value / def.targetValue) * 100)) : 0;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[95] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={def.name}>
+      <div className="absolute inset-0 bg-ink/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="animate-fadeUp relative z-10 w-full max-w-sm overflow-hidden rounded-t-[28px] bg-paper shadow-2xl sm:rounded-3xl">
+        <div className={`flex flex-col items-center gap-3 px-6 pb-5 pt-7 ${meta.bgClass}`}>
+          <BookmarkBadge def={def} unlocked={detail.kind === "friend"} size={88} />
+          <div className="text-center">
+            <p className={`text-[10px] font-bold uppercase tracking-widest ${meta.textClass}`}>{meta.label}</p>
+            <p className="mt-1 font-serif text-2xl font-black leading-tight text-ink">{def.name}</p>
+            <p className="mt-1 text-[13.5px] leading-snug text-ink-2">{def.description}</p>
+          </div>
+          <span className={`rounded-xl border px-4 py-1.5 text-sm font-bold ${meta.borderClass} ${meta.textClass}`}>
+            +{def.points} points
+          </span>
+        </div>
+
+        <div className="px-6 pb-2 pt-5">
+          {detail.kind === "friend" ? (
+            <div className="flex items-center gap-3 rounded-2xl border border-line bg-card px-4 py-3">
+              <AvatarImg url={detail.avatar} name={detail.name} className="h-9 w-9 text-sm" />
+              <div className="min-w-0">
+                <p className="truncate text-[13px] font-semibold text-ink">{detail.name}</p>
+                <p className="text-[11.5px] text-muted">
+                  a débloqué ce badge le {new Date(detail.at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <div className="flex items-baseline justify-between">
+                <p className="text-[12.5px] font-semibold text-ink">Ta progression</p>
+                <p className="text-[12.5px] font-semibold text-violet-deep">
+                  {detail.value.toLocaleString("fr-FR")} / {def.targetValue.toLocaleString("fr-FR")}
+                </p>
+              </div>
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-line">
+                <div className="h-full rounded-full bg-violet" style={{ width: `${pct}%` }} />
+              </div>
+              <p className="mt-2 text-[12px] text-muted">Plus que {missing.toLocaleString("fr-FR")} pour le débloquer.</p>
+            </div>
+          )}
+        </div>
+
+        <div className="flex gap-2 px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4">
+          <button
+            onClick={onClose}
+            className="flex-1 rounded-2xl bg-violet py-3 text-sm font-bold text-cream transition-[opacity,transform] duration-[140ms] hover:opacity-90 active:scale-[0.98]"
+          >
+            Fermer
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/**
+ * Bas de l'accueil livres : les derniers badges débloqués par les personnes
+ * suivies, et les prochains badges que l'on est près de décrocher.
+ */
+export default function HomeBadges({ userId }: { userId: string }) {
+  const [friends, setFriends] = useState<FriendBadge[] | null>(null);
+  const [next, setNext] = useState<NextBadge[] | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      // Derniers badges des personnes suivies
+      const { data: follows } = await supabase.from("user_follows").select("following_id").eq("follower_id", userId);
+      const ids = ((follows ?? []) as { following_id: string }[]).map((f) => f.following_id);
+      let list: FriendBadge[] = [];
+      if (ids.length) {
+        const { data: rows } = await supabase
+          .from("user_badges")
+          .select("user_id, badge_id, unlocked_at")
+          .in("user_id", ids)
+          .order("unlocked_at", { ascending: false })
+          .limit(40);
+        const picked = ((rows ?? []) as { user_id: string; badge_id: string; unlocked_at: string }[])
+          .filter((r) => !isMangaBadgeId(r.badge_id) && DEF_BY_ID.has(r.badge_id))
+          .slice(0, 10);
+        if (picked.length) {
+          const { data: people } = await supabase
+            .from("user_profiles")
+            .select("id, display_name, avatar_url")
+            .in("id", [...new Set(picked.map((p) => p.user_id))]);
+          const byId = new Map(((people ?? []) as { id: string; display_name: string; avatar_url: string | null }[]).map((p) => [p.id, p]));
+          list = picked.map((p) => ({
+            def: DEF_BY_ID.get(p.badge_id)!,
+            userId: p.user_id,
+            name: byId.get(p.user_id)?.display_name ?? "Membre",
+            avatar: byId.get(p.user_id)?.avatar_url ?? null,
+            at: p.unlocked_at,
+          }));
+        }
+      }
+      if (!cancelled) setFriends(list);
+    })().catch(() => { if (!cancelled) setFriends([]); });
+
+    (async () => {
+      // Prochains badges : le palier suivant de chaque famille, classés par avancement
+      const [{ data: mine }, stats] = await Promise.all([
+        supabase.from("user_badges").select("badge_id").eq("user_id", userId),
+        fetchBadgeStats(userId),
+      ]);
+      const unlocked = new Set(((mine ?? []) as { badge_id: string }[]).map((r) => r.badge_id));
+      const today = new Date().toISOString().slice(0, 10);
+      const firstLockedOfFamily = new Map<string, BadgeDef>();
+      for (const def of BADGE_DEFS) {
+        if (unlocked.has(def.id) || def.isSpecial) continue;
+        if ((def.startDate && def.startDate > today) || (def.endDate && def.endDate < today)) continue;
+        const fam = family(def.id);
+        const cur = firstLockedOfFamily.get(fam);
+        if (!cur || def.tier < cur.tier) firstLockedOfFamily.set(fam, def);
+      }
+      const candidates = [...firstLockedOfFamily.values()]
+        .map((def) => ({ def, value: getStatValue(def, stats) }))
+        .filter((c) => c.value > 0 && c.value < c.def.targetValue)
+        .sort((a, b) => b.value / b.def.targetValue - a.value / a.def.targetValue)
+        .slice(0, 3);
+      if (!cancelled) setNext(candidates);
+    })().catch(() => { if (!cancelled) setNext([]); });
+
+    return () => { cancelled = true; };
+  }, [userId]);
+
+  if (friends === null || next === null) return null;
+  if (friends.length === 0 && next.length === 0) return null;
+
+  return (
+    <section className="flex flex-col gap-5">
+      {friends.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-serif text-lg font-medium text-ink">Derniers badges de tes amis</h2>
+            <Link href={`/membre/${userId}/badges`} className="text-xs font-medium text-violet-deep">Mes badges →</Link>
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch]">
+            {friends.map((b) => (
+              <button
+                key={`${b.userId}-${b.def.id}`}
+                type="button"
+                onClick={() => setDetail({ kind: "friend", def: b.def, name: b.name, avatar: b.avatar, at: b.at })}
+                className="flex w-[124px] shrink-0 flex-col items-center gap-2 rounded-2xl border border-line bg-card px-3 py-3.5 text-center transition-[transform,border-color] duration-[140ms] ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-0.5 hover:border-violet/40"
+              >
+                <BookmarkBadge def={b.def} unlocked size={52} />
+                <p className="line-clamp-2 text-[12px] font-semibold leading-tight text-ink">{b.def.name}</p>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <AvatarImg url={b.avatar} name={b.name} className="h-4 w-4 text-[8px]" />
+                  <span className="truncate text-[11px] text-muted">{b.name}</span>
+                </span>
+                <span className="text-[10.5px] text-muted">{ago(b.at)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {next.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <h2 className="font-serif text-lg font-medium text-ink">Bientôt débloqués</h2>
+          <div className="flex flex-col gap-2">
+            {next.map(({ def, value }) => {
+              const pct = Math.min(100, Math.round((value / def.targetValue) * 100));
+              return (
+                <button
+                  key={def.id}
+                  type="button"
+                  onClick={() => setDetail({ kind: "next", def, value })}
+                  className="flex w-full items-center gap-3 rounded-2xl text-left border border-line bg-card px-4 py-3 transition-[transform,border-color] duration-[140ms] ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-0.5 hover:border-violet/40"
+                >
+                  <BookmarkBadge def={def} unlocked={false} size={40} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="truncate text-[13px] font-semibold text-ink">{def.name}</p>
+                      <span className="shrink-0 text-[11.5px] font-semibold text-violet-deep">
+                        {value.toLocaleString("fr-FR")} / {def.targetValue.toLocaleString("fr-FR")}
+                      </span>
+                    </div>
+                    <p className="truncate text-[11.5px] text-muted">{def.description}</p>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-line">
+                      <div className="h-full rounded-full bg-violet transition-[width] duration-500" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {detail && <BadgeInfoModal detail={detail} onClose={() => setDetail(null)} />}
+    </section>
+  );
+}

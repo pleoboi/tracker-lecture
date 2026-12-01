@@ -8,6 +8,8 @@ import { ALL_UNIVERSES, homeFor, type Universe } from "../../lib/universes";
 import AuthScene from "../../components/AuthScene";
 import { BOOK_PANEL } from "../../components/BookSheet";
 import { updateGoal } from "../../lib/settings";
+import { uploadProfileImage } from "../../lib/uploadImage";
+import ImageCropper from "../../components/ImageCropper";
 
 const OPTIONS: { key: Universe; label: string; desc: string }[] = [
   { key: "books", label: "Livres", desc: "Tes lectures, objectifs et ton club" },
@@ -27,6 +29,7 @@ export default function BienvenuePage() {
   const [saving, setSaving] = useState(false);
   const [avatar, setAvatar] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [cropFile, setCropFile] = useState<File | null>(null);
   const [booksGoal, setBooksGoal] = useState("");
   const [pagesGoal, setPagesGoal] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -48,23 +51,19 @@ export default function BienvenuePage() {
       cur.includes(u) ? (cur.length > 1 ? cur.filter((x) => x !== u) : cur) : ALL_UNIVERSES.filter((x) => x === u || cur.includes(x)),
     );
 
-  const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Choix de la photo : on la recadre d'abord, puis on l'envoie
+  const upload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    e.target.value = "";
+    if (file) setCropFile(file);
+  };
+
+  const onCropped = async (blob: Blob) => {
+    setCropFile(null);
     setUploading(true);
     setError(null);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const form = new FormData();
-      form.append("file", file);
-      const res = await fetch("/api/avatar/upload", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${session?.access_token ?? ""}` },
-        body: form,
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Envoi impossible");
-      setAvatar(json.url);
+      setAvatar(await uploadProfileImage(blob, "avatar.jpg"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Envoi de la photo impossible. Réessaie.");
     }
@@ -106,6 +105,7 @@ export default function BienvenuePage() {
   };
 
   return (
+    <>
     <AuthScene chrome={false}>
       {(u) => (
         <form onSubmit={submit} className={`grid ${hasBooks ? "md:grid-cols-2" : "mx-auto max-w-md"} ${u === "manga" ? "manga-panel" : BOOK_PANEL}`}>
@@ -270,5 +270,9 @@ export default function BienvenuePage() {
         </form>
       )}
     </AuthScene>
+    {cropFile && (
+      <ImageCropper file={cropFile} aspect={1} shape="circle" outputWidth={512} title="Recadre ta photo" onCancel={() => setCropFile(null)} onDone={onCropped} />
+    )}
+    </>
   );
 }

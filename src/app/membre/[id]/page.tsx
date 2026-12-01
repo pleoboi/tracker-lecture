@@ -9,12 +9,16 @@ import { useAuth } from "../../../lib/auth-context";
 import type { Book, ReadingLog } from "../../../lib/types";
 import { pct, isCompleted } from "../../../lib/books";
 import { Cover, AvatarImg } from "../../../components/ui";
+import ProfileHero from "../../../components/ProfileHero";
+import CommonFriends from "../../../components/CommonFriends";
+import ProfileEditModal from "../../../components/ProfileEditModal";
 import { notifyUser } from "../../../lib/push.client";
 
 interface Profile {
   id: string;
   display_name: string;
   avatar_url?: string | null;
+  banner_url?: string | null;
   created_at: string;
   bio?: string | null;
   favorite_book_ids?: number[] | null;
@@ -34,6 +38,10 @@ export default function MembrePage() {
   const [favoriteBooks, setFavoriteBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
+  const [showEdit, setShowEdit] = useState(false);
+  const reloadProfile = () => {
+    supabase.from("user_profiles").select("*").eq("id", memberId).single().then(({ data }) => { if (data) setProfile(data as Profile); });
+  };
 
   // Follow system
   const [followersCount, setFollowersCount] = useState(0);
@@ -218,55 +226,69 @@ export default function MembrePage() {
   return (
     <div className="animate-fadeIn flex flex-col gap-6 pt-4">
 
-      {/* Profile header — le bouton options/message flotte dans le coin de la
-          carte plutôt que d'occuper une ligne à part (le bouton retour a été
-          retiré : chaque section a désormais son propre lien de retour). */}
-      <div className="relative flex flex-col gap-4 rounded-2xl bg-violet-soft px-5 py-6">
-        <div className="flex items-center gap-4">
-        <AvatarImg url={profile.avatar_url} name={profile.display_name} className="h-16 w-16 text-2xl" />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h1 className="font-serif text-2xl font-black text-ink">{profile.display_name}</h1>
-            {isOwn && (
-              <Link href="/compte" className="rounded-lg border border-line bg-card px-2 py-0.5 text-[11px] font-medium text-muted">
-                Modifier
-              </Link>
-            )}
-          </div>
-          <p className="mt-0.5 text-xs font-medium text-muted">Membre depuis {memberSince}</p>
-          {profile.bio && (
-            <p className="mt-2 text-[12.5px] leading-relaxed text-ink-2" style={{ whiteSpace: "pre-line" }}>{profile.bio}</p>
-          )}
-          <div className="mt-3 flex items-center gap-3">
-            <button onClick={() => handleShowFollowList("followers")}
-              className="flex items-center gap-1 text-[12px] text-ink hover:text-violet-deep">
-              <span className="font-bold">{followersCount}</span>
-              <span className="text-muted"> abonné{followersCount !== 1 ? "s" : ""}</span>
-            </button>
-            <span className="text-muted">·</span>
-            <button onClick={() => handleShowFollowList("following")}
-              className="flex items-center gap-1 text-[12px] text-ink hover:text-violet-deep">
-              <span className="font-bold">{followingCount}</span>
-              <span className="text-muted"> abonnement{followingCount !== 1 ? "s" : ""}</span>
-            </button>
-          </div>
-        </div>
+      {/* Retour à la liste des membres (la barre du bas du mobile n'a pas d'onglet Membres) */}
+      {!isOwn && (
+        <Link href="/membres" className="-mb-2 inline-flex w-fit items-center gap-1.5 text-[13px] font-semibold text-violet-deep transition-opacity hover:opacity-75">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+          Tous les membres
+        </Link>
+      )}
+
+      {/* En-tête : bannière, photo centrée, crayon pour modifier son profil */}
+      <ProfileHero
+        universe="books"
+        name={profile.display_name}
+        avatarUrl={profile.avatar_url}
+        bannerUrl={profile.banner_url}
+        isOwn={isOwn}
+        onEdit={() => setShowEdit(true)}
+      >
+        <h1 className="font-serif text-2xl font-black text-ink">{profile.display_name}</h1>
+        <p className="mt-0.5 text-xs font-medium text-muted">Membre depuis {memberSince}</p>
+        {profile.bio && (
+          <p className="mt-2 max-w-md text-[12.5px] leading-relaxed text-ink-2" style={{ whiteSpace: "pre-line" }}>{profile.bio}</p>
+        )}
+        <div className="mt-3 flex items-center justify-center gap-3">
+          <button onClick={() => handleShowFollowList("followers")}
+            className="flex items-center gap-1 text-[12px] text-ink hover:text-violet-deep">
+            <span className="font-bold">{followersCount}</span>
+            <span className="text-muted"> abonné{followersCount !== 1 ? "s" : ""}</span>
+          </button>
+          <span className="text-muted">·</span>
+          <button onClick={() => handleShowFollowList("following")}
+            className="flex items-center gap-1 text-[12px] text-ink hover:text-violet-deep">
+            <span className="font-bold">{followingCount}</span>
+            <span className="text-muted"> abonnement{followingCount !== 1 ? "s" : ""}</span>
+          </button>
         </div>
         {!isOwn && user?.id && (
-          <div className="flex flex-col gap-2">
-            <button
-              onClick={handleFollow}
-              disabled={loadingFollow}
-              className={`w-full rounded-2xl py-3 text-sm font-semibold transition-colors disabled:opacity-50 ${
-                isFollowing
-                  ? "border border-line bg-card text-muted hover:border-danger/50 hover:text-danger"
-                  : "bg-violet text-cream hover:opacity-90"
-              }`}
-            >
-              {loadingFollow ? "…" : isFollowing ? "Abonné ✓" : "S'abonner"}
-            </button>
-            <div className="flex gap-2">
+          <div className="mt-2 flex w-full justify-center">
+            <CommonFriends meId={user.id} memberId={memberId} />
+          </div>
+        )}
+        {!isOwn && user?.id && (
+          <div className="mt-4 flex w-full max-w-sm flex-col items-center gap-3">
+            <div className="flex w-full gap-2">
               <button
+                onClick={handleFollow}
+                disabled={loadingFollow}
+                className={`flex-1 rounded-2xl py-2.5 text-[13.5px] font-semibold transition-[background-color,color,transform] duration-[140ms] active:scale-[0.98] disabled:opacity-50 ${
+                  isFollowing
+                    ? "border border-line bg-card text-muted hover:border-danger/50 hover:text-danger"
+                    : "bg-violet text-cream hover:opacity-90"
+                }`}
+              >
+                {loadingFollow ? "…" : isFollowing ? "Abonné ✓" : "S'abonner"}
+              </button>
+              <Link
+                href={`/messages/${memberId}`}
+                className="flex flex-1 items-center justify-center rounded-2xl border border-line bg-card py-2.5 text-[13.5px] font-semibold text-ink transition-[border-color,transform] duration-[140ms] hover:border-violet/50 active:scale-[0.98]"
+              >
+                Message
+              </Link>
+            </div>
+            <button
+              type="button"
               onClick={async () => {
                 if (!user?.id) return;
                 const { data } = await supabase.from("books").select("id, title, author, cover_url").eq("user_id", user.id).order("title");
@@ -276,20 +298,16 @@ export default function MembrePage() {
                 setRecoSearch("");
                 setShowRecoModal(true);
               }}
-              className="flex-1 rounded-2xl border border-violet/40 bg-card py-3 text-[13px] font-semibold text-violet-deep transition-colors hover:bg-violet/10"
+              className="text-[12.5px] font-medium text-violet-deep underline decoration-violet/40 underline-offset-[3px] transition-opacity hover:opacity-75"
             >
               Recommander un livre
             </button>
-            <Link
-              href={`/messages/${memberId}`}
-              className="flex flex-1 items-center justify-center rounded-2xl border border-line bg-card py-3 text-[13px] font-semibold text-ink transition-colors hover:border-violet/40"
-            >
-              Message
-            </Link>
-            </div>
-        </div>
+          </div>
+        )}
+      </ProfileHero>
+      {isOwn && user?.id && (
+        <ProfileEditModal userId={user.id} universe="books" open={showEdit} onClose={() => setShowEdit(false)} onSaved={reloadProfile} />
       )}
-      </div>
 
       {/* Stats chips */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

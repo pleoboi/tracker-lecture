@@ -19,6 +19,9 @@ import {
   type MangaLog,
 } from "../../../../lib/manga";
 import { AvatarImg, Modal, Button, inputClass } from "../../../../components/ui";
+import ProfileHero from "../../../../components/ProfileHero";
+import CommonFriends from "../../../../components/CommonFriends";
+import ProfileEditModal from "../../../../components/ProfileEditModal";
 import { MangaCover } from "../../../../components/manga/MangaUI";
 import { MangaBadgeMedal } from "../../../../components/manga/MangaBadgeIcon";
 import { MANGA_BADGE_DEFS } from "../../../../lib/mangaBadges";
@@ -27,6 +30,9 @@ interface Profile {
   id: string;
   display_name: string;
   avatar_url?: string | null;
+  banner_url?: string | null;
+  manga_avatar_url?: string | null;
+  manga_banner_url?: string | null;
   created_at: string;
   bio?: string | null;
   favorite_manga_ids?: number[] | null;
@@ -54,6 +60,10 @@ export default function MangaMemberPage() {
   const isOwn = user?.id === memberId;
 
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [showEdit, setShowEdit] = useState(false);
+  const reloadProfile = () => {
+    supabase.from("user_profiles").select("*").eq("id", memberId).single().then(({ data }) => { if (data) setProfile(data as Profile); });
+  };
   const [mangas, setMangas] = useState<Manga[]>([]);
   const [logs, setLogs] = useState<MangaLog[]>([]);
   const [favIds, setFavIds] = useState<number[]>([]);
@@ -255,12 +265,25 @@ export default function MangaMemberPage() {
 
   return (
     <div className="animate-fadeIn flex min-w-0 flex-col gap-6 pt-4">
-      {/* En-tête */}
-      <div className="manga-panel manga-speedlines relative flex min-w-0 items-start gap-4 px-4 py-5">
-        {!isOwn && user?.id && (
+      {/* Retour à la liste des membres (la barre du bas du mobile n'a pas d'onglet Membres) */}
+      {!isOwn && (
+        <Link href="/manga/membres" className="-mb-2 inline-flex w-fit items-center gap-1.5 text-[13px] font-bold text-ink transition-opacity hover:opacity-75">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+          Tous les membres
+        </Link>
+      )}
+      {/* En-tête : bannière et photo propres au manga (sinon celles des livres), crayon pour modifier */}
+      <ProfileHero
+        universe="manga"
+        name={profile.display_name}
+        avatarUrl={profile.manga_avatar_url ?? profile.avatar_url}
+        bannerUrl={profile.manga_banner_url ?? profile.banner_url}
+        isOwn={isOwn}
+        onEdit={() => setShowEdit(true)}
+        corner={!isOwn && user?.id ? (
           <Link
             href={`/messages/${memberId}`}
-            className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full border-2 border-ink bg-card text-ink"
+            className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-ink bg-card text-ink transition-transform duration-[140ms] hover:scale-[1.08] active:scale-[0.93]"
             aria-label="Envoyer un message"
             title="Envoyer un message"
           >
@@ -268,45 +291,44 @@ export default function MangaMemberPage() {
               <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12Z" />
             </svg>
           </Link>
+        ) : undefined}
+      >
+        <h1 className="min-w-0 break-words font-serif text-2xl leading-tight text-ink">{profile.display_name}</h1>
+        <p className="mt-0.5 text-xs font-medium text-muted">Membre depuis {memberSince}</p>
+        {profile.bio && (
+          <p className="mt-2 max-w-md break-words text-[12.5px] leading-relaxed text-ink-2" style={{ whiteSpace: "pre-line" }}>{profile.bio}</p>
         )}
-        <AvatarImg url={profile.avatar_url} name={profile.display_name} className="h-16 w-16 text-2xl" />
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pr-9">
-            <h1 className="min-w-0 break-words font-serif text-2xl leading-tight text-ink">{profile.display_name}</h1>
-            {isOwn && (
-              <Link href="/manga/compte" className="shrink-0 rounded-lg border-2 border-ink bg-card px-2 py-0.5 text-[11px] font-bold text-ink">
-                Modifier
-              </Link>
-            )}
-          </div>
-          <p className="mt-0.5 text-xs font-medium text-muted">Membre depuis {memberSince}</p>
-          {profile.bio && (
-            <p className="mt-2 break-words text-[12.5px] leading-relaxed text-ink-2" style={{ whiteSpace: "pre-line" }}>{profile.bio}</p>
-          )}
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <button onClick={() => showFollowList("followers")} className="flex items-center gap-1 text-[12px] text-ink hover:text-violet-deep">
-              <span className="font-bold">{followersCount}</span>
-              <span className="text-muted">abonné{followersCount !== 1 ? "s" : ""}</span>
-            </button>
-            <span className="text-muted">·</span>
-            <button onClick={() => showFollowList("following")} className="flex items-center gap-1 text-[12px] text-ink hover:text-violet-deep">
-              <span className="font-bold">{followingCount}</span>
-              <span className="text-muted">abonnement{followingCount !== 1 ? "s" : ""}</span>
-            </button>
-          </div>
-          {!isOwn && user?.id && (
-            <button
-              onClick={handleFollow}
-              disabled={loadingFollow}
-              className={`btn-press mt-3 w-full rounded-xl border-2 border-ink py-2.5 text-[13px] font-bold disabled:opacity-50 sm:w-auto sm:px-6 ${
-                isFollowing ? "bg-card text-ink" : "bg-violet text-cream shadow-[3px_3px_0_var(--color-ink)]"
-              }`}
-            >
-              {loadingFollow ? "…" : isFollowing ? "Abonné ✓" : "S'abonner"}
-            </button>
-          )}
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          <button onClick={() => showFollowList("followers")} className="flex items-center gap-1 text-[12px] text-ink hover:text-violet-deep">
+            <span className="font-bold">{followersCount}</span>
+            <span className="text-muted">abonné{followersCount !== 1 ? "s" : ""}</span>
+          </button>
+          <span className="text-muted">·</span>
+          <button onClick={() => showFollowList("following")} className="flex items-center gap-1 text-[12px] text-ink hover:text-violet-deep">
+            <span className="font-bold">{followingCount}</span>
+            <span className="text-muted">abonnement{followingCount !== 1 ? "s" : ""}</span>
+          </button>
         </div>
-      </div>
+        {!isOwn && user?.id && (
+          <div className="mt-3 flex w-full justify-center">
+            <CommonFriends meId={user.id} memberId={memberId} manga />
+          </div>
+        )}
+        {!isOwn && user?.id && (
+          <button
+            onClick={handleFollow}
+            disabled={loadingFollow}
+            className={`btn-press mt-4 w-full max-w-xs rounded-xl border-2 border-ink py-2.5 text-[13px] font-bold disabled:opacity-50 ${
+              isFollowing ? "bg-card text-ink" : "bg-violet text-cream shadow-[3px_3px_0_var(--color-ink)]"
+            }`}
+          >
+            {loadingFollow ? "…" : isFollowing ? "Abonné ✓" : "S'abonner"}
+          </button>
+        )}
+      </ProfileHero>
+      {isOwn && user?.id && (
+        <ProfileEditModal userId={user.id} universe="manga" open={showEdit} onClose={() => setShowEdit(false)} onSaved={reloadProfile} />
+      )}
 
       {/* Chiffres */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
