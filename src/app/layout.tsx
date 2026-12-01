@@ -37,6 +37,8 @@ export const metadata: Metadata = {
   title: "Swena",
   description: "Ton club de lecture privé",
   manifest: "/manifest.json",
+  // Preuve de propriété du site pour Google Search Console (validation de l'écran de connexion Google)
+  verification: { google: "FOw7HSpRuN3xcj38nJHSi-rXxqbrHnRsL4aAxR3AfAo" },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
