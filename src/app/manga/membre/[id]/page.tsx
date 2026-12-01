@@ -19,7 +19,7 @@ import {
   type MangaLog,
 } from "../../../../lib/manga";
 import { AvatarImg, Modal, Button, inputClass } from "../../../../components/ui";
-import ProfileHero from "../../../../components/ProfileHero";
+import ProfileImmersive from "../../../../components/ProfileImmersive";
 import CommonFriends from "../../../../components/CommonFriends";
 import ProfileEditModal from "../../../../components/ProfileEditModal";
 import { MangaCover } from "../../../../components/manga/MangaUI";
@@ -41,15 +41,6 @@ interface Profile {
 type PersonRow = { id: string; display_name: string; avatar_url: string | null };
 
 const MAX_FAVORITES = 4;
-
-function StatChip({ value, label }: { value: string; label: string }) {
-  return (
-    <div className="manga-panel flex min-w-0 flex-col items-center gap-0.5 px-2 py-3.5 text-center">
-      <span className="nums font-serif text-2xl text-ink">{value}</span>
-      <span className="text-[10px] font-bold uppercase tracking-wide text-muted">{label}</span>
-    </div>
-  );
-}
 
 /** Profil manga d'un membre : même esprit que le profil Swena livres, mais pour ses mangas. */
 export default function MangaMemberPage() {
@@ -272,12 +263,14 @@ export default function MangaMemberPage() {
           Tous les membres
         </Link>
       )}
-      {/* En-tête : bannière et photo propres au manga (sinon celles des livres), crayon pour modifier */}
-      <ProfileHero
-        universe="manga"
+      {/* Profil immersif (habillage manga) : grande bannière, photo et nom dessus, chiffres en bandeau */}
+      <ProfileImmersive
+        manga
         name={profile.display_name}
         avatarUrl={profile.manga_avatar_url ?? profile.avatar_url}
         bannerUrl={profile.manga_banner_url ?? profile.banner_url}
+        memberSince={memberSince}
+        bio={profile.bio}
         isOwn={isOwn}
         onEdit={() => setShowEdit(true)}
         corner={!isOwn && user?.id ? (
@@ -292,51 +285,42 @@ export default function MangaMemberPage() {
             </svg>
           </Link>
         ) : undefined}
-      >
-        <h1 className="min-w-0 break-words font-serif text-2xl leading-tight text-ink">{profile.display_name}</h1>
-        <p className="mt-0.5 text-xs font-medium text-muted">Membre depuis {memberSince}</p>
-        {profile.bio && (
-          <p className="mt-2 max-w-md break-words text-[12.5px] leading-relaxed text-ink-2" style={{ whiteSpace: "pre-line" }}>{profile.bio}</p>
-        )}
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-          <button onClick={() => showFollowList("followers")} className="flex items-center gap-1 text-[12px] text-ink hover:text-violet-deep">
-            <span className="font-bold">{followersCount}</span>
-            <span className="text-muted">abonné{followersCount !== 1 ? "s" : ""}</span>
-          </button>
-          <span className="text-muted">·</span>
-          <button onClick={() => showFollowList("following")} className="flex items-center gap-1 text-[12px] text-ink hover:text-violet-deep">
-            <span className="font-bold">{followingCount}</span>
-            <span className="text-muted">abonnement{followingCount !== 1 ? "s" : ""}</span>
-          </button>
-        </div>
-        {!isOwn && user?.id && (
-          <div className="mt-3 flex w-full justify-center">
-            <CommonFriends meId={user.id} memberId={memberId} manga />
+        counts={
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <button onClick={() => showFollowList("followers")} className="flex items-center gap-1 text-[12.5px] text-ink hover:text-violet-deep">
+              <span className="font-bold">{followersCount}</span>
+              <span className="text-muted">abonné{followersCount !== 1 ? "s" : ""}</span>
+            </button>
+            <span className="text-muted">·</span>
+            <button onClick={() => showFollowList("following")} className="flex items-center gap-1 text-[12.5px] text-ink hover:text-violet-deep">
+              <span className="font-bold">{followingCount}</span>
+              <span className="text-muted">abonnement{followingCount !== 1 ? "s" : ""}</span>
+            </button>
           </div>
-        )}
+        }
+        stats={[
+          { value: stats.chapters.toLocaleString("fr-FR"), label: "Chapitres lus" },
+          { value: stats.volumes.toLocaleString("fr-FR"), label: "Tomes lus" },
+          { value: String(stats.completed.length), label: "Séries finies" },
+          { value: stats.avgRating != null ? `${stats.avgRating.toFixed(1).replace(".", ",")} ★` : "—", label: "Note moy." },
+        ]}
+      >
+        {!isOwn && user?.id && <CommonFriends meId={user.id} memberId={memberId} manga />}
         {!isOwn && user?.id && (
           <button
             onClick={handleFollow}
             disabled={loadingFollow}
-            className={`btn-press mt-4 w-full max-w-xs rounded-xl border-2 border-ink py-2.5 text-[13px] font-bold disabled:opacity-50 ${
+            className={`btn-press w-full max-w-xs rounded-xl border-2 border-ink py-2.5 text-[13px] font-bold disabled:opacity-50 ${
               isFollowing ? "bg-card text-ink" : "bg-violet text-cream shadow-[3px_3px_0_var(--color-ink)]"
             }`}
           >
             {loadingFollow ? "…" : isFollowing ? "Abonné ✓" : "S'abonner"}
           </button>
         )}
-      </ProfileHero>
+      </ProfileImmersive>
       {isOwn && user?.id && (
         <ProfileEditModal userId={user.id} universe="manga" open={showEdit} onClose={() => setShowEdit(false)} onSaved={reloadProfile} />
       )}
-
-      {/* Chiffres */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatChip value={stats.chapters.toLocaleString("fr-FR")} label="Chapitres lus" />
-        <StatChip value={stats.volumes.toLocaleString("fr-FR")} label="Tomes lus" />
-        <StatChip value={String(stats.completed.length)} label="Séries finies" />
-        <StatChip value={stats.avgRating != null ? `${stats.avgRating.toFixed(1).replace(".", ",")} ★` : "—"} label="Note moy." />
-      </div>
 
       {/* Favoris */}
       {(isOwn || favorites.length > 0) && (

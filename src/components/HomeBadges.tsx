@@ -8,6 +8,7 @@ import { BADGE_DEFS, TIER_META, getStatValue, type BadgeDef, type BadgeTier } fr
 import { isMangaBadgeId } from "../lib/mangaBadges";
 import { fetchBadgeStats } from "./BadgesSection";
 import BookmarkBadge from "./BookmarkArt";
+import { artFor } from "../lib/badgeArt";
 import { AvatarImg } from "./ui";
 
 type FriendBadge = { def: BadgeDef; userId: string; name: string; avatar: string | null; at: string };
@@ -49,11 +50,12 @@ function BadgeInfoModal({ detail, onClose }: { detail: Detail; onClose: () => vo
       <div className="absolute inset-0 bg-ink/50 backdrop-blur-sm" onClick={onClose} />
       <div className="animate-fadeUp relative z-10 w-full max-w-sm overflow-hidden rounded-t-[28px] bg-paper shadow-2xl sm:rounded-3xl">
         <div className={`flex flex-col items-center gap-3 px-6 pb-5 pt-7 ${meta.bgClass}`}>
-          <BookmarkBadge def={def} unlocked={detail.kind === "friend"} size={88} />
+          <BookmarkBadge def={def} unlocked={detail.kind === "friend"} progress={detail.kind === "next" ? detail.value / def.targetValue : undefined} size={190} />
           <div className="text-center">
             <p className={`text-[10px] font-bold uppercase tracking-widest ${meta.textClass}`}>{meta.label}</p>
             <p className="mt-1 font-serif text-2xl font-black leading-tight text-ink">{def.name}</p>
             <p className="mt-1 text-[13.5px] leading-snug text-ink-2">{def.description}</p>
+            <p className="mt-1.5 text-[11px] italic text-muted">{artFor(def).title}, {artFor(def).by}</p>
           </div>
           <span className={`rounded-xl border px-4 py-1.5 text-sm font-bold ${meta.borderClass} ${meta.textClass}`}>
             +{def.points} points
@@ -192,7 +194,7 @@ export default function HomeBadges({ userId }: { userId: string }) {
                 onClick={() => setDetail({ kind: "friend", def: b.def, name: b.name, avatar: b.avatar, at: b.at })}
                 className="flex w-[124px] shrink-0 flex-col items-center gap-2 rounded-2xl border border-line bg-card px-3 py-3.5 text-center transition-[transform,border-color] duration-[140ms] ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-0.5 hover:border-violet/40"
               >
-                <BookmarkBadge def={b.def} unlocked size={52} />
+                <BookmarkBadge def={b.def} unlocked size={86} />
                 <p className="line-clamp-2 text-[12px] font-semibold leading-tight text-ink">{b.def.name}</p>
                 <span className="flex min-w-0 items-center gap-1.5">
                   <AvatarImg url={b.avatar} name={b.name} className="h-4 w-4 text-[8px]" />
@@ -218,7 +220,7 @@ export default function HomeBadges({ userId }: { userId: string }) {
                   onClick={() => setDetail({ kind: "next", def, value })}
                   className="flex w-full items-center gap-3 rounded-2xl text-left border border-line bg-card px-4 py-3 transition-[transform,border-color] duration-[140ms] ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-0.5 hover:border-violet/40"
                 >
-                  <BookmarkBadge def={def} unlocked={false} size={40} />
+                  <BookmarkBadge def={def} unlocked={false} progress={value / def.targetValue} size={62} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
                       <p className="truncate text-[13px] font-semibold text-ink">{def.name}</p>

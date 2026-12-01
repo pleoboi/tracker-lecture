@@ -8,6 +8,7 @@ import {
   type BadgeDef, type BadgeTier, type IconKey, type BadgeType, type UserBadgeStats,
 } from "../lib/badges";
 import BookmarkBadge from "./BookmarkArt";
+import { artFor } from "../lib/badgeArt";
 
 // ── Gradients par (type, palier) [top, bottom] ───────────────────────────────
 const TYPE_GRADIENT: Record<BadgeType, [string, string][]> = {
@@ -256,11 +257,12 @@ export function VictoryModal({ def, onClose }: { def: BadgeDef; onClose: () => v
         transition-all duration-500 ${visible ? "opacity-100 translate-y-0 scale-100" : "opacity-0 translate-y-10 scale-95"}`}>
         {/* Header coloré */}
         <div className={`flex flex-col items-center gap-3 px-6 py-8 ${meta.bgClass}`}>
-          <BookmarkBadge def={def} unlocked size={96} />
+          <BookmarkBadge def={def} unlocked size={190} />
           <div className="text-center">
             <p className="text-[10px] font-bold uppercase tracking-widest text-muted">Nouveau marque-page</p>
             <p className="mt-1 font-serif text-2xl font-black text-ink">{def.name}</p>
             <p className="mt-0.5 text-sm text-ink-2">{def.description}</p>
+            <p className="mt-1.5 text-[11px] italic text-muted">{artFor(def).title}, {artFor(def).by}</p>
           </div>
           <div className={`rounded-2xl border-2 px-6 py-2 ${meta.borderClass}`}>
             <p className={`font-serif text-xl font-black ${meta.textClass}`}>+{def.points} pts</p>
@@ -307,11 +309,12 @@ function BadgeDetailSheet({ def, unlocked, unlockedAt, onClose }: {
         onClick={(e) => e.stopPropagation()}>
         <div className="flex justify-center pt-3"><div className="h-1 w-10 rounded-full bg-line" /></div>
         <div className="flex flex-col items-center gap-3 px-6 pt-5 pb-4">
-          <BookmarkBadge def={def} unlocked={unlocked} unlockedAt={unlockedAt} size={80} />
+          <BookmarkBadge def={def} unlocked={unlocked} unlockedAt={unlockedAt} size={180} />
           <div className="text-center">
             <p className={`text-[10px] font-bold uppercase tracking-widest ${meta.textClass}`}>{meta.label}</p>
             <p className="font-serif text-xl font-black text-ink">{def.name}</p>
             <p className="mt-0.5 text-sm text-muted">{def.description}</p>
+            <p className="mt-1.5 text-[11px] italic text-muted">{artFor(def).title}, {artFor(def).by}</p>
           </div>
           <span className={`rounded-xl border px-4 py-1.5 text-sm font-bold ${meta.borderClass} ${meta.textClass}`}>
             +{def.points} points

@@ -9,7 +9,7 @@ import { useAuth } from "../../../lib/auth-context";
 import type { Book, ReadingLog } from "../../../lib/types";
 import { pct, isCompleted } from "../../../lib/books";
 import { Cover, AvatarImg } from "../../../components/ui";
-import ProfileHero from "../../../components/ProfileHero";
+import ProfileImmersive from "../../../components/ProfileImmersive";
 import CommonFriends from "../../../components/CommonFriends";
 import ProfileEditModal from "../../../components/ProfileEditModal";
 import { notifyUser } from "../../../lib/push.client";
@@ -234,40 +234,38 @@ export default function MembrePage() {
         </Link>
       )}
 
-      {/* En-tête : bannière, photo centrée, crayon pour modifier son profil */}
-      <ProfileHero
-        universe="books"
+      {/* Profil immersif : bannière, photo et nom dessus, chiffres en bandeau, le tout dans une carte */}
+      <ProfileImmersive
         name={profile.display_name}
         avatarUrl={profile.avatar_url}
         bannerUrl={profile.banner_url}
+        memberSince={memberSince}
+        bio={profile.bio}
         isOwn={isOwn}
         onEdit={() => setShowEdit(true)}
-      >
-        <h1 className="font-serif text-2xl font-black text-ink">{profile.display_name}</h1>
-        <p className="mt-0.5 text-xs font-medium text-muted">Membre depuis {memberSince}</p>
-        {profile.bio && (
-          <p className="mt-2 max-w-md text-[12.5px] leading-relaxed text-ink-2" style={{ whiteSpace: "pre-line" }}>{profile.bio}</p>
-        )}
-        <div className="mt-3 flex items-center justify-center gap-3">
-          <button onClick={() => handleShowFollowList("followers")}
-            className="flex items-center gap-1 text-[12px] text-ink hover:text-violet-deep">
-            <span className="font-bold">{followersCount}</span>
-            <span className="text-muted"> abonné{followersCount !== 1 ? "s" : ""}</span>
-          </button>
-          <span className="text-muted">·</span>
-          <button onClick={() => handleShowFollowList("following")}
-            className="flex items-center gap-1 text-[12px] text-ink hover:text-violet-deep">
-            <span className="font-bold">{followingCount}</span>
-            <span className="text-muted"> abonnement{followingCount !== 1 ? "s" : ""}</span>
-          </button>
-        </div>
-        {!isOwn && user?.id && (
-          <div className="mt-2 flex w-full justify-center">
-            <CommonFriends meId={user.id} memberId={memberId} />
+        counts={
+          <div className="flex items-center gap-3">
+            <button onClick={() => handleShowFollowList("followers")} className="flex items-center gap-1 text-[12.5px] text-ink hover:text-violet-deep">
+              <span className="font-bold">{followersCount}</span>
+              <span className="text-muted"> abonné{followersCount !== 1 ? "s" : ""}</span>
+            </button>
+            <span className="text-muted">·</span>
+            <button onClick={() => handleShowFollowList("following")} className="flex items-center gap-1 text-[12.5px] text-ink hover:text-violet-deep">
+              <span className="font-bold">{followingCount}</span>
+              <span className="text-muted"> abonnement{followingCount !== 1 ? "s" : ""}</span>
+            </button>
           </div>
-        )}
+        }
+        stats={[
+          { value: String(completed.length), label: "Livres terminés" },
+          { value: totalPages.toLocaleString("fr-FR"), label: "Pages lues" },
+          { value: reading.length > 0 ? String(reading.length) : "—", label: "En cours" },
+          { value: avgRating != null ? avgRating.toFixed(1).replace(".", ",") + " ★" : "—", label: "Note moy." },
+        ]}
+      >
+        {!isOwn && user?.id && <CommonFriends meId={user.id} memberId={memberId} />}
         {!isOwn && user?.id && (
-          <div className="mt-4 flex w-full max-w-sm flex-col items-center gap-3">
+          <div className="flex w-full max-w-sm flex-col items-start gap-3">
             <div className="flex w-full gap-2">
               <button
                 onClick={handleFollow}
@@ -304,21 +302,10 @@ export default function MembrePage() {
             </button>
           </div>
         )}
-      </ProfileHero>
+      </ProfileImmersive>
       {isOwn && user?.id && (
         <ProfileEditModal userId={user.id} universe="books" open={showEdit} onClose={() => setShowEdit(false)} onSaved={reloadProfile} />
       )}
-
-      {/* Stats chips */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatChip value={String(completed.length)} label="Livres terminés" />
-        <StatChip value={totalPages.toLocaleString("fr-FR")} label="Pages lues" />
-        <StatChip value={reading.length > 0 ? String(reading.length) : "—"} label="En cours" />
-        <StatChip
-          value={avgRating != null ? avgRating.toFixed(1).replace(".", ",") + " ★" : "—"}
-          label="Note moy."
-        />
-      </div>
 
       {/* Favoris */}
       {favoriteBooks.length > 0 && (
@@ -616,11 +603,3 @@ export default function MembrePage() {
   );
 }
 
-function StatChip({ value, label }: { value: string; label: string }) {
-  return (
-    <div className="flex flex-col items-center gap-0.5 rounded-2xl border border-line bg-card px-3 py-3.5 text-center">
-      <span className="font-serif text-xl font-bold text-ink">{value}</span>
-      <span className="text-[10.5px] font-medium uppercase tracking-wide text-muted">{label}</span>
-    </div>
-  );
-}
