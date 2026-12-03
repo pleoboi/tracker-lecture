@@ -21,6 +21,37 @@ import { CANONICAL_GENRES, normalizeGenres } from "../../../lib/genres";
 
 const GENRES: string[] = [...CANONICAL_GENRES];
 
+/** Amis qui ont lu ou lisent ce livre : un bouton pour leur demander leur avis par message. */
+function AskFriends({ friends, bookTitle }: { friends: MemberEntry[]; bookTitle: string }) {
+  if (friends.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2 border-t border-line pt-3">
+      <p className="text-[12px] font-semibold text-ink-2">Demande à tes amis</p>
+      {friends.slice(0, 3).map((f) => {
+        const done = f.status === "completed";
+        const first = f.displayName.split(" ")[0];
+        const msg = done
+          ? `Salut ${first} ! J'ai vu que tu avais lu « ${bookTitle} ». Tu en as pensé quoi ?`
+          : `Salut ${first} ! J'ai vu que tu lisais « ${bookTitle} ». Tu en penses quoi pour l'instant ?`;
+        return (
+          <Link
+            key={f.userId}
+            href={`/messages/${f.userId}?texte=${encodeURIComponent(msg)}`}
+            className="flex items-center gap-2.5 rounded-xl border border-line bg-paper px-2.5 py-2 transition-[transform,border-color] duration-[140ms] ease-[cubic-bezier(0.32,0.72,0,1)] hover:border-violet active:scale-[0.98]"
+          >
+            <AvatarImg url={f.avatarUrl} name={f.displayName} className="h-8 w-8 shrink-0 text-xs" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[12.5px] font-semibold text-ink">{f.displayName}</span>
+              <span className="block text-[11px] text-muted">{done ? "L'a lu" : "Le lit en ce moment"}</span>
+            </span>
+            <span className="shrink-0 text-[11.5px] font-semibold text-violet-deep">{done ? "Son avis" : "Lui demander"}</span>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
 interface MemberEntry {
   userId: string;
   displayName: string;
@@ -1020,6 +1051,7 @@ export default function BookDetailPage() {
               <Button onClick={() => setShowAddModal(true)} className="w-full py-2.5">
                 + Ajouter à ma bibliothèque
               </Button>
+              <AskFriends friends={memberActivity.filter((m) => m.isFollowed && (m.status === "completed" || m.status === "reading"))} bookTitle={book.title} />
             </div>
           )}
 
@@ -1257,6 +1289,12 @@ export default function BookDetailPage() {
             )}
           </div>}
 
+          {/* Citations : au-dessus des sessions */}
+          <BookQuotes
+            title={book.title}
+            ownBook={isOwner && activeBook ? { id: activeBook.id, title: activeBook.title, author: activeBook.author, cover_url: activeBook.cover_url } : null}
+          />
+
           {/* Sessions de lecture — individuelles */}
           {groupedLogs.length > 0 && (
             <div className="flex flex-col gap-3">
@@ -1412,11 +1450,6 @@ export default function BookDetailPage() {
           )}
         </div>
       )}
-
-      <BookQuotes
-        title={book.title}
-        ownBook={isOwner && activeBook ? { id: activeBook.id, title: activeBook.title, author: activeBook.author, cover_url: activeBook.cover_url } : null}
-      />
 
       {isOwner && <LogReadingModal
         open={showLog}

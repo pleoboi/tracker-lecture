@@ -7,7 +7,9 @@ import { useAuth } from "../../../lib/auth-context";
 import type { Book } from "../../../lib/types";
 import { Button } from "../../../components/ui";
 import ReferralSection from "../../../components/ReferralSection";
-import { searchBooks, fetchOpenLibraryCover, isFrench } from "../../../lib/googleBooks";
+import { fetchOpenLibraryCover, isFrench } from "../../../lib/googleBooks";
+import { buildCommunityIndex, type PoolBook } from "../../../lib/bookMatch";
+import { normalizeGenres } from "../../../lib/genres";
 
 // ── CSV Goodreads parser ────────────────────────────────────────────────────
 
@@ -68,6 +70,8 @@ function parseGoodreadsCSV(text: string): GRRow[] {
     review: headers.indexOf("my review"),
     isbn: headers.indexOf("isbn"),
     isbn13: headers.indexOf("isbn13"),
+    origYear: headers.indexOf("original publication year"),
+    year: headers.indexOf("year published"),
   };
   if (idx.title === -1) return [];
 
@@ -102,6 +106,11 @@ function parseGoodreadsCSV(text: string): GRRow[] {
       date_read: idx.dateRead >= 0 ? parseGRDate(cols[idx.dateRead]) : null,
       date_started: idx.dateAdded >= 0 ? parseGRDate(cols[idx.dateAdded]) : null,
       notes: idx.review >= 0 ? (cols[idx.review] || "").trim() || null : null,
+      // Goodreads fournit l'année de première parution : on la garde plutôt que celle d'une réédition
+      published_year:
+        (idx.origYear >= 0 ? parseInt(cols[idx.origYear] || "", 10) : NaN) ||
+        (idx.year >= 0 ? parseInt(cols[idx.year] || "", 10) : NaN) ||
+        null,
     });
   }
   return rows;
@@ -256,86 +265,97 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
     });
     const skipped = preview.length - toInsert.length;
 
-    // ── Phase 2 : enrichissement Google Books ────────────────────────────────
+    // ── Phase 2 : fiche complète pour chaque livre ───────────────────────────
+    // 1. Un autre membre l'a déjà importé (même ISBN, même œuvre Open Library, ou même titre de base
+    //    avec un auteur compatible, ce qui couvre les titres anglais de Goodreads) : on reprend sa fiche.
+    // 2. Sinon : édition française retrouvée via Open Library, puis Google Books, Wikipédia, Open Library.
     setPhase("enrich");
     setProgress({ done: 0, total: toInsert.length });
 
-    const enriched: GRRow[] = toInsert.map((r) => ({ ...r }));
-    const ENRICH_CONCURRENCY = 3;
+    // Un résumé Goodreads en anglais n'est gardé qu'en dernier recours : on cherche d'abord un résumé français
+    const englishSummary = new Map<number, string>();
+    const enriched: GRRow[] = toInsert.map((r, i) => {
+      if (r.summary && !isFrench(r.summary)) { englishSummary.set(i, r.summary); return { ...r, summary: null }; }
+      return { ...r };
+    });
 
-    // Pré-charge les fiches déjà en base (autres utilisateurs, avec couverture)
-    // pour réutiliser leurs métadonnées sans appel API supplémentaire.
-    type GBok = { isbn13?: string | null; title: string; author: string | null; cover_url: string | null; summary: string | null; published_year: number | null; genre: string | null };
-    const { data: globalPool } = await supabase
-      .from("books")
-      .select("isbn13, title, author, cover_url, summary, published_year, genre")
-      .neq("user_id", userId)
-      .not("cover_url", "is", null);
-    const globalBooks = (globalPool as GBok[]) || [];
-    const globalByIsbn = new Map(globalBooks.filter((b) => b.isbn13).map((b) => [b.isbn13!, b]));
-
-    for (let i = 0; i < enriched.length; i += ENRICH_CONCURRENCY) {
-      const chunk = enriched.slice(i, Math.min(i + ENRICH_CONCURRENCY, enriched.length));
-      await Promise.all(
-        chunk.map(async (row, j) => {
-          try {
-            const authorSurname = (row.author || "").toLowerCase().split(/\s+/).pop() ?? "";
-
-            // Données déjà complètes depuis le serveur (import auto RSS) : on se
-            // contente d'améliorer la couverture via la base existante si besoin.
-            const alreadyEnriched = !!(row.cover_url && row.summary && row.genre);
-
-            // 1. Couverture depuis la base (ISBN exact, ou titre+auteur similaires)
-            const isbnHit = row.isbn13 ? globalByIsbn.get(row.isbn13) : undefined;
-            const titleHit = isbnHit
-              ? undefined
-              : globalBooks.find((b) => {
-                  if (titleSimilarity(b.title, row.title) < 0.85) return false;
-                  const bSurname = (b.author || "").toLowerCase().split(/\s+/).pop() ?? "";
-                  return !authorSurname || !bSurname ||
-                    bSurname.includes(authorSurname) || authorSurname.includes(bSurname);
-                });
-            const dbCover = (isbnHit ?? titleHit)?.cover_url ?? null;
-
-            if (alreadyEnriched) {
-              // Données serveur déjà là : on n'écrase que si la base locale a mieux
-              enriched[i + j] = {
-                ...row,
-                cover_url: dbCover ?? row.cover_url,
-              };
-              return;
-            }
-
-            // 2. Google Books (langRestrict: fr) — titre FR + métadonnées
-            const q = [row.title, row.author].filter(Boolean).join(" ").trim();
-            const results = await searchBooks(q);
-            const withCover = results.filter((r) => r.coverUrl);
-            const matchAuthor = (pool: typeof results) =>
-              pool.find((r) => !authorSurname || r.author.toLowerCase().includes(authorSurname));
-            const best = matchAuthor(withCover) ?? matchAuthor(results) ?? null;
-
-            // 3. Open Library en fallback couverture
-            let coverUrl = dbCover ?? best?.coverUrl ?? null;
-            if (!coverUrl) {
-              coverUrl = await fetchOpenLibraryCover(row.title, row.author, row.isbn13);
-            }
-
-            enriched[i + j] = {
-              ...row,
-              title: (best?.title && isFrench(best.title)) ? best.title : row.title,
-              cover_url: coverUrl,
-              summary: best?.summary ?? null,
-              published_year: best?.year ?? null,
-              genre: best?.genre ?? null,
-            };
-          } catch { /* fallback : données brutes */ }
-        })
-      );
-      setProgress({ done: Math.min(i + ENRICH_CONCURRENCY, enriched.length), total: enriched.length });
-      if (i + ENRICH_CONCURRENCY < enriched.length) {
-        await new Promise((r) => setTimeout(r, 200));
-      }
+    // Fiches des autres membres, par pages de 1000 (limite de l'API)
+    const pool: PoolBook[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data } = await supabase
+        .from("books")
+        .select("isbn13, title, author, cover_url, summary, published_year, genre, pages, openlibrary_work_id")
+        .neq("user_id", userId)
+        .range(from, from + 999);
+      const page = (data as PoolBook[]) || [];
+      pool.push(...page);
+      if (page.length < 1000) break;
     }
+    const community = buildCommunityIndex(pool);
+
+    type Resolved = { title: string | null; summary: string | null; genre: string | null; year: number | null; pages: number | null; cover: string | null; workId: string | null };
+    const needsWeb: number[] = [];
+    enriched.forEach((row, i) => {
+      const workId = row.isbn13 ? (workIdByIsbn.get(row.isbn13) ?? null) : null;
+      const hit = community.find({ title: row.title, author: row.author, isbn13: row.isbn13, workId });
+      if (hit) {
+        const b = hit.book;
+        enriched[i] = {
+          ...row,
+          // Même livre, même fiche : le titre est celui déjà connu de la communauté
+          title: b.title || row.title,
+          pages: row.pages || b.pages || 0,
+          cover_url: b.cover_url ?? row.cover_url ?? null,
+          summary: b.summary ?? row.summary ?? null,
+          genre: b.genre ?? row.genre ?? null,
+          published_year: b.published_year ?? row.published_year ?? null,
+        };
+      }
+      const e = enriched[i];
+      // Fiche communautaire incomplète, ou livre inconnu : on cherche sur le web
+      if (!hit || !e.cover_url || !e.summary || !e.genre || !e.published_year) needsWeb.push(i);
+    });
+    setProgress({ done: toInsert.length - needsWeb.length, total: toInsert.length });
+
+    const WEB_BATCH = 6;
+    for (let k = 0; k < needsWeb.length; k += WEB_BATCH) {
+      const idxs = needsWeb.slice(k, k + WEB_BATCH);
+      try {
+        const res = await fetch("/api/books/enrich-import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            rows: idxs.map((i) => ({
+              title: enriched[i].title,
+              author: enriched[i].author || null,
+              isbn13: enriched[i].isbn13,
+              workId: enriched[i].isbn13 ? (workIdByIsbn.get(enriched[i].isbn13!) ?? null) : null,
+              pages: enriched[i].pages || 0,
+            })),
+          }),
+        });
+        const data = (await res.json()) as { results?: Resolved[] };
+        (data.results ?? []).forEach((r, n) => {
+          const i = idxs[n];
+          const cur = enriched[i];
+          const genre = cur.genre ? normalizeGenres(cur.genre).genre || cur.genre : r.genre;
+          enriched[i] = {
+            ...cur,
+            // Titre français de l'édition retrouvée, seulement si aucune fiche communautaire n'a fixé le titre
+            title: r.title ?? cur.title,
+            cover_url: cur.cover_url ?? r.cover,
+            summary: cur.summary ?? r.summary,
+            genre: genre ?? null,
+            published_year: cur.published_year ?? r.year,
+            pages: cur.pages || r.pages || 0,
+          };
+          if (r.workId && cur.isbn13 && !workIdByIsbn.get(cur.isbn13)) workIdByIsbn.set(cur.isbn13, r.workId);
+        });
+      } catch { /* service indisponible : on garde les données Goodreads */ }
+      setProgress({ done: Math.min(toInsert.length, toInsert.length - needsWeb.length + k + WEB_BATCH), total: toInsert.length });
+    }
+
+    enriched.forEach((r, i) => { if (!r.summary && englishSummary.has(i)) r.summary = englishSummary.get(i)!; });
 
     // ── Phase 3 : insertion Supabase ─────────────────────────────────────────
     setPhase("insert");
@@ -403,17 +423,17 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
             {preview.length} livre{preview.length > 1 ? "s" : ""} détecté{preview.length > 1 ? "s" : ""}
           </p>
           <div className="mt-1.5 flex gap-3 text-[12px] text-muted">
-            <span>✓ {completed} terminé{completed > 1 ? "s" : ""}</span>
-            {reading > 0 && <span>▶ {reading} en cours</span>}
+            <span>{completed} terminé{completed > 1 ? "s" : ""}</span>
+            {reading > 0 && <span>{reading} en cours</span>}
           </div>
           {importing && (
             <div className="mt-3 flex flex-col gap-2">
               <div className="flex items-center justify-between text-[11px] font-medium">
                 <span className={phase === "enrich" ? "text-violet-deep" : "text-muted"}>
-                  {phase === "enrich" ? "⚡ Enrichissement Google Books…" : "✓ Enrichissement terminé"}
+                  {phase === "enrich" ? "Recherche des fiches complètes…" : "Fiches complètes"}
                 </span>
                 <span className={phase === "insert" ? "text-violet-deep" : "text-muted"}>
-                  {phase === "insert" ? "💾 Import en base…" : "En attente"}
+                  {phase === "insert" ? "Import en base…" : "En attente"}
                 </span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-[#e6decc]">
@@ -424,7 +444,7 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
               </div>
               <p className="text-center text-[11px] text-muted">
                 {progress.done} / {progress.total}
-                {phase === "enrich" && " — Récupération couvertures & titres français"}
+                {phase === "enrich" && " — couverture, résumé, genres et titre français"}
               </p>
             </div>
           )}

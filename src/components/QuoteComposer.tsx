@@ -54,6 +54,7 @@ export default function QuoteComposer({ open, onClose, books, defaultBookId, onS
   const [progress, setProgress] = useState(0);
   const [scanned, setScanned] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -126,19 +127,25 @@ export default function QuoteComposer({ open, onClose, books, defaultBookId, onS
           <p className="text-[13px] text-muted">Pour <span className="font-semibold text-ink">{book.title}</span></p>
         )}
 
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          disabled={scanning}
-          className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card px-3 py-3 text-[13.5px] font-semibold text-ink-2 transition-[transform,border-color] duration-[140ms] hover:border-violet active:scale-[0.98] disabled:opacity-60"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-[18px] w-[18px]">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M4 8h3l1.5-2h7L17 8h3v11H4V8Z" />
-            <circle cx="12" cy="13" r="3.2" />
-          </svg>
-          {scanning ? `Lecture de la page… ${Math.round(progress * 100)} %` : "Photographier la page"}
-        </button>
-        <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onFile} />
+        <div className="flex flex-col gap-2">
+          {scanning ? (
+            <p className="rounded-xl border border-line bg-card px-3 py-3 text-center text-[13px] font-semibold text-ink-2">Lecture de la page… {Math.round(progress * 100)} %</p>
+          ) : (
+            <div className="flex gap-2">
+              <button type="button" onClick={() => cameraRef.current?.click()} className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card px-3 py-3 text-[13px] font-semibold text-ink-2 transition-[transform,border-color] duration-[140ms] hover:border-violet active:scale-[0.98] disabled:opacity-60">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-[18px] w-[18px] shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M4 8h3l1.5-2h7L17 8h3v11H4V8Z" /><circle cx="12" cy="13" r="3.2" /></svg>
+                Prendre en photo
+              </button>
+              <button type="button" onClick={() => fileRef.current?.click()} className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card px-3 py-3 text-[13px] font-semibold text-ink-2 transition-[transform,border-color] duration-[140ms] hover:border-violet active:scale-[0.98] disabled:opacity-60">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-[18px] w-[18px] shrink-0"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><circle cx="9" cy="10" r="1.6" /><path strokeLinecap="round" strokeLinejoin="round" d="m4 17 5-5 4 4 3-3 4 4" /></svg>
+                Depuis la galerie
+              </button>
+            </div>
+          )}
+          <p className="text-[11.5px] text-muted">Le texte de la photo est détecté sur ton appareil, puis tu peux le corriger.</p>
+        </div>
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onFile} />
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFile} />
         {scanning && (
           <div className="-mt-2 h-1 overflow-hidden rounded-full bg-line">
             <div className="h-full rounded-full bg-violet transition-[width] duration-200" style={{ width: `${Math.max(6, progress * 100)}%` }} />

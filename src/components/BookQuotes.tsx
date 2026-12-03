@@ -32,11 +32,11 @@ export default function BookQuotes({ title, ownBook }: { title: string; ownBook?
   const shown = all ? quotes : quotes.slice(0, 3);
 
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-          Citations{quotes.length > 0 ? ` · ${quotes.length}` : ""}
-        </p>
+    <section className="flex flex-col gap-3 pb-2">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-serif text-[15px] font-medium text-ink">
+          Citations{quotes.length > 0 ? <span className="ml-1.5 font-sans text-xs font-normal text-muted">{quotes.length}</span> : null}
+        </h2>
         {ownBook && (
           <button
             onClick={() => setAdding(true)}

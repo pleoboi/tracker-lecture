@@ -50,6 +50,8 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Même fond que le corps : la zone sous la barre d'état (iPhone) et l'effet de rebond restent unis */
+  background-color: var(--color-paper);
 }
 
 body {

@@ -280,15 +280,12 @@ function MobileTopBar({
 }) {
   return (
     <header
-      className="sticky top-0 z-50 flex items-center justify-between border-b border-line bg-paper/90 px-5 pb-2.5 backdrop-blur-md md:hidden"
+      className="sticky top-0 z-50 flex items-center justify-between border-b border-line bg-paper px-5 pb-2.5 md:hidden"
       style={{
+        // Fond opaque, sans flou ni transformation : sticky + backdrop-filter + transform est un bug
+        // WebKit connu (PWA iOS) qui rend la barre floue, laisse un fragment de l'ancienne page
+        // visible dessous, ou la met sous une couche qui bloque les boutons.
         paddingTop: "max(env(safe-area-inset-top), 0.625rem)",
-        // sticky + backdrop-filter est un bug WebKit connu en PWA iOS standalone :
-        // lors d'une navigation, un fragment figé de l'ancienne page reste visible
-        // sous la barre. Forcer sa propre couche de composition évite ce résidu.
-        transform: "translateZ(0)",
-        WebkitTransform: "translateZ(0)",
-        WebkitBackfaceVisibility: "hidden",
       }}
     >
       <Link href={manga ? "/manga" : "/accueil"} className="shrink-0 [&_svg]:h-[26px]">
@@ -342,13 +339,8 @@ function TopBar({
 }) {
   return (
     <header
-      className="sticky top-0 z-50 hidden border-b border-line bg-paper/90 backdrop-blur-md md:block"
-      style={{
-        paddingTop: "env(safe-area-inset-top)",
-        transform: "translateZ(0)",
-        WebkitTransform: "translateZ(0)",
-        WebkitBackfaceVisibility: "hidden",
-      }}
+      className="sticky top-0 z-50 hidden border-b border-line bg-paper md:block"
+      style={{ paddingTop: "env(safe-area-inset-top)" }}
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-10">
         <div className="flex items-center gap-4">

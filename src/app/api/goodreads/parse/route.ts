@@ -2,9 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-const GOOGLE_BOOKS_KEY = process.env.NEXT_PUBLIC_GOOGLE_BOOKS_KEY ?? process.env.GOOGLE_BOOKS_KEY ?? "";
 const MAX_BOOKS = 500;
-const ENRICH_CONCURRENCY = 12;
 
 // ── Extraction depuis XML (CDATA ou texte brut) ───────────────────────────────
 function extractTag(xml: string, tag: string): string {
@@ -42,71 +40,6 @@ function upgradeGoodreadsCover(url: string | null): string | null {
   // Format Amazon-CDN : _SX98_ / _SY160_ → _SX500_
   u = u.replace(/_S[XY]\d+_/g, "_SX500_");
   return u;
-}
-
-// ── Améliore une URL Google Books thumbnail → haute résolution ───────────────
-function upgradeGoogleBooksCover(url: string): string {
-  return url
-    .replace("zoom=1", "zoom=0")
-    .replace("zoom=2", "zoom=0")
-    .replace(/^http:/, "https:");
-}
-
-// ── Google Books lookup par ISBN (édition française en priorité) ─────────────
-type GBResult = {
-  title: string | null;
-  summary: string | null;
-  coverUrl: string | null;
-  genre: string | null;
-  year: number | null;
-};
-
-async function googleBooksByIsbn(isbn: string): Promise<GBResult | null> {
-  const keyParam = GOOGLE_BOOKS_KEY ? `&key=${GOOGLE_BOOKS_KEY}` : "";
-
-  // 1. Tentative édition française
-  let result = await fetchGoogleBooks(`isbn:${isbn}`, "fr", keyParam);
-  // 2. Si aucune donnée utile, essai sans restriction de langue
-  if (!result || (!result.coverUrl && !result.summary)) {
-    const fallback = await fetchGoogleBooks(`isbn:${isbn}`, "", keyParam);
-    if (fallback && (fallback.coverUrl || fallback.summary)) {
-      result = {
-        title:    result?.title    ?? fallback.title,
-        summary:  result?.summary  ?? fallback.summary,
-        coverUrl: result?.coverUrl ?? fallback.coverUrl,
-        genre:    result?.genre    ?? fallback.genre,
-        year:     result?.year     ?? fallback.year,
-      };
-    }
-  }
-  return result;
-}
-
-async function fetchGoogleBooks(
-  query: string,
-  lang: string,
-  keyParam: string
-): Promise<GBResult | null> {
-  const langParam = lang ? `&langRestrict=${lang}` : "";
-  const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=3${langParam}${keyParam}`;
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    if (!res.ok) return null;
-    type GBItem = { volumeInfo: { title?: string; description?: string; imageLinks?: { thumbnail?: string; large?: string }; categories?: string[]; publishedDate?: string } };
-    const data = await res.json() as { totalItems: number; items?: GBItem[] };
-    if (!data.items?.length) return null;
-    const vol = data.items[0].volumeInfo;
-    const rawCover = vol.imageLinks?.large ?? vol.imageLinks?.thumbnail;
-    return {
-      title:    vol.title ?? null,
-      summary:  vol.description?.slice(0, 2500) ?? null,
-      coverUrl: rawCover ? upgradeGoogleBooksCover(rawCover) : null,
-      genre:    vol.categories?.[0] ?? null,
-      year:     vol.publishedDate ? parseInt(vol.publishedDate.slice(0, 4), 10) || null : null,
-    };
-  } catch {
-    return null;
-  }
 }
 
 // ── Fetch d'une page RSS Goodreads ───────────────────────────────────────────
@@ -253,34 +186,9 @@ export async function POST(req: NextRequest) {
   // Tronquer à 500
   if (allBooks.length > MAX_BOOKS) allBooks = allBooks.slice(0, MAX_BOOKS);
 
-  // ── 2. Enrichissement Google Books (côté serveur, par ISBN) ─────────────────
-  // Ne traiter que les livres avec ISBN13 — accélère considérablement
-  const withIsbn    = allBooks.filter((b) => b.isbn13);
-  const withoutIsbn = allBooks.filter((b) => !b.isbn13);
-
-  const enrichedWithIsbn: ParsedBook[] = [...withIsbn];
-
-  for (let i = 0; i < withIsbn.length; i += ENRICH_CONCURRENCY) {
-    const batch = withIsbn.slice(i, i + ENRICH_CONCURRENCY);
-    await Promise.all(
-      batch.map(async (book, j) => {
-        const gb = await googleBooksByIsbn(book.isbn13!);
-        if (!gb) return;
-
-        enrichedWithIsbn[i + j] = {
-          ...book,
-          // Titre français préféré si Google Books en a un
-          title:          gb.title ?? book.title,
-          cover_url:      gb.coverUrl ?? book.cover_url,
-          summary:        gb.summary ?? book.summary,
-          published_year: gb.year    ?? book.published_year,
-          genre:          gb.genre   ?? book.genre,
-        };
-      })
-    );
-  }
-
-  const books = [...enrichedWithIsbn, ...withoutIsbn];
+  // L'enrichissement (fiche déjà connue d'un autre membre, sinon Open Library / Google Books)
+  // est fait par l'écran d'import, par petits lots, pour ne pas dépasser le temps imparti.
+  const books = allBooks;
 
   return NextResponse.json({ books, userId: goodreadsUserId, count: books.length });
 }

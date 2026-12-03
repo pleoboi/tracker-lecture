@@ -10,7 +10,9 @@ import ChatThread from "../../../components/chat/ChatThread";
 // Conversation avec un membre, en pleine page. `?u=manga` : version manga (on n'y envoie que des mangas).
 function ConversationInner() {
   const otherId = useParams().id as string;
-  const manga = useSearchParams().get("u") === "manga";
+  const params = useSearchParams();
+  const manga = params.get("u") === "manga";
+  const draft = params.get("texte") ?? "";
   const [other, setOther] = useState<{ name: string; avatar: string | null } | null>(null);
 
   useEffect(() => {
@@ -29,7 +31,7 @@ function ConversationInner() {
           <span className="truncate font-serif text-[17px] font-bold text-ink">{other?.name ?? ""}</span>
         </Link>
       </div>
-      <ChatThread otherId={otherId} otherName={other?.name} manga={manga} />
+      <ChatThread otherId={otherId} otherName={other?.name} manga={manga} initialText={draft} />
     </div>
   );
 }

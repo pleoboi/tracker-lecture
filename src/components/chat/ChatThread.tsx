@@ -115,13 +115,13 @@ const CameraIcon = () => (
 );
 
 /** Fil d'une conversation (bulles + saisie), utilisé en pleine page et dans le dock. */
-export default function ChatThread({ otherId, otherName, compact = false, manga = false }: { otherId: string; otherName?: string; compact?: boolean; manga?: boolean }) {
+export default function ChatThread({ otherId, otherName, compact = false, manga = false, initialText = "" }: { otherId: string; otherName?: string; compact?: boolean; manga?: boolean; initialText?: string }) {
   const { user } = useAuth();
   const me = user?.id;
   const myName = user?.user_metadata?.display_name || user?.email?.split("@")[0] || "Un membre";
   const [msgs, setMsgs] = useState<DirectMessage[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);

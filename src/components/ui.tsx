@@ -228,7 +228,7 @@ export function Toggle({ on, className = "" }: { on: boolean; className?: string
 
 export function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-wide text-muted">
+    <label className="mb-1.5 block text-[12.5px] font-bold text-ink">
       {children}
     </label>
   );

@@ -630,7 +630,7 @@ export default function LogReadingModal({
 
           <div>
             <FieldLabel>{isPercentMode ? "Jusqu'à quel pourcentage" : "Jusqu'à quelle page"}</FieldLabel>
-            <div className="flex items-center gap-3">
+            <label className="flex w-full cursor-text items-center justify-center gap-2 rounded-xl border border-line bg-input px-3.5 py-3 focus-within:border-violet">
               <input
                 type="number"
                 inputMode="numeric"
@@ -639,13 +639,14 @@ export default function LogReadingModal({
                 value={endPage}
                 onChange={(e) => setEndPage(e.target.value)}
                 placeholder={book ? String(isPercentMode ? pct(book) : book.progress) : "0"}
-                className={inputClass + " text-center text-xl font-bold"}
+                style={{ width: `${Math.max(String(endPage || (book ? (isPercentMode ? pct(book) : book.progress) : 0)).length, 1) + 1}ch` }}
+                className="min-w-0 bg-transparent p-0 text-right text-[17px]! font-bold leading-normal text-ink outline-none placeholder:text-muted [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 autoFocus
               />
-              <span className="whitespace-nowrap text-sm font-medium text-muted">
+              <span className="whitespace-nowrap text-[17px] font-bold text-muted">
                 {isPercentMode ? "%" : `/ ${book?.pages ?? "—"}`}
               </span>
-            </div>
+            </label>
             {book && (
               <p className="mt-1.5 text-center text-[12px] text-muted">
                 {book.progress > 0 ? `Tu en étais page ${book.progress}` : "Première session sur ce livre"}
