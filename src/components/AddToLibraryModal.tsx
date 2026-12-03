@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { canonicalBook } from "@/lib/canonicalBook";
+import { titleLike } from "@/lib/bookMatch";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth-context";
 import { Modal, Button, FieldLabel, inputClass } from "./ui";
@@ -83,11 +85,13 @@ export default function AddToLibraryModal({
     setSaving(true);
     setError(null);
 
+    const canon = await canonicalBook(book.title, book.author);
+
     const { data: existing } = await supabase
       .from("books")
       .select("id")
       .eq("user_id", user.id)
-      .ilike("title", book.title)
+      .ilike("title", titleLike(canon.title))
       .limit(1);
 
     if (existing && existing.length > 0) {
@@ -104,8 +108,8 @@ export default function AddToLibraryModal({
       : 0;
 
     const bookData: Record<string, unknown> = {
-      title: book.title,
-      author: book.author,
+      title: canon.title,
+      author: canon.author ?? book.author,
       pages: n,
       progress: status === "completed" ? n : currentAsPages,
       progress_mode: progressMode,

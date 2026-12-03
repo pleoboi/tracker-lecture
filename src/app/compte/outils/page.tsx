@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { canonicalBooks } from "@/lib/canonicalBook";
 import Link from "next/link";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../lib/auth-context";
@@ -360,6 +361,10 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
     // ── Phase 3 : insertion Supabase ─────────────────────────────────────────
     setPhase("insert");
     setProgress({ done: 0, total: enriched.length });
+
+    // Une seule version de chaque livre : titre et auteur alignés sur ceux déjà en base
+    const canon = await canonicalBooks(enriched.map((r) => ({ title: r.title, author: r.author })));
+    enriched.forEach((r, i) => { r.title = canon[i].title; if (canon[i].author) r.author = canon[i].author; });
 
     const BATCH = 25;
     let done = 0;

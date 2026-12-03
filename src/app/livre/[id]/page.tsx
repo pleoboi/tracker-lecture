@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { canonicalBook } from "@/lib/canonicalBook";
+import { titleLike } from "@/lib/bookMatch";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
@@ -260,7 +262,7 @@ export default function BookDetailPage() {
 
   const quickAddWishlist = async () => {
     if (!userId || !book) return;
-    const { data: existing } = await supabase.from("books").select("id").eq("user_id", userId).ilike("title", book.title).limit(1);
+    const { data: existing } = await supabase.from("books").select("id").eq("user_id", userId).ilike("title", titleLike(book.title)).limit(1);
     if (existing && existing.length > 0) { setAddedMsg("Ce livre est déjà dans ta bibliothèque."); setTimeout(() => setAddedMsg(null), 3000); return; }
     const { error } = await supabase.from("books").insert({ title: book.title, author: book.author, pages: book.pages, progress: 0, status: "to-read", cover_url: book.cover_url ?? null, genre: book.genre ?? null, published_year: book.published_year ?? null, summary: book.summary ?? null, rating: 0, user_id: userId });
     if (!error) { setWishlistAdded(true); setAddedMsg("Ajouté à ta liste Envie de lire."); setTimeout(() => setAddedMsg(null), 3500); }
@@ -300,7 +302,7 @@ export default function BookDetailPage() {
       const { data: own } = await supabase
         .from("books")
         .select("*")
-        .ilike("title", urlBook.title.replace(/[%_]/g, "\\$&"))
+        .ilike("title", titleLike(urlBook.title))
         .eq("user_id", userId)
         .maybeSingle();
       ownBook = (own as Book) || null;
@@ -342,7 +344,7 @@ export default function BookDetailPage() {
     const { data: otherBooks } = await supabase
       .from("books")
       .select("user_id, rating, notes, status, date_read")
-      .ilike("title", `%${urlBook.title.replace(/[%_]/g, "\\$&")}%`)
+      .ilike("title", titleLike(urlBook.title, true))
       .neq("user_id", userId);
 
     if (otherBooks?.length) {
@@ -419,7 +421,7 @@ export default function BookDetailPage() {
       const { data: mb } = await supabase
         .from("books")
         .select("id")
-        .ilike("title", book.title.replace(/[%_]/g, "\\$&"))
+        .ilike("title", titleLike(book.title))
         .eq("user_id", selectedMember.userId)
         .maybeSingle();
       if (!mb) { setSelectedMemberSessionNotes([]); return; }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { titleLike } from "@/lib/bookMatch";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
@@ -432,7 +433,7 @@ export default function ClubDetailPage() {
     const { data: candidateRows } = await supabase
       .from("books")
       .select("id, isbn13, openlibrary_work_id")
-      .ilike("title", `%${book.title.trim()}%`)
+      .ilike("title", titleLike(book.title, true))
       .limit(10);
     const candidates = (candidateRows ?? []) as { id: number; isbn13: string | null; openlibrary_work_id: string | null }[];
 

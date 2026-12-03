@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { canonicalBook } from "@/lib/canonicalBook";
+import { titleLike } from "@/lib/bookMatch";
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth-context";
@@ -165,13 +167,13 @@ export default function AddBookModal({
           supabase
             .from("books")
             .select("*")
-            .ilike("title", `%${q}%`)
+            .ilike("title", titleLike(q, true))
             .neq("user_id", user?.id ?? "")
             .limit(8),
           supabase
             .from("books")
             .select("id, title, author, cover_url, status")
-            .ilike("title", `%${q}%`)
+            .ilike("title", titleLike(q, true))
             .eq("user_id", user?.id ?? "")
             .limit(3),
         ]);
@@ -262,11 +264,14 @@ export default function AddBookModal({
     setSaving(true);
     setError(null);
 
+    const canon = await canonicalBook(b.title, b.author);
+    b = { ...b, title: canon.title, author: canon.author ?? b.author };
+
     const { data: existing } = await supabase
       .from("books")
       .select("id")
       .eq("user_id", user.id)
-      .ilike("title", b.title)
+      .ilike("title", titleLike(b.title))
       .limit(1);
 
     if (existing && existing.length > 0) {

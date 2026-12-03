@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { canonicalBook } from "@/lib/canonicalBook";
+import { titleLike } from "@/lib/bookMatch";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
@@ -425,7 +427,7 @@ export default function CommunautePage() {
 
   const quickAddNextRead = async (s: NextReadItem, status: "to-read" | "completed") => {
     if (!user?.id) return;
-    const { data: existing } = await supabase.from("books").select("id").eq("user_id", user.id).ilike("title", s.title).limit(1);
+    const { data: existing } = await supabase.from("books").select("id").eq("user_id", user.id).ilike("title", titleLike(s.title)).limit(1);
     if (existing && existing.length) {
       setToast("Ce livre est déjà dans ta bibliothèque.");
       setTimeout(() => setToast(null), 3000);
