@@ -60,6 +60,8 @@ export interface MangaLog {
   volume?: number | null;
   /** Note (0,5 à 5) des chapitres lus pendant la session. */
   rating?: number | null;
+  /** Planche préférée de la session (photo envoyée par le lecteur). */
+  panel_url?: string | null;
 }
 
 export const MANGA_STATUS_LABELS: Record<MangaStatus, string> = {

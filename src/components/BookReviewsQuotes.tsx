@@ -109,7 +109,7 @@ export default function BookReviewsQuotes({ bookId, title, members, ownBook, emb
   }, [key, me]);
 
   useEffect(() => { void loadSocial(); }, [loadSocial]);
-  useEffect(() => { void loadQuotes(); }, [loadQuotes]);
+  useEffect(() => { void loadQuotes(); const h = () => void loadQuotes(); window.addEventListener("quotes-updated", h); return () => window.removeEventListener("quotes-updated", h); }, [loadQuotes]);
 
   useEffect(() => {
     if (!sheet) return;

@@ -122,8 +122,6 @@ export default function ProfileEditModal({
     onClose();
   };
 
-  const smallBtn =
-    "rounded-full border border-line bg-paper/90 px-3 py-1.5 text-[12px] font-semibold text-ink backdrop-blur transition-[transform,border-color] duration-[140ms] hover:border-violet/50 active:scale-[0.96] disabled:opacity-50";
 
   return createPortal(
     <div className="fixed inset-0 z-[95] flex items-end justify-center sm:items-center">
@@ -147,12 +145,17 @@ export default function ProfileEditModal({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={shownBanner} alt="" className="h-full w-full object-cover" />
               )}
-              <div className="absolute bottom-2 right-2 flex gap-1.5">
-                {banner && <button type="button" onClick={() => setBanner(null)} className={smallBtn}>Retirer</button>}
-                <button type="button" disabled={busy === "banner"} onClick={() => bannerInput.current?.click()} className={smallBtn}>
-                  {busy === "banner" ? "Envoi…" : shownBanner ? "Changer la bannière" : "Ajouter une bannière"}
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={busy === "banner"}
+                onClick={() => bannerInput.current?.click()}
+                aria-label="Modifier la bannière"
+                className="absolute inset-0 flex items-center justify-center bg-ink/40 text-cream transition-colors duration-[140ms] hover:bg-ink/50"
+              >
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-ink/60 backdrop-blur-sm">
+                  {busy === "banner" ? "…" : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>}
+                </span>
+              </button>
             </div>
             <div className="-mt-10 flex flex-col items-center gap-2">
               <button
@@ -167,16 +170,19 @@ export default function ProfileEditModal({
                 ) : (
                   <span className="flex h-full w-full items-center justify-center font-serif text-2xl font-bold text-violet-deep">{(name[0] ?? "?").toUpperCase()}</span>
                 )}
-                <span className="absolute inset-0 flex items-center justify-center bg-ink/40 text-cream opacity-0 transition-opacity duration-[140ms] group-hover:opacity-100">
+                <span className="absolute inset-0 flex items-center justify-center bg-ink/45 text-cream transition-colors duration-[140ms] group-hover:bg-ink/55">
                   {busy === "avatar" ? "…" : (
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
                   )}
                 </span>
               </button>
-              <div className="flex gap-1.5">
-                <button type="button" onClick={() => avatarInput.current?.click()} className={smallBtn}>Changer la photo</button>
-                {avatar && <button type="button" onClick={() => setAvatar(null)} className={smallBtn}>Retirer</button>}
-              </div>
+              {(avatar || banner) && (
+                <p className="text-[11.5px] text-muted">
+                  {avatar && <button type="button" onClick={() => setAvatar(null)} className="underline underline-offset-2 hover:text-ink">Retirer la photo</button>}
+                  {avatar && banner && " · "}
+                  {banner && <button type="button" onClick={() => setBanner(null)} className="underline underline-offset-2 hover:text-ink">Retirer la bannière</button>}
+                </p>
+              )}
               {manga && !avatar && !banner && (
                 <p className="text-center text-[11.5px] text-muted">Pour l&apos;instant, ton profil manga reprend la photo et la bannière du côté livres.</p>
               )}

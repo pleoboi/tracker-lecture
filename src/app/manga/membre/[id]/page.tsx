@@ -20,6 +20,7 @@ import {
   type MangaLog,
 } from "../../../../lib/manga";
 import { AvatarImg, Modal, Button, inputClass } from "../../../../components/ui";
+import Lightbox from "../../../../components/Lightbox";
 import ProfileImmersive from "../../../../components/ProfileImmersive";
 import CommonFriends from "../../../../components/CommonFriends";
 import ProfileEditModal from "../../../../components/ProfileEditModal";
@@ -61,6 +62,7 @@ export default function MangaMemberPage() {
   const [favIds, setFavIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
+  const [panelView, setPanelView] = useState<string | null>(null);
 
   const [followersCount, setFollowersCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
@@ -254,6 +256,9 @@ export default function MangaMemberPage() {
     ...(isOwn ? [{ label: "Paramètres", href: "/manga/compte", count: null }] : []),
     ...(userUniverses(user).includes("books") ? [{ label: "Profil livres", href: `/membre/${memberId}`, count: null }] : []),
   ];
+
+  const panels = logs.filter((l) => l.panel_url).sort((a, b) => (b.created_at ?? b.date).localeCompare(a.created_at ?? a.date));
+  const mangaTitleById = new Map(mangas.map((m) => [m.id, m.title]));
 
   return (
     <div className="animate-fadeIn flex min-w-0 flex-col gap-6 pt-4">
@@ -471,6 +476,23 @@ export default function MangaMemberPage() {
           </Link>
         ))}
       </div>
+
+      {/* Planches préférées */}
+      {panels.length > 0 && (
+        <section className="flex min-w-0 flex-col gap-2.5">
+          <h2 className="font-serif text-[17px] text-ink">Planches préférées</h2>
+          <div className="grid grid-cols-3 gap-2.5">
+            {panels.map((l) => (
+              <button key={l.id} onClick={() => setPanelView(l.panel_url as string)} className="group flex min-w-0 flex-col gap-1 text-left">
+                <img src={l.panel_url as string} alt="Planche" loading="lazy" className="aspect-[3/4] w-full rounded-[4px] border-2 border-ink object-cover transition-transform group-hover:-translate-y-0.5" />
+                <span className="truncate text-[10px] font-bold text-ink-2">{mangaTitleById.get(l.manga_id) ?? ""}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <Lightbox src={panelView} alt="Planche" onClose={() => setPanelView(null)} />
 
       {/* Choix d'un favori */}
       <Modal open={showPicker} onClose={() => setShowPicker(false)} title="Choisir un favori">

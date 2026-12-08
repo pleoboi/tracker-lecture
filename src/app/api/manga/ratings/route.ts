@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { adminSupabase } from "../../../../lib/push.server";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,8 @@ type Out = {
 };
 const cache = new Map<number, { at: number; out: Out }>();
 const TTL = 12 * 3600 * 1000;
+/** Les notes sont aussi gardées en base (table manga_scores_cache) : affichage immédiat, rafraîchies au plus une fois par semaine. */
+const DB_TTL = 7 * 24 * 3600 * 1000;
 
 async function getJson<T>(url: string, init?: RequestInit): Promise<T | null> {
   try {
@@ -46,6 +49,18 @@ export async function GET(req: NextRequest) {
   const hit = cache.get(id);
   if (hit && Date.now() - hit.at < TTL) return NextResponse.json(hit.out);
 
+  try {
+    const { data: row } = await adminSupabase.from("manga_scores_cache").select("*").eq("anilist_id", id).maybeSingle();
+    if (row && Date.now() - new Date(row.updated_at as string).getTime() < DB_TTL) {
+      const fromDb: Out = {
+        anilist: row.anilist_score ? { score: row.anilist_score as number, popularity: (row.anilist_popularity as number | null) ?? null } : null,
+        mal: row.mal_score ? { score: Number(row.mal_score), votes: (row.mal_votes as number | null) ?? null } : null,
+      };
+      cache.set(id, { at: Date.now(), out: fromDb });
+      return NextResponse.json(fromDb);
+    }
+  } catch { /* table absente : on passe par AniList */ }
+
   const d = await anilist<{ Media: { averageScore: number | null; meanScore: number | null; popularity: number | null; idMal: number | null } }>(
     "query ($id: Int) { Media(id: $id, type: MANGA) { averageScore meanScore popularity idMal } }", { id });
   const m = d?.Media;
@@ -56,6 +71,18 @@ export async function GET(req: NextRequest) {
     const j = await getJson<{ data?: { score: number | null; scored_by: number | null } }>(`https://api.jikan.moe/v4/manga/${m.idMal}`, { headers: { "User-Agent": "Swena/1.0" } });
     if (j?.data?.score) out.mal = { score: j.data.score, votes: j.data.scored_by ?? null };
   }
-  if (out.anilist || out.mal) cache.set(id, { at: Date.now(), out });
+  if (out.anilist || out.mal) {
+    cache.set(id, { at: Date.now(), out });
+    try {
+      await adminSupabase.from("manga_scores_cache").upsert({
+        anilist_id: id,
+        anilist_score: out.anilist?.score ?? null,
+        anilist_popularity: out.anilist?.popularity ?? null,
+        mal_score: out.mal?.score ?? null,
+        mal_votes: out.mal?.votes ?? null,
+        updated_at: new Date().toISOString(),
+      });
+    } catch { /* ignore */ }
+  }
   return NextResponse.json(out);
 }

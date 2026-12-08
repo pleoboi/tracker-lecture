@@ -13,6 +13,7 @@ import { championScope } from "../../../lib/championScope";
 import { parseMessage } from "../../../lib/chat";
 import RecommendMangaModal from "../../../components/manga/RecommendMangaModal";
 import SharedReads from "../../../components/manga/SharedReads";
+import { TopMangas, LikedBecause } from "../../../components/manga/MangaDiscover";
 import WeeklyChallenge from "../../../components/manga/WeeklyChallenge";
 
 type Release = {
@@ -279,6 +280,10 @@ export default function MangaCommunityPage() {
           <Link href="/communaute" className="text-[12px] font-semibold text-muted hover:text-ink">Côté livres →</Link>
         )}
       </header>
+
+      {/* Idées de lecture : tops AniList et « si tu as aimé » */}
+      <TopMangas />
+      <LikedBecause />
 
       {/* Sorties de chapitres : le cœur de la page */}
       <section className="flex flex-col gap-3">

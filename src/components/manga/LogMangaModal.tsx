@@ -5,7 +5,10 @@ import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../lib/auth-context";
 import { todayISO } from "../../lib/books";
 import { unitLabel, isOngoing, releaseState, checkMangaBadges, type Manga, type MangaUnit } from "../../lib/manga";
+import Link from "next/link";
 import { Modal, Button, FieldLabel, inputClass } from "../ui";
+import { compressImage } from "../../lib/image";
+import { FavoriteRankPrompt } from "./FavoriteCharacters";
 import { MangaCover, UnitSwitch, DateNavBar, Stepper, StarPicker } from "./MangaUI";
 
 export default function LogMangaModal({
@@ -23,6 +26,11 @@ export default function LogMangaModal({
   const [mangas, setMangas] = useState<Manga[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [rank, setRank] = useState<{ msg: string; mangaId: number; title: string } | null>(null);
+  const [panelUrl, setPanelUrl] = useState("");
+  const [panelBusy, setPanelBusy] = useState(false);
+  const [favs, setFavs] = useState<{ id: number; name: string; image_url: string | null; position: number | null }[]>([]);
+  const [rankOpen, setRankOpen] = useState(false);
   const [unit, setUnit] = useState<MangaUnit>("chapter");
   const [endValue, setEndValue] = useState(1);
   const [date, setDate] = useState(todayISO());
@@ -36,9 +44,36 @@ export default function LogMangaModal({
   // Dernière unité utilisée par série (pré-sélection intelligente)
   const [lastUnits, setLastUnits] = useState<Record<number, MangaUnit>>({});
 
+  const loadFavs = async (mangaId: number) => {
+    if (!user) return;
+    const { data } = await supabase.from("manga_favorite_characters").select("id, name, image_url, position").eq("user_id", user.id).eq("manga_id", mangaId);
+    setFavs(((data ?? []) as { id: number; name: string; image_url: string | null; position: number | null }[]).sort((a, b) => (a.position ?? 99) - (b.position ?? 99) || a.id - b.id));
+  };
+
+  const uploadPanel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const original = e.target.files?.[0];
+    e.target.value = "";
+    if (!original || !user) return;
+    setPanelBusy(true);
+    setError(null);
+    await fetch("/api/storage/setup", { method: "POST" }).catch(() => null);
+    const file = await compressImage(original);
+    const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+    const { data, error: upErr } = await supabase.storage.from("session-photos").upload(`${user.id}/planche-${Date.now()}.${ext}`, file, { upsert: false, contentType: file.type });
+    if (!upErr && data) setPanelUrl(supabase.storage.from("session-photos").getPublicUrl(data.path).data.publicUrl);
+    else setError(`Envoi de la planche impossible : ${upErr?.message ?? "erreur inconnue"}`);
+    setPanelBusy(false);
+  };
+
   const selected = useMemo(() => mangas.find((m) => m.id === selectedId) ?? null, [mangas, selectedId]);
   const current = selected ? (unit === "chapter" ? selected.current_chapter : selected.current_volume) : 0;
   const total = selected ? (unit === "chapter" ? selected.total_chapters : selected.total_volumes) : null;
+  useEffect(() => {
+    setPanelUrl("");
+    if (selectedId != null && user) void loadFavs(selectedId);
+    else setFavs([]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, user?.id, open]);
   const amount = Math.max(0, endValue - current);
 
   // Coche automatiquement "terminé" quand on atteint le dernier chapitre / tome connu
@@ -129,6 +164,7 @@ export default function LogMangaModal({
       amount,
       end_value: endValue,
       notes: notes.trim() || null,
+      ...(panelUrl ? { panel_url: panelUrl } : {}),
       ...(chapterRating > 0 ? { rating: chapterRating } : {}),
     }).select("id").single();
     if (logError) {
@@ -173,11 +209,13 @@ export default function LogMangaModal({
     setSaving(false);
     // Badges (séries de jours, chapitres lus, série terminée...) : vérifiés en arrière-plan
     checkMangaBadges();
-    onSaved(
-      finished
-        ? `« ${selected.title} » terminé`
-        : `+${amount} ${unitLabel(unit, amount)} sur « ${selected.title} »${chapterAfter ? ` · tu en es au chapitre ${chapterAfter}` : ""}`
-    );
+    const msg = finished
+      ? `« ${selected.title} » terminé`
+      : `+${amount} ${unitLabel(unit, amount)} sur « ${selected.title} »${chapterAfter ? ` · tu en es au chapitre ${chapterAfter}` : ""}`;
+    // Si tu as classé des personnages de cette série, on te propose de réarranger ton top
+    const { count } = await supabase.from("manga_favorite_characters").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("manga_id", selected.id);
+    if ((count ?? 0) >= 2) setRank({ msg, mangaId: selected.id, title: selected.title });
+    else onSaved(msg);
   };
 
   const footer = selected ? (
@@ -187,6 +225,7 @@ export default function LogMangaModal({
   ) : undefined;
 
   return (
+    <>
     <Modal open={open} onClose={onClose} title="Noter ma lecture" footer={footer}>
       {loading ? (
         <p className="py-10 text-center text-xs text-muted">Chargement…</p>
@@ -263,6 +302,49 @@ export default function LogMangaModal({
                 />
               </div>
 
+<div>
+                <FieldLabel>Planche préférée (facultatif)</FieldLabel>
+                {panelUrl ? (
+                  <div className="relative">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={panelUrl} alt="Planche" className="max-h-56 w-full rounded-[4px] border-2 border-ink object-contain bg-card" />
+                    <button type="button" onClick={() => setPanelUrl("")} className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-[11px] text-white" aria-label="Retirer la planche">✕</button>
+                  </div>
+                ) : (
+                  <label className="flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-dashed border-line bg-card px-4 py-3.5 text-center text-[12.5px] font-semibold text-muted transition-colors hover:border-ink hover:text-ink">
+                    {panelBusy ? "Envoi en cours…" : "J'aime trop cette planche : l'ajouter"}
+                    <span className="text-[11px] font-normal">Photo ou image de la page que tu veux garder</span>
+                    <input type="file" accept="image/*" className="hidden" onChange={uploadPanel} disabled={panelBusy} />
+                  </label>
+                )}
+              </div>
+
+              <div>
+                <FieldLabel>Mon top persos de la série</FieldLabel>
+                {favs.length >= 2 ? (
+                  <div className="flex items-center gap-3 rounded-xl border-2 border-line bg-card px-3 py-2.5">
+                    <div className="flex min-w-0 flex-1 gap-1.5">
+                      {favs.slice(0, 5).map((f, i) => (
+                        <span key={f.id} className="relative block w-9 shrink-0" title={f.name}>
+                          {f.image_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={f.image_url} alt={f.name} className="aspect-[3/4] w-full rounded-[3px] border-2 border-ink object-cover" />
+                          ) : (
+                            <span className="flex aspect-[3/4] w-full items-center justify-center rounded-[3px] border-2 border-ink bg-line text-[11px] font-bold text-muted">{f.name.charAt(0)}</span>
+                          )}
+                          <span className="nums absolute -left-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border border-ink bg-card px-0.5 text-[8.5px] font-bold leading-none text-ink">{i + 1}</span>
+                        </span>
+                      ))}
+                    </div>
+                    <button type="button" onClick={() => setRankOpen(true)} className="shrink-0 rounded-[4px] border-2 border-ink bg-card px-2.5 py-1.5 text-[11.5px] font-bold text-ink hover:bg-violet hover:text-cream">Réarranger</button>
+                  </div>
+                ) : (
+                  <Link href={`/manga/${selected.id}`} onClick={onClose} className="block rounded-xl border-2 border-dashed border-line bg-card px-4 py-3 text-center text-[12.5px] font-semibold text-muted hover:border-ink hover:text-ink">
+                    Choisis tes persos favoris de cette série
+                  </Link>
+                )}
+              </div>
+
 {isOngoing(selected) ? (
                 (() => {
                   const rs = releaseState(selected);
@@ -270,7 +352,7 @@ export default function LogMangaModal({
                   const left = Math.max(0, rs.latest - endValue);
                   return (
                     <p className="rounded-xl border-2 border-ink bg-card px-4 py-3 text-center text-[13px] font-bold text-ink">
-                      {left === 0 ? "Tu seras à jour 🔥" : `Encore ${left} ch. avant d'être à jour (dernier sorti : ${rs.latest})`}
+                      {left === 0 ? "Tu seras à jour" : `Encore ${left} ch. avant d'être à jour (dernier sorti : ${rs.latest})`}
                     </p>
                   );
                 })()
@@ -299,5 +381,8 @@ export default function LogMangaModal({
         </div>
       )}
     </Modal>
+    {rankOpen && selected && <FavoriteRankPrompt mangaId={selected.id} title={selected.title} onClose={() => { setRankOpen(false); void loadFavs(selected.id); }} />}
+    {rank && <FavoriteRankPrompt mangaId={rank.mangaId} title={rank.title} onClose={() => { const m = rank.msg; setRank(null); onSaved(m); }} />}
+    </>
   );
 }

@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { mangaProfileHref } from "../../lib/manga";
 import { supabase } from "../../lib/supabase";
+import { useAuth } from "../../lib/auth-context";
 
 const MAX = 5;
 
@@ -80,6 +82,10 @@ export function MangaFavoriteCharacters({ mangaId, ownerId, title, anilistId, is
 }) {
   const [favs, setFavs] = useState<Row[]>([]);
   const [crowd, setCrowd] = useState<{ id: number; name: string; image: string | null; n: number }[]>([]);
+  const { user: viewer } = useAuth();
+  type Chooser = { userId: string; name: string; avatar: string | null; friend: boolean; chars: { id: number; name: string; image: string | null }[] };
+  const [choosers, setChoosers] = useState<Chooser[]>([]);
+  const [allChoosers, setAllChoosers] = useState(false);
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<Character[] | null>(null);
   const [mediaId, setMediaId] = useState<number | null>(anilistId);
@@ -93,16 +99,36 @@ export function MangaFavoriteCharacters({ mangaId, ownerId, title, anilistId, is
     setFavs(mine);
     const mid = anilistId ?? mine[0]?.anilist_media_id ?? null;
     if (mid) {
-      const { data: all } = await supabase.from("manga_favorite_characters").select("character_id, name, image_url").eq("anilist_media_id", mid).limit(1000);
+      const { data: all } = await supabase.from("manga_favorite_characters").select("user_id, character_id, name, image_url, position, id").eq("anilist_media_id", mid).limit(1000);
       const m = new Map<number, { id: number; name: string; image: string | null; n: number }>();
-      ((all ?? []) as { character_id: number; name: string; image_url: string | null }[]).forEach((r) => {
+      const rowsAll = (all ?? []) as { id: number; user_id: string; character_id: number; name: string; image_url: string | null; position: number | null }[];
+      // Qui a choisi quoi : les amis d'abord (les membres que je suis), puis les autres
+      const byUser = new Map<string, typeof rowsAll>();
+      rowsAll.forEach((r) => { if (r.user_id === viewer?.id) return; byUser.set(r.user_id, [...(byUser.get(r.user_id) ?? []), r]); });
+      const uids = [...byUser.keys()];
+      if (uids.length) {
+        const [{ data: profs }, { data: fol }] = await Promise.all([
+          supabase.from("user_profiles").select("id, display_name, avatar_url, manga_avatar_url").in("id", uids),
+          viewer?.id ? supabase.from("user_follows").select("following_id").eq("follower_id", viewer.id) : Promise.resolve({ data: [] as { following_id: string }[] }),
+        ]);
+        const friends = new Set(((fol ?? []) as { following_id: string }[]).map((x) => x.following_id));
+        const pm = new Map(((profs ?? []) as { id: string; display_name: string; avatar_url: string | null; manga_avatar_url: string | null }[]).map((p) => [p.id, p]));
+        setChoosers(uids.map((u) => ({
+          userId: u,
+          name: pm.get(u)?.display_name ?? "Membre",
+          avatar: pm.get(u)?.manga_avatar_url ?? pm.get(u)?.avatar_url ?? null,
+          friend: friends.has(u),
+          chars: byUser.get(u)!.sort((a, b) => (a.position ?? 99) - (b.position ?? 99) || a.id - b.id).map((r) => ({ id: r.character_id, name: r.name, image: r.image_url })),
+        })).sort((a, b) => Number(b.friend) - Number(a.friend)));
+      } else setChoosers([]);
+      rowsAll.forEach((r) => {
         const e = m.get(r.character_id) ?? { id: r.character_id, name: r.name, image: r.image_url, n: 0 };
         e.n += 1;
         m.set(r.character_id, e);
       });
       setCrowd([...m.values()].sort((a, b) => b.n - a.n).slice(0, 8));
     }
-  }, [ownerId, mangaId, anilistId]);
+  }, [ownerId, mangaId, anilistId, viewer?.id]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -238,6 +264,41 @@ export function MangaFavoriteCharacters({ mangaId, ownerId, title, anilistId, is
         </div>
       )}
 
+      {choosers.length > 0 && (
+        <div className="flex flex-col gap-2 border-t-2 border-line pt-3">
+          <p className="text-[10.5px] font-bold uppercase tracking-wide text-muted">Les persos préférés des lecteurs</p>
+          <div className="flex flex-col gap-2.5">
+            {(allChoosers ? choosers : choosers.slice(0, 4)).map((c) => (
+              <div key={c.userId} className="flex items-center gap-3">
+                <Link href={mangaProfileHref(c.userId)} className="flex w-[84px] shrink-0 items-center gap-2">
+                  {c.avatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={c.avatar} alt="" className="h-8 w-8 shrink-0 rounded-full border-2 border-ink object-cover" />
+                  ) : (
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-card font-serif text-[13px] text-ink">{c.name.charAt(0).toUpperCase()}</span>
+                  )}
+                  <span className="min-w-0">
+                    <span className="block truncate text-[11.5px] font-bold text-ink">{c.name}</span>
+                    {c.friend && <span className="block text-[9px] font-bold uppercase tracking-wide text-violet-deep">Ami</span>}
+                  </span>
+                </Link>
+                <div className="flex min-w-0 flex-1 gap-1.5">
+                  {c.chars.slice(0, MAX).map((ch, i) => (
+                    <div key={ch.id} className="relative min-w-0 flex-1" title={ch.name}>
+                      <Portrait name={ch.name} src={ch.image} className="aspect-[3/4] w-full rounded-[3px] border-2 border-ink" />
+                      <span className="nums absolute left-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-card px-0.5 text-[8.5px] font-bold leading-none text-ink">{i + 1}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          {choosers.length > 4 && (
+            <button onClick={() => setAllChoosers((v) => !v)} className="self-start text-[12px] font-bold text-muted hover:text-ink">{allChoosers ? "Voir moins" : `Voir les ${choosers.length} lecteurs`}</button>
+          )}
+        </div>
+      )}
+
       {open && (
         <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 backdrop-blur-sm md:items-center" onClick={() => setOpen(false)}>
           <div className="animate-slideUp flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-3xl border-2 border-ink bg-paper md:rounded-3xl" onClick={(e) => e.stopPropagation()}>
@@ -290,7 +351,7 @@ export function MangaFavoriteCharacters({ mangaId, ownerId, title, anilistId, is
 
 /** Personnages favoris d'un membre (tous mangas confondus), pour son profil manga : le top 5, et tout le classement dans une fenêtre. */
 export function MemberFavoriteCharacters({ memberId, isOwn }: { memberId: string; isOwn: boolean }) {
-  const TOP = 5;
+  const TOP = 4;
   const [rows, setRows] = useState<Row[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [all, setAll] = useState(false);
@@ -328,8 +389,8 @@ export function MemberFavoriteCharacters({ memberId, isOwn }: { memberId: string
   const dTop = useDragReorder(top.length, isOwn, (from, to) => void reorder(from, to));
   const dAll = useDragReorder(all ? rows.length : 0, isOwn, (from, to) => void reorder(from, to));
 
-  const grid = (list: Row[], d: ReturnType<typeof useDragReorder>, canDrag: boolean) => (
-    <div className="grid grid-cols-5 gap-2.5">
+  const grid = (list: Row[], d: ReturnType<typeof useDragReorder>, canDrag: boolean, cols = "grid-cols-4 gap-2.5") => (
+    <div className={`grid ${cols}`}>
       {list.map((r, i) => {
         const dragging = d.drag?.from === i;
         const target = d.drag && d.drag.to === i && d.drag.from !== i;
@@ -368,7 +429,7 @@ export function MemberFavoriteCharacters({ memberId, isOwn }: { memberId: string
       ) : (
         <>
           {grid(top, dTop, isOwn && top.length > 1)}
-          {isOwn && rows.length > 1 && <p className="text-[10.5px] text-muted">{rows.length > TOP ? "Ton top 5 : glisse un portrait pour le classer, ou « Voir plus » pour tous les ranger." : "Garde le doigt sur un portrait et glisse-le pour classer : 1 = ton préféré."}</p>}
+          {isOwn && rows.length > 1 && <p className="text-[10.5px] text-muted">{rows.length > TOP ? "Ton top 4 : glisse un portrait pour le classer, ou « Voir plus » pour tous les ranger." : "Garde le doigt sur un portrait et glisse-le pour classer : 1 = ton préféré."}</p>}
           {err && !all && <p className="text-[12px] font-semibold text-danger">{err}</p>}
         </>
       )}
@@ -379,17 +440,87 @@ export function MemberFavoriteCharacters({ memberId, isOwn }: { memberId: string
             <div className="flex items-center justify-between gap-3 px-5 pt-4">
               <div className="min-w-0">
                 <h3 className="font-serif text-lg font-black text-ink">{isOwn ? "Mes personnages favoris" : "Personnages favoris"}</h3>
-                <p className="truncate text-[12px] text-muted">{rows.length} personnages{isOwn && rows.length > 1 ? " · glisse pour classer, les 5 premiers sont sur ton profil" : ""}</p>
+                <p className="truncate text-[12px] text-muted">{rows.length} personnages{isOwn && rows.length > 1 ? " · glisse pour classer, les 4 premiers sont sur ton profil" : ""}</p>
               </div>
               <button type="button" onClick={() => setAll(false)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink bg-card text-sm text-ink" aria-label="Fermer">✕</button>
             </div>
             {err && <p className="px-5 pt-2 text-[12px] font-semibold text-danger">{err}</p>}
             <div className="overflow-y-auto px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-4">
-              {grid(rows, dAll, isOwn && rows.length > 1)}
+              {grid(rows, dAll, isOwn && rows.length > 1, "grid-cols-3 gap-3 sm:grid-cols-4")}
             </div>
           </div>
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * Proposé après une session de lecture : réarranger le top des personnages favoris de la série, en les glissant.
+ * Ne s'affiche que s'il y en a au moins deux ; sinon `onClose` est appelé tout de suite.
+ */
+export function FavoriteRankPrompt({ mangaId, title, onClose }: { mangaId: number; title: string; onClose: () => void }) {
+  const { user } = useAuth();
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    supabase.from("manga_favorite_characters").select("*").eq("user_id", user.id).eq("manga_id", mangaId).then(({ data }) => {
+      const list = ((data ?? []) as Row[]).sort(byRank);
+      if (list.length < 2) onClose();
+      else setRows(list);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, mangaId]);
+
+  const reorder = async (from: number, to: number) => {
+    if (!rows || from === to || !user?.id) return;
+    const next = [...rows];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    const ranked = next.map((x, k) => ({ ...x, position: k + 1 }));
+    const changed = ranked.filter((x) => rows.find((r) => r.id === x.id)?.position !== x.position);
+    setRows(ranked);
+    setErr(null);
+    const res = await Promise.all(changed.map((x) => supabase.from("manga_favorite_characters").update({ position: x.position }).eq("id", x.id).eq("user_id", user.id)));
+    if (res.some((r) => r.error)) setErr("Impossible d'enregistrer le classement pour le moment.");
+  };
+  const { drag, cells, bind } = useDragReorder(rows?.length ?? 0, true, (from, to) => void reorder(from, to));
+
+  if (!rows) return null;
+  return (
+    <div className="fixed inset-0 z-[96] flex items-end justify-center bg-ink/40 backdrop-blur-sm sm:items-center" onClick={onClose}>
+      <div className="animate-slideUp flex max-h-[90dvh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-3xl border-2 border-ink bg-paper p-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+        <div>
+          <h3 className="font-serif text-lg font-black text-ink">Ton top persos de {title}</h3>
+          <p className="text-[12px] text-muted">Tu viens d&apos;avancer dans ta lecture : ton classement a peut-être changé. Glisse un portrait pour le replacer, 1 = ton préféré.</p>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          {rows.map((r, i) => {
+            const dragging = drag?.from === i;
+            const target = drag && drag.to === i && drag.from !== i;
+            return (
+              <div
+                key={r.id}
+                ref={(el) => { cells.current[i] = el; }}
+                {...bind(i)}
+                className={`flex min-w-0 cursor-grab touch-none select-none flex-col gap-1 ${dragging ? "relative z-10 cursor-grabbing" : ""}`}
+                style={dragging ? { transform: `translate(${drag!.dx}px, ${drag!.dy}px) scale(1.06)`, transition: "none" } : { transition: "transform 150ms" }}
+              >
+                <span className="relative block">
+                  <Portrait name={r.name} src={r.image_url} className={`pointer-events-none aspect-[3/4] w-full rounded-[4px] border-2 ${target ? "border-violet opacity-70" : "border-ink"} ${dragging ? "shadow-[0_8px_18px_rgba(0,0,0,0.35)]" : ""}`} />
+                  <span className="nums absolute left-1 top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-ink bg-card px-1 text-[10px] font-bold leading-none text-ink">{i + 1}</span>
+                </span>
+                <p className="line-clamp-2 text-center text-[10.5px] font-bold leading-tight text-ink">{r.name}</p>
+              </div>
+            );
+          })}
+        </div>
+        {err && <p className="text-[12px] font-semibold text-danger">{err}</p>}
+        <button onClick={onClose} className="w-full rounded-2xl bg-violet py-3 text-[14px] font-bold text-cream transition-transform active:scale-[0.98]">C&apos;est bon</button>
+        <button onClick={onClose} className="-mt-1 text-center text-[12px] font-semibold text-muted hover:text-ink">Je ne change rien</button>
+      </div>
+    </div>
   );
 }

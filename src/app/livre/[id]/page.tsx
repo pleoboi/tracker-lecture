@@ -753,6 +753,12 @@ export default function BookDetailPage() {
   const done = activeBook ? isCompleted(activeBook) : false;
   const abandoned = activeBook ? isAbandoned(activeBook) : false;
   const isPaused = activeBook?.status === "paused";
+  // Nombre de pages « typique » : moyenne de toutes les éditions des lecteurs, arrondie à la dizaine
+  const typicalPages = (() => {
+    const counts = [...memberActivity.map((m) => m.pages), book?.pages ?? 0].filter((n) => n > 0);
+    if (counts.length < 2) return null;
+    return Math.round(counts.reduce((a, b) => a + b, 0) / counts.length / 10) * 10;
+  })();
   const stats = activeBook ? readingStats(activeBook, logs) : { startDate: null, endDate: null, durationDays: null, pagesPerDay: null };
   const rating = activeBook?.rating || 0;
   const timesRead = 1 + readSessions.length;
@@ -829,11 +835,11 @@ export default function BookDetailPage() {
           <div>
             <h1 className="font-serif text-2xl font-black text-ink md:text-[34px] md:leading-tight">{book.title}</h1>
             <p className="mt-1 text-sm text-ink-2 md:text-base">{book.author}</p>
-            {(book.published_year || book.pages) && (
+            {(book.published_year || book.pages || typicalPages) && (
               <p className="mt-1.5 text-[11.5px] text-muted">
                 {book.published_year ? book.published_year : null}
                 {book.published_year && book.pages ? " · " : null}
-                {book.pages ? `${book.pages} pages` : null}
+                {typicalPages ? `environ ${typicalPages} pages` : book.pages ? `${book.pages} pages` : null}
               </p>
             )}
           </div>

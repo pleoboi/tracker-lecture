@@ -23,6 +23,7 @@ import {
 } from "../../../lib/manga";
 import { MangaCover, InkProgress, StatusPicker, StarPicker, DemographicPicker, RatingTag } from "../../../components/manga/MangaUI";
 import MangaRatingChart from "../../../components/manga/MangaRatingChart";
+import Lightbox from "../../../components/Lightbox";
 import { MangaFavoriteCharacters } from "../../../components/manga/FavoriteCharacters";
 import MangaCommunity from "../../../components/manga/MangaCommunity";
 import LogMangaModal from "../../../components/manga/LogMangaModal";
@@ -47,6 +48,7 @@ export default function MangaDetailPage() {
   const [totals, setTotals] = useState({ chapters: "", volumes: "" });
   const [readUrl, setReadUrl] = useState("");
   const [readUrlVolume, setReadUrlVolume] = useState("");
+  const [panelView, setPanelView] = useState<string | null>(null);
   const [readUrlMsg, setReadUrlMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -435,6 +437,21 @@ export default function MangaDetailPage() {
 
       <MangaRatingChart logs={logs} />
 
+      {/* Planches gardées depuis les sessions */}
+      {logs.some((l) => l.panel_url) && (
+        <section className="flex flex-col gap-3 border-t-2 border-line pt-5">
+          <h2 className="font-serif text-xl text-ink">Planches <span className="font-sans text-xs font-normal text-muted">({logs.filter((l) => l.panel_url).length})</span></h2>
+          <div className="-mx-1 flex gap-2.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {logs.filter((l) => l.panel_url).map((l) => (
+              <button key={l.id} type="button" onClick={() => setPanelView(l.panel_url!)} className="shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={l.panel_url!} alt="Planche" loading="lazy" decoding="async" className="h-36 w-auto max-w-[220px] rounded-[4px] border-2 border-ink object-cover" />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Sessions */}
       <section className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between">
@@ -460,6 +477,12 @@ export default function MangaDetailPage() {
                   </p>
                   <p className="text-[11px] text-muted">{fmtDate(l.date)}</p>
                   {l.notes && <p className="mt-1 text-[12.5px] italic text-ink-2">« {l.notes} »</p>}
+                  {l.panel_url && (
+                    <button type="button" onClick={() => setPanelView(l.panel_url!)} className="mt-2 block">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={l.panel_url} alt="Planche" loading="lazy" decoding="async" className="h-20 w-auto rounded-[4px] border-2 border-ink object-cover" />
+                    </button>
+                  )}
                 </div>
                 {isOwn && (
                   <button onClick={() => deleteLog(l.id)} className="shrink-0 text-[11px] font-semibold text-muted hover:text-danger" aria-label="Supprimer la session">
@@ -477,6 +500,8 @@ export default function MangaDetailPage() {
           Supprimer la série
         </button>
       )}
+
+      <Lightbox src={panelView} alt="Planche" onClose={() => setPanelView(null)} />
 
       <LogMangaModal
         open={showLog}

@@ -13,6 +13,7 @@ import { WHATS_NEW_VERSION, TOURS } from "../lib/guide-content";
 import ReferralPromptModal from "./ReferralPromptModal";
 import AddBookModal from "./AddBookModal";
 import LogReadingModal from "./LogReadingModal";
+import QuoteComposer, { type QuoteBook } from "./QuoteComposer";
 import WrappedStory from "./WrappedStory";
 import AddMangaModal from "./manga/AddMangaModal";
 import LogMangaModal from "./manga/LogMangaModal";
@@ -538,6 +539,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [showAddManga, setShowAddManga] = useState(false);
   const [showLogManga, setShowLogManga] = useState(false);
   const [readingBooks, setReadingBooks] = useState<Book[]>([]);
+  const [showQuote, setShowQuote] = useState(false);
+  const [quoteBooks, setQuoteBooks] = useState<QuoteBook[]>([]);
   const [shellToast, setShellToast] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [showNotif, setShowNotif] = useState(false);
@@ -994,6 +997,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setShowLog(true);
   };
 
+  const openQuote = async () => {
+    setShowActionMenu(false);
+    if (user) {
+      const { data } = await supabase.from("books").select("id, title, author, cover_url, status").eq("user_id", user.id).order("title");
+      // Les lectures en cours d'abord
+      setQuoteBooks(((data as QuoteBook[]) || []).sort((a, b) => Number(b.status === "reading") - Number(a.status === "reading")));
+    }
+    setShowQuote(true);
+  };
+
   const handleAdded = (msg: string) => {
     setShowAdd(false);
     showToast(msg);
@@ -1024,6 +1037,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     : [
         { onClick: openAdd, title: "Ajouter un livre", sub: "Rechercher ou saisir manuellement", icon: "M12 5v14M5 12h14" },
         { onClick: openLog, title: "Noter ma lecture", sub: "Enregistrer une session", icon: "M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z" },
+        { onClick: () => void openQuote(), title: "Ajouter une citation", sub: "Photo, galerie ou à la main", icon: "M7 7h4v4H7zM13 7h4v4h-4zM7 11c0 3-1 4-3 5M13 11c0 3-1 4-3 5" },
       ];
 
   return (
@@ -1407,6 +1421,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         onClose={() => setShowLog(false)}
         books={readingBooks}
         onSaved={handleSaved}
+      />
+      <QuoteComposer
+        open={showQuote}
+        onClose={() => setShowQuote(false)}
+        books={quoteBooks}
+        onSaved={() => { showToast("Citation ajoutée"); window.dispatchEvent(new CustomEvent("quotes-updated")); router.refresh(); }}
       />
       <AddMangaModal
         open={showAddManga}

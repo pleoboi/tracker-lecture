@@ -61,6 +61,7 @@ const VISUAL_ORDER = [1, 0, 2];
 export default function PodiumModal({ onClose, initialDate, demo }: { onClose: () => void; initialDate?: string; demo?: PodiumEntry[] }) {
   const [date, setDate] = useState(initialDate ?? todayISO());
   const [podium, setPodium] = useState<PodiumEntry[]>([]);
+  const [me, setMe] = useState<{ rank: number; total: number; entry: PodiumEntry } | null>(null);
   const [loading, setLoading] = useState(true);
   const { user } = useAuth();
 
@@ -68,6 +69,7 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
     const load = async () => {
       if (demo) {
         setPodium(demo);
+        setMe(null);
         setLoading(false);
         return;
       }
@@ -90,10 +92,9 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
         pagesByUser.set(l.user_id, (pagesByUser.get(l.user_id) || 0) + (l.pages_read || 0));
       });
 
-      const sorted = [...pagesByUser.entries()]
+      const ranked = [...pagesByUser.entries()]
         .filter(([, p]) => p > 0)
         .sort((a, b) => b[1] - a[1])
-        .slice(0, 3)
         .map(([userId, pages]) => ({
           userId,
           name: profileMap.get(userId)?.display_name || "Membre",
@@ -101,11 +102,14 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
           pages,
         }));
 
-      setPodium(sorted);
+      setPodium(ranked.slice(0, 3));
+      // Hors du podium : on affiche ta place sous les trois premiers
+      const mine = user ? ranked.findIndex((e) => e.userId === user.id) : -1;
+      setMe(mine >= 3 ? { rank: mine + 1, total: ranked.length, entry: ranked[mine] } : null);
       setLoading(false);
     };
     load();
-  }, [date, demo]);
+  }, [date, demo, user]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -233,6 +237,17 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
                     </p>
                   </div>
                 ))}
+                {me && (
+                  <div key={me.entry.userId} className="flex items-center gap-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center font-serif text-[15px] font-black text-muted">{me.rank}</span>
+                    <Link href="/compte" onClick={onClose} className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-ink underline-offset-2 hover:text-violet-deep hover:underline">
+                      {me.entry.name} <span className="font-normal text-muted">(toi)</span>
+                    </Link>
+                    <p className="shrink-0 font-serif text-[15px] font-bold text-ink">
+                      {me.entry.pages.toLocaleString("fr-FR")} <span className="text-xs font-medium text-muted">pages</span>
+                    </p>
+                  </div>
+                )}
               </div>
             </>
           )}
