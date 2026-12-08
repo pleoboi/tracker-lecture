@@ -220,6 +220,7 @@ export function progressSummary(m: Manga): string {
 export interface AniListResult {
   anilist_id: number;
   title: string;
+  title_english?: string | null;
   title_native: string | null;
   author: string | null;
   cover_url: string | null;
@@ -297,6 +298,7 @@ export async function searchAniList(query: string, signal?: AbortSignal): Promis
     // Titre le plus courant côté lecteurs français : romaji (One Piece, Shingeki
     // no Kyojin...) plutôt que l'anglais, qui diverge souvent des éditions FR.
     title: m.title.romaji || m.title.userPreferred || m.title.english || "Sans titre",
+    title_english: m.title.english,
     title_native: m.title.native,
     author: pickAuthor(m),
     cover_url: m.coverImage?.large ?? null,

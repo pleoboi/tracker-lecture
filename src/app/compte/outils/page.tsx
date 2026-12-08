@@ -13,6 +13,9 @@ import { buildCommunityIndex, type PoolBook } from "../../../lib/bookMatch";
 import { normalizeGenres } from "../../../lib/genres";
 import { parseSeries } from "../../../lib/series";
 import { knownBook } from "../../../lib/knownSeries";
+import { userUniverses } from "../../../lib/universes";
+import { MANGA_SHELF_RE, matchManga, importMangaSeries, type MangaRow, type MangaImportResult } from "../../../lib/mangaImport";
+import type { AniListResult } from "../../../lib/manga";
 
 // ── CSV Goodreads parser ────────────────────────────────────────────────────
 
@@ -76,6 +79,8 @@ interface GRRow {
   genre?: string | null;
   /** Titre, saga et tome fixés par la liste des sagas connues : la recherche web n'y touche pas. */
   known?: boolean;
+  /** Étagères Goodreads (CSV) : sert à reconnaître les mangas. */
+  shelves?: string;
   /** Titre d'origine (anglais) : c'est lui qu'on cherche sur le web, même si le titre français est déjà connu. */
   rawTitle?: string;
   series?: string | null;
@@ -93,6 +98,7 @@ function parseGoodreadsCSV(text: string): GRRow[] {
     pages: headers.indexOf("number of pages"),
     rating: headers.indexOf("my rating"),
     shelf: headers.indexOf("exclusive shelf"),
+    shelves: headers.indexOf("bookshelves"),
     dateRead: headers.indexOf("date read"),
     dateAdded: headers.indexOf("date added"),
     review: headers.indexOf("my review"),
@@ -107,12 +113,12 @@ function parseGoodreadsCSV(text: string): GRRow[] {
   for (let i = 1; i < records.length; i++) {
     const cols = records[i];
     const shelf = idx.shelf >= 0 ? (cols[idx.shelf] || "").trim() : "";
-    if (shelf === "to-read") continue;
     const title = (cols[idx.title] || "").trim();
     if (!title) continue;
     const statusMap: Record<string, string> = {
       read: "completed",
       "currently-reading": "reading",
+      "to-read": "to-read",
     };
     // Goodreads exporte les ISBN sous la forme ="9782070417858" — on strip les non-chiffres
     const rawIsbn = (
@@ -129,6 +135,7 @@ function parseGoodreadsCSV(text: string): GRRow[] {
       pages: Math.max(0, parseInt(cols[idx.pages] || "0", 10) || 0),
       rating: Math.max(0, Math.min(5, parseInt(cols[idx.rating] || "0", 10) || 0)),
       status: statusMap[shelf] ?? "reading",
+      shelves: idx.shelves >= 0 ? (cols[idx.shelves] || "") : undefined,
       date_read: idx.dateRead >= 0 ? parseGRDate(cols[idx.dateRead]) : null,
       date_started: idx.dateAdded >= 0 ? parseGRDate(cols[idx.dateAdded]) : null,
       notes: idx.review >= 0 ? cleanReview(cols[idx.review] || "") : null,
@@ -158,15 +165,17 @@ function titleSimilarity(a: string, b: string): number {
 // ── Goodreads Import Component ──────────────────────────────────────────────
 
 function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => void }) {
+  const { user } = useAuth();
   const fileRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<"auto" | "csv">("auto");
   const [goodreadsUrl, setGoodreadsUrl] = useState("");
   const [fetchingRss, setFetchingRss] = useState(false);
   const [preview, setPreview] = useState<GRRow[] | null>(null);
   const [importing, setImporting] = useState(false);
-  const [phase, setPhase] = useState<"enrich" | "retry" | "insert" | null>(null);
+  const [phase, setPhase] = useState<"manga" | "enrich" | "retry" | "insert" | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
-  const [result, setResult] = useState<{ inserted: number; skipped: number } | null>(null);
+  const [result, setResult] = useState<{ inserted: number; skipped: number; failed: string[]; incomplete: number; toRead: number; completed: number; reading: number; manga: MangaImportResult } | null>(null);
+  const [includeToRead, setIncludeToRead] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const handleAutoFetch = async () => {
@@ -220,8 +229,24 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
   const handleImport = async () => {
     if (!preview) return;
     setImporting(true);
+    window.onbeforeunload = () => "Import en cours";
 
     // ── Phase 1 : déduplication (ISBN13 → œuvre Open Library → similarité titre) ─
+    // Étagère « à lire » facultative, et un livre présent deux fois dans le fichier n'est gardé qu'une fois
+    {
+      const seen = new Set<string>();
+      const kept = preview.filter((r) => {
+        if (!includeToRead && r.status === "to-read") return false;
+        const k = (r.isbn13 ?? "") + "|" + r.title.toLowerCase().replace(/[^a-z0-9]+/g, "") + "|" + (r.author || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+        const k2 = r.title.toLowerCase().replace(/[^a-z0-9]+/g, "") + "|" + (r.author || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+        if (seen.has(k) || seen.has(k2)) return false;
+        seen.add(k); seen.add(k2);
+        return true;
+      });
+      preview.length = 0;
+      preview.push(...kept);
+    }
+
     // Saga et tome : « Titre (Saga, #2) » devient le titre propre + la saga + le numéro de tome
     preview.forEach((r, i) => {
       const sr = parseSeries(r.title);
@@ -230,6 +255,36 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
         ? { ...r, title: kb.title, rawTitle: sr.title, series: kb.series ?? sr.series, series_number: kb.number ?? sr.number, known: true }
         : { ...r, title: sr.title, series: r.series ?? sr.series, series_number: r.series_number ?? sr.number };
     });
+
+    // ── Mangas : rangés dans la partie Manga (série AniList + plus haut tome lu), pas dans les livres ──
+    let mangaResult: MangaImportResult = { added: [], updated: [] };
+    {
+      setPhase("manga");
+      const cands = preview
+        .map((r, i) => ({ r, i }))
+        .filter(({ r }) => !r.known && ((r.series && r.series_number != null) || MANGA_SHELF_RE.test(r.shelves ?? "")));
+      setProgress({ done: 0, total: cands.length });
+      const groups = new Map<number, { anilist: AniListResult; rows: MangaRow[] }>();
+      const taken = new Set<number>();
+      let n = 0;
+      for (const { r, i } of cands) {
+        const hint = MANGA_SHELF_RE.test(r.shelves ?? "");
+        const name = r.series && r.series_number != null ? r.series : r.title;
+        const hit = await matchManga(name, r.author, hint);
+        setProgress({ done: ++n, total: cands.length });
+        if (!hit) continue;
+        taken.add(i);
+        const g = groups.get(hit.anilist_id) ?? { anilist: hit, rows: [] };
+        g.rows.push({ name, author: r.author, volume: r.series_number ?? null, status: r.status, rating: r.rating, date_read: r.date_read, date_started: r.date_started, shelfHint: hint });
+        groups.set(hit.anilist_id, g);
+      }
+      if (groups.size) {
+        mangaResult = await importMangaSeries(userId, groups);
+        const rest = preview.filter((_, i) => !taken.has(i));
+        preview.length = 0;
+        preview.push(...rest);
+      }
+    }
 
     const { data: existing } = await supabase
       .from("books")
@@ -361,8 +416,11 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
     const originalTitle = enriched.map((r) => r.rawTitle ?? r.title);
     const WEB_BATCH = 4;
     const runPass = async (list: number[], onStep: (n: number) => void) => {
-      for (let k = 0; k < list.length; k += WEB_BATCH) {
-        const idxs = list.slice(k, k + WEB_BATCH);
+      const queue: number[][] = [];
+      for (let k = 0; k < list.length; k += WEB_BATCH) queue.push(list.slice(k, k + WEB_BATCH));
+      let finished = 0;
+      const worker = async () => {
+      for (let idxs = queue.shift(); idxs; idxs = queue.shift()) {
         try {
           const res = await fetch("/api/books/enrich-import", {
             method: "POST",
@@ -398,8 +456,12 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
             if (r.workId && cur.isbn13 && !workIdByIsbn.get(cur.isbn13)) workIdByIsbn.set(cur.isbn13, r.workId);
           });
         } catch { /* service indisponible : on garde les données Goodreads */ }
-        onStep(Math.min(list.length, k + WEB_BATCH));
+        finished += idxs.length;
+        onStep(Math.min(list.length, finished));
       }
+      };
+      // Deux lots en parallèle : deux fois plus vite sans saturer les services externes
+      await Promise.all([worker(), worker()]);
     };
     const incomplete = (i: number) => {
       const e = enriched[i];
@@ -435,6 +497,7 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
 
     const BATCH = 25;
     let done = 0;
+    const failed: string[] = [];
     for (let i = 0; i < enriched.length; i += BATCH) {
       const batch = enriched.slice(i, i + BATCH).map((r) => ({
         title: r.title,
@@ -444,43 +507,113 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
         progress: r.status === "completed" ? (r.pages || 0) : 0,
         status: r.status,
         rating: r.rating || 0,
-        notes: r.notes,
+        notes: r.notes ? cleanReview(r.notes) : null,
         cover_url: r.cover_url ?? null,
         summary: r.summary ?? null,
         published_year: r.published_year ?? null,
         genre: r.genre ?? null,
         series: r.series ?? null,
         series_number: r.series_number ?? null,
-        date_read: r.date_read,
-        date_started: r.date_started,
+        date_read: r.status === "to-read" ? null : r.date_read,
+        date_started: r.status === "to-read" ? null : r.date_started,
         import_source: "goodreads",
         user_id: userId,
         openlibrary_work_id: r.isbn13 ? (workIdByIsbn.get(r.isbn13) ?? null) : null,
       }));
-      await supabase.from("books").insert(batch);
+      const { error: batchErr } = await supabase.from("books").insert(batch);
+      if (batchErr) {
+        // Un seul livre fautif ne doit pas faire perdre les 24 autres : on réessaie un par un
+        for (const row of batch) {
+          const { error: oneErr } = await supabase.from("books").insert(row);
+          if (oneErr) failed.push(row.title);
+        }
+      }
       done += batch.length;
       setProgress({ done, total: enriched.length });
     }
 
     setImporting(false);
     setPhase(null);
-    setResult({ inserted: enriched.length, skipped });
+    window.onbeforeunload = null;
+    setResult({
+      inserted: enriched.length - failed.length,
+      skipped,
+      failed,
+      incomplete: enriched.filter((r) => !r.cover_url || !r.summary).length,
+      toRead: enriched.filter((r) => r.status === "to-read").length,
+      completed: enriched.filter((r) => r.status === "completed").length,
+      reading: enriched.filter((r) => r.status === "reading").length,
+      manga: mangaResult,
+    });
     setPreview(null);
     onDone();
   };
 
   if (result) {
+    const m = result.manga;
+    const mangaCount = m.added.length + m.updated.length;
+    const hasManga = userUniverses(user).includes("manga");
+    const plural = (n: number, w: string) => `${n} ${w}${n > 1 ? "s" : ""}`;
     return (
-      <div className="rounded-2xl border border-success-soft bg-success-soft p-4">
-        <p className="font-serif text-[15px] font-semibold text-success">Import terminé !</p>
-        <p className="mt-1 text-[13px] text-ink-2">
-          <span className="font-semibold">{result.inserted}</span> livre{result.inserted > 1 ? "s" : ""} importé{result.inserted > 1 ? "s" : ""}
-          {result.skipped > 0 && ` · ${result.skipped} déjà présent${result.skipped > 1 ? "s" : ""}`}.
-        </p>
-        <button
-          onClick={() => setResult(null)}
-          className="mt-2 text-xs font-medium text-success underline"
-        >
+      <div className="flex flex-col gap-3 rounded-2xl border border-success-soft bg-success-soft p-4">
+        <div>
+          <p className="font-serif text-[16px] font-semibold text-success">Import terminé</p>
+          <p className="mt-0.5 text-[12px] text-ink-2">Voici ce qui a été fait.</p>
+        </div>
+
+        <div className="flex flex-col gap-2 rounded-xl bg-card px-3.5 py-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-[13px] font-semibold text-ink">Livres importés</span>
+            <span className="nums font-serif text-[20px] font-black text-ink">{result.inserted}</span>
+          </div>
+          {result.inserted > 0 && (
+            <p className="text-[12px] text-muted">
+              {[
+                result.completed > 0 ? plural(result.completed, "terminé") : null,
+                result.reading > 0 ? `${result.reading} en cours` : null,
+                result.toRead > 0 ? `${result.toRead} dans Envie de lire` : null,
+              ].filter(Boolean).join(" · ")}
+            </p>
+          )}
+          {result.skipped > 0 && (
+            <p className="text-[12px] text-muted">{plural(result.skipped, "livre")} déjà dans ta bibliothèque : ignoré{result.skipped > 1 ? "s" : ""}.</p>
+          )}
+        </div>
+
+        {mangaCount > 0 && (
+          <div className="flex flex-col gap-2 rounded-xl bg-card px-3.5 py-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-[13px] font-semibold text-ink">Mangas ajoutés dans la partie Manga</span>
+              <span className="nums font-serif text-[20px] font-black text-ink">{mangaCount}</span>
+            </div>
+            <ul className="flex flex-col gap-0.5 text-[12px] text-ink-2">
+              {m.added.map((x) => (
+                <li key={"a" + x.title}>{x.title}{x.volume ? ` — tome ${x.volume}` : ""}</li>
+              ))}
+              {m.updated.map((x) => (
+                <li key={"u" + x.title}>{x.title} — tome avancé à {x.volume}</li>
+              ))}
+            </ul>
+            <p className="text-[11.5px] text-muted">Ils n'apparaissent pas dans tes livres : retrouve-les côté Manga.</p>
+            {hasManga ? (
+              <Link href="/manga" className="self-start text-[12px] font-semibold text-violet-deep underline">Voir mes mangas</Link>
+            ) : (
+              <p className="text-[11.5px] text-muted">Active l'univers Manga dans tes paramètres pour les voir.</p>
+            )}
+          </div>
+        )}
+
+        {result.incomplete > 0 && (
+          <p className="text-[12px] text-muted">
+            {plural(result.incomplete, "fiche")} sans couverture ou résumé : « Couvertures manquantes », juste au-dessus, les complétera.
+          </p>
+        )}
+        {result.failed.length > 0 && (
+          <p className="text-[12px] font-semibold text-danger">
+            {plural(result.failed.length, "livre")} non importé{result.failed.length > 1 ? "s" : ""} : {result.failed.slice(0, 5).join(", ")}{result.failed.length > 5 ? "…" : ""}. Relance l'import : les livres déjà ajoutés seront ignorés.
+          </p>
+        )}
+        <button onClick={() => setResult(null)} className="self-start text-xs font-medium text-success underline">
           Importer un autre fichier
         </button>
       </div>
@@ -490,21 +623,31 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
   if (preview) {
     const completed = preview.filter((r) => r.status === "completed").length;
     const reading = preview.filter((r) => r.status === "reading").length;
+    const toRead = preview.filter((r) => r.status === "to-read").length;
+    const shown = preview.length - (includeToRead ? 0 : toRead);
     return (
       <div className="flex flex-col gap-3">
         <div className="rounded-2xl border border-line bg-card p-4">
           <p className="font-serif text-[14px] font-semibold text-ink">
-            {preview.length} livre{preview.length > 1 ? "s" : ""} détecté{preview.length > 1 ? "s" : ""}
+            {shown} livre{shown > 1 ? "s" : ""} à importer
           </p>
           <div className="mt-1.5 flex gap-3 text-[12px] text-muted">
             <span>{completed} terminé{completed > 1 ? "s" : ""}</span>
             {reading > 0 && <span>{reading} en cours</span>}
+            {toRead > 0 && includeToRead && <span>{toRead} à lire</span>}
           </div>
+          {toRead > 0 && !importing && (
+            <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-[12px] text-ink-2">
+              <input type="checkbox" checked={includeToRead} onChange={(e) => setIncludeToRead(e.target.checked)} className="h-4 w-4 accent-[var(--color-violet)]" />
+              Importer aussi ma liste « à lire » ({toRead})
+            </label>
+          )}
+          {!importing && <p className="mt-2.5 text-[11px] leading-relaxed text-muted">Les livres déjà dans ta bibliothèque sont ignorés. Compte quelques minutes selon la taille de ta liste ; garde cette page ouverte.</p>}
           {importing && (
             <div className="mt-3 flex flex-col gap-2">
               <div className="flex items-center justify-between text-[11px] font-medium">
-                <span className={phase === "enrich" ? "text-violet-deep" : "text-muted"}>
-                  {phase === "enrich" || phase === "retry" ? "Recherche des fiches complètes…" : "Fiches complètes"}
+                <span className={phase === "enrich" || phase === "manga" ? "text-violet-deep" : "text-muted"}>
+                  {phase === "manga" ? "Repérage des mangas…" : phase === "enrich" || phase === "retry" ? "Recherche des fiches complètes…" : "Fiches complètes"}
                 </span>
                 <span className={phase === "insert" ? "text-violet-deep" : "text-muted"}>
                   {phase === "insert" ? "Import en base…" : "En attente"}

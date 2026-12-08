@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-const MAX_BOOKS = 500;
+export const maxDuration = 30;
+
+const MAX_BOOKS = 800;
 
 // ── Extraction depuis XML (CDATA ou texte brut) ───────────────────────────────
 function extractTag(xml: string, tag: string): string {
@@ -43,8 +45,8 @@ function upgradeGoodreadsCover(url: string | null): string | null {
 }
 
 // ── Fetch d'une page RSS Goodreads ───────────────────────────────────────────
-async function fetchRssPage(userId: string, page: number): Promise<string | null> {
-  const url = `https://www.goodreads.com/review/list_rss/${userId}?shelf=read&per_page=200&page=${page}`;
+async function fetchRssPage(userId: string, page: number, shelf = "read"): Promise<string | null> {
+  const url = `https://www.goodreads.com/review/list_rss/${userId}?shelf=${shelf}&per_page=200&page=${page}`;
   try {
     const res = await fetch(url, {
       headers: {
@@ -76,7 +78,7 @@ interface ParsedBook {
   genre: string | null;
 }
 
-function parseItems(xml: string): ParsedBook[] {
+function parseItems(xml: string, shelfName = "read"): ParsedBook[] {
   const rawItems = xml.split(/<item>/i).slice(1).map((s) => {
     const end = s.indexOf("</item>");
     return end !== -1 ? s.slice(0, end) : s;
@@ -85,10 +87,11 @@ function parseItems(xml: string): ParsedBook[] {
   return rawItems.map((item): ParsedBook => {
     const bookSec = item.match(/<book[^>]*>([\s\S]*?)<\/book>/i)?.[1] ?? "";
 
+    // Titre complet, avec la saga entre parenthèses : l'écran d'import en tire la saga et le tome
     const title =
-      extractTag(bookSec, "title_without_series") ||
       extractTag(bookSec, "title") ||
-      extractTag(item, "title");
+      extractTag(item, "title") ||
+      extractTag(bookSec, "title_without_series");
 
     const author =
       extractTag(item, "author_name") ||
@@ -106,8 +109,9 @@ function parseItems(xml: string): ParsedBook[] {
     const pages = Math.max(0, parseInt(pagesRaw, 10) || 0);
     const userRating = parseInt(extractTag(item, "user_rating"), 10) || 0;
     const dateRead = parseRssDate(extractTag(item, "user_read_at"));
-    const shelf = extractTag(item, "user_shelves") || "read";
-    const status = shelf.includes("currently") ? "reading" : "completed";
+    const status = shelfName === "to-read" ? "to-read" : shelfName === "currently-reading" ? "reading" : "completed";
+    const review = extractTag(item, "user_review").trim() || null;
+    const added = parseRssDate(extractTag(item, "user_date_added") || extractTag(item, "user_date_created"));
 
     const rawCover =
       extractTag(item, "book_large_image_url") ||
@@ -125,8 +129,8 @@ function parseItems(xml: string): ParsedBook[] {
       rating: Math.min(5, Math.max(0, userRating)),
       status,
       date_read: dateRead,
-      date_started: null,
-      notes: null,
+      date_started: added,
+      notes: review,
       cover_url: upgradeGoodreadsCover(rawCover),
       summary,
       published_year: parseInt(pubYearRaw, 10) || null,
@@ -149,41 +153,42 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // ── 1. Pagination RSS — jusqu'à MAX_BOOKS livres (3 pages de 200) ────────────
-  const page1xml = await fetchRssPage(goodreadsUserId, 1);
-  if (!page1xml) {
+  // ── 1. Trois étagères (lus, en cours, à lire), pages de 200, jusqu'à MAX_BOOKS livres ─────
+  let reached = false;
+  let readUnreachable = false;
+  // Les trois étagères en parallèle (chacune page par page) pour rester dans le temps imparti
+  const perShelf = await Promise.all(
+    ["read", "currently-reading", "to-read"].map(async (shelf) => {
+      const books: ParsedBook[] = [];
+      for (let page = 1; page <= 3; page++) {
+        const xml = await fetchRssPage(goodreadsUserId, page, shelf);
+        if (!xml) {
+          if (shelf === "read" && page === 1) readUnreachable = true;
+          break;
+        }
+        reached = true;
+        const items = parseItems(xml, shelf);
+        books.push(...items);
+        if (items.length < 200) break;
+      }
+      return books;
+    })
+  );
+  if (readUnreachable) {
     return NextResponse.json(
       { error: "Goodreads est inaccessible. Vérifiez que votre profil est public et réessayez." },
       { status: 502 }
     );
   }
+  let allBooks: ParsedBook[] = perShelf.flat();
 
-  let allBooks = parseItems(page1xml);
-
-  if (!allBooks.length) {
+  if (!reached || !allBooks.length) {
     return NextResponse.json(
-      { error: "Aucun livre trouvé. Assurez-vous que votre profil Goodreads est public et contient des livres lus." },
+      { error: "Aucun livre trouvé. Assurez-vous que votre profil Goodreads est public et contient des livres." },
       { status: 200 }
     );
   }
 
-  // Fetch pages 2 et 3 si la page 1 est pleine (200 livres)
-  if (allBooks.length >= 200) {
-    const page2xml = await fetchRssPage(goodreadsUserId, 2);
-    if (page2xml) {
-      const page2 = parseItems(page2xml);
-      allBooks = [...allBooks, ...page2];
-
-      if (page2.length >= 200 && allBooks.length < MAX_BOOKS) {
-        const page3xml = await fetchRssPage(goodreadsUserId, 3);
-        if (page3xml) {
-          allBooks = [...allBooks, ...parseItems(page3xml)];
-        }
-      }
-    }
-  }
-
-  // Tronquer à 500
   if (allBooks.length > MAX_BOOKS) allBooks = allBooks.slice(0, MAX_BOOKS);
 
   // L'enrichissement (fiche déjà connue d'un autre membre, sinon Open Library / Google Books)
