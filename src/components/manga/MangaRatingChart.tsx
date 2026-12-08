@@ -61,7 +61,7 @@ export default function MangaRatingChart({ logs }: { logs: MangaLog[] }) {
         )}
       </div>
 
-      <div className="manga-panel flex min-w-0 flex-col gap-3 p-3.5">
+      <div className="flex min-w-0 flex-col gap-3 border-t-2 border-line pt-5">
         {data.length < 2 ? (
           <p className="py-4 text-center text-[12.5px] text-muted">
             Une seule note pour l&apos;instant ({fmt(data[0]?.rating ?? 0)} ★). Note tes prochaines sessions pour voir la courbe évoluer.

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { canonicalBook } from "@/lib/canonicalBook";
+import BookReviewsQuotes from "@/components/BookReviewsQuotes";
 import { titleLike } from "@/lib/bookMatch";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -18,7 +19,6 @@ import RichTextEditor from "../../../components/RichTextEditor";
 import Lightbox from "../../../components/Lightbox";
 import { notifyUser } from "../../../lib/push.client";
 import { stripHtml } from "../../../lib/googleBooks";
-import BookQuotes from "../../../components/BookQuotes";
 import { CANONICAL_GENRES, normalizeGenres } from "../../../lib/genres";
 
 const GENRES: string[] = [...CANONICAL_GENRES];
@@ -63,6 +63,8 @@ interface MemberEntry {
   status: string;
   dateRead: string | null;
   isFollowed: boolean;
+  progress: number;
+  pages: number;
 }
 
 // Certains résumés (import Goodreads, saisie manuelle) contiennent encore des
@@ -127,13 +129,7 @@ function buildChartData(history: { page_at: number; rating: number }[], currentP
 }
 
 function RatingEvolutionChart({ history, currentProgress }: { history: { page_at: number; rating: number }[]; currentProgress: number }) {
-  if (!history.length) {
-    return (
-      <p className="text-[11px] italic text-muted">
-        Enregistrez vos notes au fil des chapitres pour voir votre graphique d'évolution.
-      </p>
-    );
-  }
+  if (!history.length) return null;
 
   const data = buildChartData(history, currentProgress);
 
@@ -179,7 +175,7 @@ function RatingEvolutionChart({ history, currentProgress }: { history: { page_at
           />
           <Tooltip content={<CustomTooltip />} cursor={{ stroke: "var(--color-violet)", strokeWidth: 1, strokeDasharray: "4 2" }} />
           <Area
-            type="stepAfter"
+            type="monotone"
             dataKey="rating"
             stroke="var(--color-violet)"
             strokeWidth={1.5}
@@ -207,6 +203,9 @@ export default function BookDetailPage() {
   const [logs, setLogs] = useState<ReadingLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [showLog, setShowLog] = useState(false);
+  const [showSessions, setShowSessions] = useState(false);
+  const [clubSheet, setClubSheet] = useState<null | "completed" | "reading" | "to-read">(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [editingNotes, setEditingNotes] = useState(false);
   const [notesDraft, setNotesDraft] = useState("");
@@ -343,7 +342,7 @@ export default function BookDetailPage() {
     // Étape D : activité des autres membres
     const { data: otherBooks } = await supabase
       .from("books")
-      .select("user_id, rating, notes, status, date_read")
+      .select("user_id, rating, notes, status, date_read, progress, pages")
       .ilike("title", titleLike(urlBook.title, true))
       .neq("user_id", userId);
 
@@ -369,6 +368,8 @@ export default function BookDetailPage() {
               status: ob.status,
               dateRead: ob.date_read || null,
               isFollowed: followedSet.has(ob.user_id),
+              progress: ob.progress || 0,
+              pages: ob.pages || 0,
             };
           })
           .sort((a, b) => {
@@ -809,6 +810,7 @@ export default function BookDetailPage() {
             coverUrl={book.cover_url}
             className="h-[145px] w-[100px] md:h-[280px] md:w-[192px]"
             rounded="rounded-lg"
+            priority
           />
 
 
@@ -929,109 +931,131 @@ export default function BookDetailPage() {
           })()}
         </div>
 
-        {/* Panneau latéral — gestion de ma relation au livre + note du club */}
-        <div className="col-span-2 flex flex-col gap-4 md:col-span-1 md:col-start-3 md:row-span-2">
-          {isOwner ? (
-            <div className="flex flex-col gap-4 rounded-2xl border border-line bg-card p-4">
-              <h2 className="font-serif text-[15px] font-medium text-ink">Ma relation à ce livre</h2>
-
-              <div className="flex flex-col gap-2">
-                {!done && !abandoned && !isPaused && (
-                  <>
-                    <button
-                      onClick={markAsReadNoDate}
-                      disabled={markingRead}
-                      className="flex h-9 w-full items-center justify-center rounded-xl border border-success-soft bg-success-soft text-xs font-semibold text-success"
-                    >
-                      {markingRead ? "…" : "✓ Marquer comme lu"}
-                    </button>
-                    <div className="flex gap-2">
-                      <button
-                        onClick={pause}
-                        className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-paper text-xs font-medium text-muted"
-                      >
-                        <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5">
-                          <rect x="6" y="5" width="4" height="14" rx="1.5"/>
-                          <rect x="14" y="5" width="4" height="14" rx="1.5"/>
-                        </svg>
-                        Pause
-                      </button>
-                      <button
-                        onClick={abandon}
-                        className="flex h-9 flex-1 items-center justify-center rounded-xl border border-line bg-paper text-xs font-medium text-muted"
-                      >
-                        Abandonner
-                      </button>
-                    </div>
-                  </>
-                )}
-                {isPaused && (
-                  <div className="flex gap-2">
-                    <button
-                      onClick={resume}
-                      className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-violet/40 bg-violet-soft text-xs font-semibold text-violet-deep"
-                    >
-                      <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5">
-                        <path d="M6 4.75C6 4.03 6.84 3.6 7.43 4.02l12 7.25a1 1 0 0 1 0 1.46l-12 7.25C6.84 20.4 6 19.97 6 19.25V4.75z"/>
-                      </svg>
-                      Reprendre
-                    </button>
-                    <button
-                      onClick={abandon}
-                      className="flex h-9 flex-1 items-center justify-center rounded-xl border border-line bg-paper text-xs font-medium text-muted"
-                    >
-                      Abandonner
-                    </button>
-                  </div>
-                )}
-                {abandoned && (
-                  <span className="rounded-xl border border-danger-soft bg-danger-soft px-3 py-2 text-center text-xs font-semibold text-danger">
-                    Abandonné
-                  </span>
+        {/* Panneau latéral — le club et ce livre (note, chiffres, membres), puis ma relation au livre */}
+        <div className="col-span-2 flex flex-col gap-3 md:col-span-1 md:col-start-3 md:row-span-2">
+          {(memberActivity.length > 0 || communityCompleted > 0 || clubRaterCount > 0) && (
+            <div className="flex flex-col gap-2.5 border-b border-line pb-4">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-serif text-[15px] font-medium text-ink">Le club et ce livre</h2>
+                {clubRaterCount > 0 && (
+                  <p className="flex items-baseline gap-1 whitespace-nowrap">
+                    <span className="text-gold text-sm leading-none">★</span>
+                    <span className="font-serif text-base font-bold text-ink">{clubAvgRating.toFixed(1).replace(".", ",")}</span>
+                    <span className="text-[11px] text-muted">/ 5 · {clubRaterCount} lecteur{clubRaterCount > 1 ? "s" : ""}</span>
+                  </p>
                 )}
               </div>
-
-              <div className="flex flex-col items-center gap-2.5 border-t border-line pt-3.5">
-                <p className="self-start text-[10.5px] font-semibold uppercase tracking-wide text-muted">Ta note</p>
-                <div className="flex items-center gap-1">
-                  {[1, 2, 3, 4, 5].map((s) => (
-                    <button key={s} onClick={() => setRating(s)} className="text-2xl leading-none">
-                      <span style={{ color: s <= Math.round(rating) ? "var(--color-gold)" : "#dad2c2" }}>★</span>
+              <div className="grid grid-cols-3 divide-x divide-line text-center">
+                {([
+                  { count: communityCompleted, label: "ont lu", key: "completed" },
+                  { count: communityReading, label: "en cours", key: "reading" },
+                  { count: communityWant, label: "veulent lire", key: "to-read" },
+                ] as const).map(({ count, label, key }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => count > 0 && setClubSheet(key)}
+                    disabled={count === 0}
+                    className="group flex flex-col rounded-lg py-0.5 transition-colors enabled:hover:bg-violet-soft/50 enabled:active:bg-violet-soft"
+                  >
+                    <span className="font-serif text-lg font-black leading-tight text-ink">{count}</span>
+                    <span className="text-[10px] text-muted group-enabled:group-hover:text-violet-deep">{label}{count > 0 ? " ›" : ""}</span>
+                  </button>
+                ))}
+              </div>
+              {memberActivity.length > 0 && (
+                <div className="-mx-2 flex gap-3 overflow-x-auto px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {memberActivity.map((m) => (
+                    <button key={m.userId} onClick={() => setSelectedMember(m)} className="flex shrink-0 flex-col items-center gap-0.5">
+                      <div className="relative">
+                        <AvatarImg
+                          url={m.avatarUrl}
+                          name={m.displayName}
+                          className={`h-9 w-9 text-[11px] font-semibold ring-2 ring-offset-1 ${
+                            m.status === "completed" ? "ring-success/60" : m.status === "reading" ? "ring-violet/50" : "ring-line"
+                          }`}
+                        />
+                        {m.isFollowed && (
+                          <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-violet text-[7px] text-white">✓</span>
+                        )}
+                      </div>
+                      <span className="max-w-[44px] truncate text-[9.5px] text-muted">{m.displayName.split(" ")[0]}</span>
+                      {(m.rating ?? 0) > 0 && (
+                        <span className="text-[9px] font-bold leading-none text-gold">{"★".repeat(Math.max(1, Math.round(m.rating!)))}</span>
+                      )}
                     </button>
                   ))}
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setRating(Math.max(0, Math.round((rating - 0.1) * 10) / 10))}
-                    className="flex h-8 w-9 items-center justify-center rounded-lg border border-line bg-paper text-xs font-bold text-ink"
-                  >
-                    −0,1
-                  </button>
-                  <span className="min-w-[58px] rounded-lg border border-line bg-paper py-1.5 text-center text-sm font-bold text-ink">
-                    {rating > 0 ? rating.toFixed(1).replace(".", ",") : "—"}{" "}
-                    <span className="text-xs font-medium text-muted">/ 5</span>
-                  </span>
-                  <button
-                    onClick={() => setRating(Math.min(5, Math.round((rating + 0.1) * 10) / 10))}
-                    className="flex h-8 w-9 items-center justify-center rounded-lg border border-line bg-paper text-xs font-bold text-ink"
-                  >
-                    +0,1
-                  </button>
-                </div>
+              )}
+            </div>
+          )}
+          {isOwner ? (
+            <div className="flex flex-col gap-3 border-b border-line pb-4">
+              {/* Actions : une rangée de pastilles, façon Letterboxd */}
+              <div className="flex gap-2">
+                {!done && !abandoned && !isPaused && (
+                  <>
+                    <button onClick={markAsReadNoDate} disabled={markingRead} className="flex h-[58px] flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-line bg-paper text-[11px] font-medium text-ink-2 transition-colors hover:border-success/50 hover:text-success active:scale-[0.97]">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="M20 6 9 17l-5-5"/></svg>
+                      {markingRead ? "…" : "Lu"}
+                    </button>
+                    <button onClick={pause} className="flex h-[58px] flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-line bg-paper text-[11px] font-medium text-ink-2 transition-colors hover:border-violet/50 hover:text-violet-deep active:scale-[0.97]">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="M8 5v14M16 5v14"/></svg>
+                      Pause
+                    </button>
+                    <button onClick={abandon} className="flex h-[58px] flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-line bg-paper text-[11px] font-medium text-ink-2 transition-colors hover:border-danger/40 hover:text-danger active:scale-[0.97]">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>
+                      Abandon
+                    </button>
+                  </>
+                )}
+                {done && (
+                  <div className="flex h-[58px] flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-success-soft bg-success-soft text-[11px] font-semibold text-success">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="M20 6 9 17l-5-5"/></svg>
+                    Lu{timesRead > 1 ? ` · ${timesRead} fois` : ""}
+                  </div>
+                )}
+                {isPaused && (
+                  <>
+                    <button onClick={resume} className="flex h-[58px] flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-violet/40 bg-violet-soft text-[11px] font-semibold text-violet-deep active:scale-[0.97]">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><path d="M7 4.8v14.4a.6.6 0 0 0 .9.5l11.6-7.2a.6.6 0 0 0 0-1L7.9 4.3a.6.6 0 0 0-.9.5z"/></svg>
+                      Reprendre
+                    </button>
+                    <button onClick={abandon} className="flex h-[58px] flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-line bg-paper text-[11px] font-medium text-ink-2 hover:border-danger/40 hover:text-danger active:scale-[0.97]">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>
+                      Abandon
+                    </button>
+                  </>
+                )}
+                {abandoned && (
+                  <div className="flex h-[58px] flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-danger-soft bg-danger-soft text-[11px] font-semibold text-danger">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>
+                    Abandonné
+                  </div>
+                )}
+                <button
+                  onClick={() => setMoreOpen((v) => !v)}
+                  aria-label="Plus d'actions"
+                  aria-expanded={moreOpen}
+                  className="flex h-[58px] w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-paper text-ink-2 transition-colors hover:border-violet/50 hover:text-violet-deep"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]"><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/></svg>
+                </button>
               </div>
-
-              {done && (
-                <p className="border-t border-line pt-3 text-center text-[12px] text-ink-2">
-                  Lu <span className="font-semibold text-ink">{timesRead}</span> fois{timesRead > 1 ? " (relectures incluses)" : ""}
-                </p>
+              {moreOpen && (
+                <button onClick={remove} className="self-end text-[12px] font-medium text-danger hover:underline">
+                  Supprimer ce livre
+                </button>
               )}
 
-              <button
-                onClick={remove}
-                className="border-t border-line pt-3 text-center text-[11px] font-medium text-danger"
-              >
-                Supprimer ce livre
-              </button>
+              {/* Ma note : étoiles à toucher, centrées */}
+              <div className="flex items-center justify-center">
+                {[1, 2, 3, 4, 5].map((st) => (
+                  <button key={st} onClick={() => setRating(st)} className="px-[3px] text-[30px] leading-none" aria-label={`${st} étoile${st > 1 ? "s" : ""}`}>
+                    <span style={{ color: st <= Math.round(rating) ? "var(--color-gold)" : "#dad2c2" }}>★</span>
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
             <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4">
@@ -1057,21 +1081,6 @@ export default function BookDetailPage() {
             </div>
           )}
 
-          {clubRaterCount > 0 && (
-            <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-line bg-card p-4">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Note du club</p>
-              <div className="flex items-center gap-1.5">
-                <span className="text-gold text-lg leading-none">★</span>
-                <span className="font-serif text-xl font-bold text-ink">
-                  {clubAvgRating.toFixed(1).replace(".", ",")}
-                </span>
-                <span className="text-xs text-muted">/ 5</span>
-              </div>
-              <p className="text-[11px] text-muted">
-                {clubRaterCount} lecteur{clubRaterCount > 1 ? "s" : ""}
-              </p>
-            </div>
-          )}
         </div>
       </div>
 
@@ -1079,7 +1088,7 @@ export default function BookDetailPage() {
       <div className="flex flex-col gap-5 px-5 pt-6 md:px-10">
           {/* Ma lecture — visible uniquement par le propriétaire */}
           {isOwner && (
-          <div className="flex flex-col gap-3.5 rounded-2xl border border-line bg-card p-4">
+          <div className="flex flex-col gap-3 border-b border-line pb-4">
             <div className="flex items-center justify-between">
               <h2 className="font-serif text-[15px] font-medium text-ink">Ma lecture</h2>
               {isOwner && (
@@ -1088,12 +1097,14 @@ export default function BookDetailPage() {
                 </button>
               )}
             </div>
-            <div className="flex justify-between">
-              <Stat label="Commencé" value={formatDate(stats.startDate)} />
-              <Stat label={done ? "Terminé" : "Dernière"} value={formatDate(stats.endDate)} />
-              <Stat label="Durée" value={stats.durationDays ? `${stats.durationDays} j` : "—"} accent="text-violet-deep" />
-              <Stat label="Rythme" value={stats.pagesPerDay ? `${stats.pagesPerDay} p./j` : "—"} accent="text-sage" />
-            </div>
+            {(stats.startDate || stats.endDate || stats.durationDays || stats.pagesPerDay) && (
+              <div className="flex justify-between">
+                <Stat label="Commencé" value={formatDate(stats.startDate)} />
+                <Stat label={done ? "Terminé" : "Dernière"} value={formatDate(stats.endDate)} />
+                <Stat label="Durée" value={stats.durationDays ? `${stats.durationDays} j` : "—"} accent="text-violet-deep" />
+                <Stat label="Rythme" value={stats.pagesPerDay ? `${stats.pagesPerDay} p./j` : "—"} accent="text-sage" />
+              </div>
+            )}
             <ProgressBar value={p / 100} color={done ? "var(--color-success)" : "var(--color-violet)"} />
 
             {editingProgress ? (
@@ -1144,19 +1155,21 @@ export default function BookDetailPage() {
               </div>
             )}
 
-            {/* Graphique évolution des notes */}
-            <div className="border-t border-line pt-3">
-              <RatingEvolutionChart history={ratingHistory} currentProgress={activeBook!.progress} />
-            </div>
+            {/* Graphique évolution des notes : seulement pour ceux qui notent au fil de la lecture */}
+            {ratingHistory.length > 0 && (
+              <div className="border-t border-line pt-3">
+                <RatingEvolutionChart history={ratingHistory} currentProgress={activeBook!.progress} />
+              </div>
+            )}
 
             {/* Historique des relectures */}
             {done && (activeBook!.date_started || activeBook!.date_read || readSessions.length > 0) && (
-              <div className="flex flex-col gap-2 border-t border-line pt-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
-                  Historique des lectures
+              <div className="flex flex-col gap-1.5">
+                <p className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">
+                  Lectures
                 </p>
                 {/* Session originale */}
-                <div className="flex items-center gap-2 rounded-xl bg-paper px-3 py-2.5">
+                <div className="flex items-center gap-2 py-0.5">
                   <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet text-[9px] font-bold text-cream">1</span>
                   <div className="min-w-0 flex-1">
                     {activeBook!.date_started && (
@@ -1176,7 +1189,7 @@ export default function BookDetailPage() {
                 </div>
                 {/* Sessions supplémentaires */}
                 {readSessions.map((s, i) => (
-                  <div key={s.id} className="flex items-center gap-2 rounded-xl bg-paper px-3 py-2.5">
+                  <div key={s.id} className="flex items-center gap-2 py-0.5">
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet text-[9px] font-bold text-cream">
                       {i + 2}
                     </span>
@@ -1200,11 +1213,11 @@ export default function BookDetailPage() {
 
             {/* Bouton Relire + formulaire inline */}
             {isOwner && done && (
-              <div className="border-t border-line pt-3">
+              <div>
                 {!addingRelecture ? (
                   <button
                     onClick={() => setAddingRelecture(true)}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-violet/30 bg-violet-soft py-2.5 text-[12px] font-semibold text-violet-deep transition-colors hover:border-violet/60"
+                    className="text-[12px] font-semibold text-violet-deep hover:underline"
                   >
                     ↺ Relire ce livre
                   </button>
@@ -1245,6 +1258,15 @@ export default function BookDetailPage() {
             )}
           </div>
           )}
+
+          {/* Avis et citations, rangés ensemble façon Letterboxd, sous « Ma lecture » */}
+      <BookReviewsQuotes
+        embedded
+        bookId={id}
+        title={book.title}
+        members={memberActivity}
+        ownBook={isOwner && activeBook ? { id: activeBook.id, title: activeBook.title, author: activeBook.author, cover_url: activeBook.cover_url } : null}
+      />
 
           {/* Ma review (visible uniquement par le propriétaire) */}
           {isOwner && <div className="flex flex-col gap-2 rounded-2xl border border-amber-soft bg-amber-soft p-4">
@@ -1291,35 +1313,109 @@ export default function BookDetailPage() {
             )}
           </div>}
 
-          {/* Citations : au-dessus des sessions */}
-          <BookQuotes
-            title={book.title}
-            ownBook={isOwner && activeBook ? { id: activeBook.id, title: activeBook.title, author: activeBook.author, cover_url: activeBook.cover_url } : null}
-          />
-
-          {/* Sessions de lecture — individuelles */}
+          {/* Sessions de lecture : un résumé, la liste complète s'ouvre dans une fenêtre */}
           {groupedLogs.length > 0 && (
-            <div className="flex flex-col gap-3">
-              <h2 className="font-serif text-[15px] font-medium text-ink">
-                Mes sessions{" "}
-                <span className="font-sans text-xs font-normal text-muted">
-                  ({logs.length})
-                </span>
-              </h2>
+            <button
+              type="button"
+              onClick={() => setShowSessions(true)}
+              className="flex items-center gap-3 rounded-2xl border border-line bg-card p-3.5 text-left transition-colors hover:border-violet/40"
+            >
+              <div className="min-w-0 flex-1">
+                <h2 className="font-serif text-[15px] font-medium text-ink">
+                  Mes sessions <span className="font-sans text-xs font-normal text-muted">({groupedLogs.length})</span>
+                </h2>
+                <p className="mt-0.5 text-[12px] text-muted">
+                  {logs.reduce((n, l) => n + l.pages_read, 0)} pages · dernière le {formatDateLong(groupedLogs[0].date)}
+                </p>
+              </div>
+              <span className="text-[12.5px] font-semibold text-violet-deep">Voir tout ›</span>
+            </button>
+          )}
+      </div>
+
+      {/* Le club : qui a lu, qui lit, qui veut lire */}
+      {clubSheet && (() => {
+        const me: ReadonlyArray<MemberEntry> = activeBook && ((clubSheet === "completed" && isCompleted(activeBook)) || (clubSheet !== "completed" && activeBook.status === clubSheet))
+          ? [{ userId: userId ?? "", displayName: "Toi", avatarUrl: null, rating: activeBook.rating || null, review: null, status: activeBook.status, dateRead: activeBook.date_read ?? null, isFollowed: false, progress: activeBook.progress, pages: activeBook.pages }]
+          : [];
+        const list = [...me, ...memberActivity.filter((m) => m.status === clubSheet)];
+        const tabs = [
+          { key: "completed", label: "Ont lu", n: communityCompleted },
+          { key: "reading", label: "En cours", n: communityReading },
+          { key: "to-read", label: "Veulent lire", n: communityWant },
+        ] as const;
+        return (
+          <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 backdrop-blur-sm md:items-center" onClick={() => setClubSheet(null)}>
+            <div className="animate-slideUp flex max-h-[88dvh] w-full max-w-lg flex-col rounded-t-3xl bg-paper shadow-2xl md:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center justify-between gap-3 px-5 pt-4">
+                <h3 className="font-serif text-lg font-black text-ink">Le club et ce livre</h3>
+                <button type="button" onClick={() => setClubSheet(null)} className="flex h-8 w-8 items-center justify-center rounded-full border border-line bg-card text-sm text-ink-2" aria-label="Fermer">✕</button>
+              </div>
+              <div className="mt-3 flex gap-5 border-b border-line px-5">
+                {tabs.map((t) => (
+                  <button key={t.key} type="button" onClick={() => setClubSheet(t.key)} className={`relative pb-2 text-[13px] font-semibold transition-colors ${clubSheet === t.key ? "text-ink" : "text-muted hover:text-ink-2"}`}>
+                    {t.label}<span className="ml-1 font-normal text-muted">{t.n}</span>
+                    {clubSheet === t.key && <span className="absolute inset-x-0 -bottom-px h-[2px] rounded-full bg-violet" />}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-col overflow-y-auto px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-2">
+                {list.length === 0 && <p className="py-8 text-center text-[13px] text-muted">Personne pour le moment.</p>}
+                {list.map((m) => {
+                  const pc = m.pages > 0 ? Math.min(100, Math.round((m.progress / m.pages) * 100)) : 0;
+                  return (
+                    <Link key={m.userId + clubSheet} href={m.displayName === "Toi" ? "/compte" : `/membre/${m.userId}`} onClick={() => setClubSheet(null)} className="flex items-center gap-3 border-b border-line/70 py-3 last:border-b-0">
+                      <AvatarImg url={m.avatarUrl} name={m.displayName} className="h-10 w-10 shrink-0 text-[12px] font-semibold" />
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-2 text-[13.5px] font-semibold text-ink">
+                          <span className="truncate">{m.displayName}</span>
+                          {m.isFollowed && <span className="rounded-full bg-violet-soft px-1.5 py-0.5 text-[9px] font-semibold text-violet-deep">abonné</span>}
+                        </p>
+                        {clubSheet === "reading" ? (
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-violet-light"><div className="h-full rounded-full bg-violet" style={{ width: `${pc}%` }} /></div>
+                            <span className="shrink-0 text-[11px] text-muted">{m.pages > 0 ? `p. ${m.progress} / ${m.pages} · ${pc} %` : `p. ${m.progress}`}</span>
+                          </div>
+                        ) : clubSheet === "completed" ? (
+                          m.dateRead && <p className="text-[11px] text-muted">Lu le {formatDate(m.dateRead)}</p>
+                        ) : (
+                          <p className="text-[11px] text-muted">Dans sa liste « envie de lire »</p>
+                        )}
+                      </div>
+                      {clubSheet === "completed" && (m.rating ?? 0) > 0 && (
+                        <span className="shrink-0 text-right">
+                          <span className="block text-[12px] font-bold leading-none text-gold">{"★".repeat(Math.max(1, Math.round(m.rating!)))}</span>
+                          <span className="text-[11px] font-semibold text-ink">{m.rating!.toFixed(1).replace(".", ",")}</span>
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+
+      {/* Toutes les sessions de lecture */}
+      {showSessions && (
+        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 backdrop-blur-sm md:items-center" onClick={() => setShowSessions(false)}>
+          <div className="animate-slideUp flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-3xl bg-paper shadow-2xl md:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
+              <h3 className="font-serif text-lg font-black text-ink">
+                Mes sessions <span className="ml-1 font-sans text-xs font-normal text-muted">{groupedLogs.length}</span>
+              </h3>
+              <button type="button" onClick={() => setShowSessions(false)} className="flex h-8 w-8 items-center justify-center rounded-full border border-line bg-card text-sm text-ink-2" aria-label="Fermer">✕</button>
+            </div>
+            <div className="flex flex-col gap-3 overflow-y-auto px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-4">
               {groupedLogs.map((log) => (
-                <div
-                  key={log.date}
-                  className="flex items-center gap-3 rounded-2xl border border-line bg-card p-3.5"
-                >
+                <div key={log.date} className="flex items-center gap-3 rounded-2xl border border-line bg-card p-3.5">
                   <div className="flex flex-1 flex-col gap-2.5">
-                    <p className="text-[12px] font-medium capitalize text-muted">
-                      {formatDateLong(log.date)}
-                    </p>
+                    <p className="text-[12px] font-medium capitalize text-muted">{formatDateLong(log.date)}</p>
                     <div className="flex gap-2">
                       <div className="flex-1 rounded-xl bg-violet-soft px-3 py-2">
-                        <p className="text-[9px] font-medium uppercase tracking-wide text-violet-deep">
-                          Lu ce jour
-                        </p>
+                        <p className="text-[9px] font-medium uppercase tracking-wide text-violet-deep">Lu ce jour</p>
                         <p className="font-serif text-base font-black text-violet-deep">+{log.pages_read}</p>
                       </div>
                       <div className="flex-1 rounded-xl bg-input px-3 py-2">
@@ -1331,125 +1427,25 @@ export default function BookDetailPage() {
                       note.startsWith("<") ? (
                         <div key={ni} className="prose-review rounded-xl bg-violet-soft px-3 py-2 font-serif text-[12.5px] leading-relaxed text-ink" dangerouslySetInnerHTML={{ __html: note }} />
                       ) : (
-                        <p key={ni} className="rounded-xl bg-violet-soft px-3 py-2 font-serif text-[12.5px] leading-relaxed text-ink" style={{ whiteSpace: "pre-line" }}>
-                          {note}
-                        </p>
+                        <p key={ni} className="rounded-xl bg-violet-soft px-3 py-2 font-serif text-[12.5px] leading-relaxed text-ink" style={{ whiteSpace: "pre-line" }}>{note}</p>
                       )
                     ))}
                     {log.extraPhotos.map((url, pi) => (
-                      <button
-                        key={pi}
-                        type="button"
-                        onClick={() => setLightboxUrl(url)}
-                        className="group relative block w-full overflow-hidden rounded-xl border border-line bg-card"
-                      >
+                      <button key={pi} type="button" onClick={() => setLightboxUrl(url)} className="group relative block w-full overflow-hidden rounded-xl border border-line bg-card">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={url} alt="Photo de session" className="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
                       </button>
                     ))}
                   </div>
                   <button
-                    onClick={() => {
-                      logs.filter((l) => l.date === log.date).forEach((l) => deleteLog(l.id));
-                    }}
+                    onClick={() => { logs.filter((l) => l.date === log.date).forEach((l) => deleteLog(l.id)); }}
                     className="ml-1 shrink-0 self-start text-muted hover:text-danger"
                     aria-label="Supprimer"
-                  >
-                    ✕
-                  </button>
+                  >✕</button>
                 </div>
               ))}
             </div>
-          )}
-      </div>
-
-      {/* Section communauté — pleine largeur, en bas de page */}
-      {(memberActivity.length > 0 || communityCompleted > 0) && (
-        <div className="flex flex-col gap-4 px-5 pt-8 md:px-10">
-          <h2 className="font-serif text-[15px] font-medium text-ink">Le club et ce livre</h2>
-
-          {/* Stats lecteurs */}
-          <div className="grid grid-cols-3 gap-2">
-            {[
-              { count: communityCompleted, label: "ont lu", icon: "✓" },
-              { count: communityReading,   label: "en cours", icon: "📖" },
-              { count: communityWant,      label: "veulent lire", icon: "♡" },
-            ].map(({ count, label, icon }) => (
-              <div key={label} className="flex flex-col items-center gap-0.5 rounded-2xl border border-line bg-card py-3">
-                <span className="font-serif text-xl font-black text-ink">{count}</span>
-                <span className="text-[10px] text-muted">{icon} {label}</span>
-              </div>
-            ))}
           </div>
-
-          {/* Avatars membres (tous) */}
-          {memberActivity.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Membres</p>
-              <div className="flex flex-wrap gap-3">
-                {memberActivity.map((m) => (
-                  <button key={m.userId} onClick={() => setSelectedMember(m)} className="flex flex-col items-center gap-1">
-                    <div className="relative">
-                      <AvatarImg
-                        url={m.avatarUrl}
-                        name={m.displayName}
-                        className={`h-10 w-10 text-[11px] font-semibold ring-2 ring-offset-1 ${
-                          m.status === "completed" ? "ring-success/60" : m.status === "reading" ? "ring-violet/50" : "ring-line"
-                        }`}
-                      />
-                      {m.isFollowed && (
-                        <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-violet text-[7px] text-white">✓</span>
-                      )}
-                    </div>
-                    <span className="max-w-[48px] truncate text-[9.5px] text-muted">{m.displayName.split(" ")[0]}</span>
-                    {(m.rating ?? 0) > 0 && (
-                      <span className="text-[9px] font-bold text-gold">{"★".repeat(Math.round(m.rating! / 0.5) * 0.5 >= 1 ? Math.round(m.rating!) : 1)}</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Reviews texte */}
-          {membersWithReview.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                Critiques membres{membersWithReview.length > 0 ? ` · ${membersWithReview.length}` : ""}
-              </p>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {membersWithReview.map((m) => (
-                  <button
-                    key={m.userId}
-                    onClick={() => setSelectedMember(m)}
-                    className="flex items-start gap-3 rounded-2xl border border-line bg-card p-3.5 text-left transition-colors hover:border-violet/40"
-                  >
-                    <div className="relative shrink-0">
-                      <AvatarImg url={m.avatarUrl} name={m.displayName} className="h-9 w-9 text-[11px]" />
-                      {m.isFollowed && (
-                        <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-violet text-[7px] text-white">✓</span>
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[12.5px] font-semibold text-ink">{m.displayName}</span>
-                        {m.isFollowed && <span className="rounded-full bg-violet-soft px-1.5 py-0.5 text-[9px] font-semibold text-violet-deep">abonné</span>}
-                        {(m.rating ?? 0) > 0 && (
-                          <span className="ml-auto shrink-0 text-[11px] font-bold text-gold">{"★".repeat(Math.round(m.rating!))} {m.rating!.toFixed(1)}</span>
-                        )}
-                      </div>
-                      {m.dateRead && (
-                        <p className="text-[10px] text-muted">Lu le {new Date(m.dateRead).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</p>
-                      )}
-                      <p className="mt-1.5 line-clamp-3 font-serif text-[12.5px] italic leading-relaxed text-ink-2">
-                        « {cleanSummaryText(m.review || "")} »
-                      </p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       )}
 

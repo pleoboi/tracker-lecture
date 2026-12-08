@@ -11,6 +11,7 @@ interface PodiumEntry {
   userId: string;
   name: string;
   pages: number;
+  avatar?: string | null;
 }
 
 // Dates en heure locale : toISOString() renvoyait la veille après minuit.
@@ -33,6 +34,26 @@ const RANK_STYLES = [
   { medal: "bg-[#d6dde6]", text: "text-[#3f4b5c]", step: "linear-gradient(to top, #d9e6f6, #f6faff)" },
   { medal: "bg-[#d9a273]", text: "text-[#5a3000]", step: "linear-gradient(to top, #dde9f7, #f6faff)" },
 ];
+/** Photo de profil cerclée de la couleur du rang (or, argent, bronze) ; initiale si pas de photo. */
+function PodiumAvatar({ entry, rank, size }: { entry: PodiumEntry; rank: number; size: number }) {
+  const rs = RANK_STYLES[rank];
+  return (
+    <span
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full ${rs.medal} p-[2.5px]`}
+      style={{ width: size, height: size }}
+    >
+      {entry.avatar ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={entry.avatar} alt={entry.name} className="h-full w-full rounded-full bg-paper object-cover" />
+      ) : (
+        <span className={`flex h-full w-full items-center justify-center rounded-full bg-paper font-serif font-black ${rs.text}`} style={{ fontSize: size * 0.4 }}>
+          {entry.name.trim().charAt(0).toUpperCase()}
+        </span>
+      )}
+    </span>
+  );
+}
+
 const PODIUM_HEIGHTS = ["h-28", "h-20", "h-14"];
 // Ordre visuel de gauche à droite : 2e, 1er, 3e
 const VISUAL_ORDER = [1, 0, 2];
@@ -53,16 +74,16 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
       setLoading(true);
       const [{ data: logsData }, { data: profilesData }, inScope] = await Promise.all([
         supabase.from("reading_logs").select("user_id, pages_read").eq("date", date),
-        supabase.from("user_profiles").select("id, display_name"),
+        supabase.from("user_profiles").select("id, display_name, avatar_url"),
         championScope(user?.id),
       ]);
 
       type LogRow = { user_id: string; pages_read: number };
-      type ProfRow = { id: string; display_name: string };
+      type ProfRow = { id: string; display_name: string; avatar_url: string | null };
 
       const logs = ((logsData as LogRow[]) || []).filter((l) => inScope(l.user_id));
       const profiles = (profilesData as ProfRow[]) || [];
-      const profileMap = new Map(profiles.map((p) => [p.id, p.display_name]));
+      const profileMap = new Map(profiles.map((p) => [p.id, p]));
 
       const pagesByUser = new Map<string, number>();
       logs.forEach((l) => {
@@ -75,7 +96,8 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
         .slice(0, 3)
         .map(([userId, pages]) => ({
           userId,
-          name: profileMap.get(userId) || "Membre",
+          name: profileMap.get(userId)?.display_name || "Membre",
+          avatar: profileMap.get(userId)?.avatar_url ?? null,
           pages,
         }));
 
@@ -181,9 +203,7 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
                           <path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7" />
                         </svg>
                       )}
-                      <div className={`flex h-7 w-7 items-center justify-center rounded-full ${rs.medal}`}>
-                        <span className={`font-serif text-[13px] font-black ${rs.text}`}>{rank + 1}</span>
-                      </div>
+                      <PodiumAvatar entry={entry} rank={rank} size={rank === 0 ? 52 : 44} />
                       <Link href={`/membre/${entry.userId}`} onClick={onClose} className="max-w-[84px] truncate text-center text-[11.5px] font-semibold text-ink underline-offset-2 hover:text-violet-deep hover:underline">
                         {entry.name}
                       </Link>
@@ -204,9 +224,7 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
               <div className="mt-4 flex flex-col gap-3 border-t border-line pt-4">
                 {podium.map((entry, i) => (
                   <div key={entry.userId} className="flex items-center gap-3">
-                    <div className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${RANK_STYLES[i].medal}`}>
-                      <span className={`font-serif text-[11px] font-black ${RANK_STYLES[i].text}`}>{i + 1}</span>
-                    </div>
+                    <PodiumAvatar entry={entry} rank={i} size={32} />
                     <Link href={`/membre/${entry.userId}`} onClick={onClose} className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-ink underline-offset-2 hover:text-violet-deep hover:underline">
                       {entry.name}
                     </Link>

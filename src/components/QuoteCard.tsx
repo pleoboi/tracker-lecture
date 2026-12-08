@@ -14,8 +14,8 @@ const Heart = ({ on }: { on: boolean }) => (
 );
 
 /** Citation : texte en serif, livre, auteur du partage, like et (pour la sienne) suppression. */
-export default function QuoteCard({ quote, me, showBook = true, showMember = true, onChange }: {
-  quote: Quote; me?: string | null; showBook?: boolean; showMember?: boolean; onChange?: () => void;
+export default function QuoteCard({ quote, me, showBook = true, showMember = true, compact = false, onChange }: {
+  quote: Quote; me?: string | null; showBook?: boolean; showMember?: boolean; compact?: boolean; onChange?: () => void;
 }) {
   const [liked, setLiked] = useState(quote.liked);
   const [likes, setLikes] = useState(quote.likes);
@@ -37,8 +37,8 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
   };
 
   return (
-    <article className={`flex flex-col gap-3 p-4 ${BOOK_PANEL}`}>
-      <p className="font-serif text-[15px] italic leading-relaxed text-ink">« {quote.body} »</p>
+    <article className={`flex flex-col ${compact ? "gap-1.5 rounded-2xl border border-line p-3 bg-card" : `gap-3 p-4 ${BOOK_PANEL}`}`}>
+      <p className={`font-serif italic text-ink ${compact ? "line-clamp-4 text-[13px] leading-snug" : "text-[15px] leading-relaxed"}`}>« {quote.body} »</p>
 
       {showBook && (
         <p className="text-[12px] text-muted">
@@ -47,13 +47,13 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
           {quote.page ? ` · p. ${quote.page}` : ""}
         </p>
       )}
-      {!showBook && quote.page ? <p className="text-[12px] text-muted">Page {quote.page}</p> : null}
+      {!showBook && quote.page && !compact ? <p className="text-[12px] text-muted">Page {quote.page}</p> : null}
 
       <div className="flex items-center gap-2">
         {showMember && (
           <Link href={`/membre/${quote.user_id}`} className="flex min-w-0 items-center gap-2 text-[12px] text-muted hover:text-ink">
-            <AvatarImg url={quote.author_avatar} name={quote.author_name ?? "?"} className="h-6 w-6 shrink-0 text-[10px]" />
-            <span className="truncate">{mine ? "Toi" : quote.author_name}</span>
+            <AvatarImg url={quote.author_avatar} name={quote.author_name ?? "?"} className={`shrink-0 text-[10px] ${compact ? "h-5 w-5" : "h-6 w-6"}`} />
+            <span className="truncate">{mine ? "Toi" : quote.author_name}{compact && !showBook && quote.page ? ` · p. ${quote.page}` : ""}</span>
           </Link>
         )}
         {mine && quote.is_public === false && (

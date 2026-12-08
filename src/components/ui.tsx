@@ -1,10 +1,22 @@
 ﻿"use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { spineColor, initials } from "../lib/books";
 
 /* ---------------- Couverture ---------------- */
+
+/**
+ * Version réduite d'une couverture quand elle est affichée en petit : Open Library propose des tailles
+ * (-S, -M, -L), Google Books un niveau de zoom. Évite de télécharger une image de plusieurs centaines de Ko
+ * pour une vignette de 48 px.
+ */
+export function coverForSize(url: string, cssWidth: number): string {
+  if (cssWidth > 130) return url;
+  if (/covers\.openlibrary\.org\//.test(url)) return url.replace(/-(?:L|M)\.jpg/, cssWidth <= 70 ? "-S.jpg" : "-M.jpg");
+  if (/books\.google\./.test(url)) return url.replace(/([?&])zoom=\d/, "$1zoom=1");
+  return url;
+}
 
 export function Cover({
   id,
@@ -12,20 +24,32 @@ export function Cover({
   coverUrl,
   className = "w-12 h-16",
   rounded = "rounded-md",
+  priority = false,
 }: {
   id: number;
   title: string;
   coverUrl?: string | null;
   className?: string;
   rounded?: string;
+  /** Couverture principale de la page : chargée tout de suite, sans attendre le défilement. */
+  priority?: boolean;
 }) {
-  if (coverUrl) {
+  const [bad, setBad] = useState<string | null>(null);
+  if (coverUrl && bad !== coverUrl) {
+        const w = className.match(/(?:^|\s)w-(\d+)(?:\s|$)/);
+    const src = w ? coverForSize(coverUrl, parseInt(w[1], 10) * 4) : coverUrl;
     return (
+      // La couleur de tranche reste visible pendant le chargement : plus de trou dans les listes.
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={coverUrl}
+        src={src}
         alt={title}
+        loading={priority ? "eager" : "lazy"}
+        decoding="async"
+        fetchPriority={priority ? "high" : "auto"}
+        onError={() => setBad(coverUrl)}
         className={`${className} ${rounded} object-cover shadow-sm`}
+        style={{ backgroundColor: spineColor(id) }}
       />
     );
   }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { MemberFavoriteCharacters } from "../../../../components/manga/FavoriteCharacters";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../../../lib/supabase";
@@ -367,6 +368,9 @@ export default function MangaMemberPage() {
           </div>
         </section>
       )}
+
+      {/* Personnages favoris */}
+      <MemberFavoriteCharacters memberId={memberId} isOwn={isOwn} />
 
       {/* Catégories */}
       {demographics.length > 0 && (

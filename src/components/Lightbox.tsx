@@ -31,7 +31,7 @@ export default function Lightbox({
 
   return (
     <div
-      className="animate-fadeIn fixed inset-0 z-[80] flex items-center justify-center bg-black/90 p-4 [touch-action:none]"
+      className="animate-fadeIn fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-4 [touch-action:none]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"

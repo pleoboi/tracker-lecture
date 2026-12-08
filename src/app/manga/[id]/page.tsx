@@ -23,6 +23,8 @@ import {
 } from "../../../lib/manga";
 import { MangaCover, InkProgress, StatusPicker, StarPicker, DemographicPicker, RatingTag } from "../../../components/manga/MangaUI";
 import MangaRatingChart from "../../../components/manga/MangaRatingChart";
+import { MangaFavoriteCharacters } from "../../../components/manga/FavoriteCharacters";
+import MangaCommunity from "../../../components/manga/MangaCommunity";
 import LogMangaModal from "../../../components/manga/LogMangaModal";
 import { inputClass } from "../../../components/ui";
 
@@ -209,7 +211,7 @@ export default function MangaDetailPage() {
               { label: "Chapitre", current: manga.current_chapter, total: isOngoingSeries ? releaseState(manga)?.latest ?? null : manga.total_chapters },
               { label: "Tome", current: manga.current_volume, total: releasedVolumes(manga) },
             ].map((u) => (
-              <div key={u.label} className="flex flex-col gap-1.5 rounded-lg border-2 border-ink bg-card p-3">
+              <div key={u.label} className="flex flex-col gap-1.5">
                 <span className="text-[10.5px] font-bold uppercase tracking-wide text-muted">{u.label}</span>
                 <span className="nums font-serif text-2xl text-ink">
                   {u.current}
@@ -224,7 +226,7 @@ export default function MangaDetailPage() {
             const rs = releaseState(manga);
             if (!rs) return null;
             return (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border-2 border-ink bg-card px-3 py-2 text-[12.5px]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t-2 border-line pt-2.5 text-[12.5px]">
                 <span className="font-bold text-ink">
                   Dernier chapitre sorti : {rs.latest}
                   {manga.latest_chapter_at && (
@@ -282,7 +284,7 @@ export default function MangaDetailPage() {
 
       {/* De quoi ça parle */}
       {(manga.summary || isOwn) && (
-        <section className="manga-panel flex flex-col gap-2.5 p-4">
+        <section className="flex flex-col gap-2.5 border-t-2 border-line pt-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-serif text-lg text-ink">De quoi ça parle</h2>
             {isOwn && !editingSummary && (
@@ -335,9 +337,13 @@ export default function MangaDetailPage() {
         </section>
       )}
 
+      <MangaCommunity mangaId={manga.id} title={manga.title} anilistId={manga.anilist_id ?? null} />
+
+      <MangaFavoriteCharacters mangaId={manga.id} ownerId={manga.user_id} title={manga.title} anilistId={manga.anilist_id ?? null} isOwn={isOwn} />
+
       {isOwn && (
         <section className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2">
-          <div className="manga-panel flex min-w-0 flex-col gap-3 p-4">
+          <div className="flex min-w-0 flex-col gap-3 border-t-2 border-line pt-5">
             <h2 className="font-serif text-lg text-ink">Statut</h2>
             <StatusPicker value={manga.status} onChange={changeStatus} />
             <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
@@ -367,7 +373,7 @@ export default function MangaDetailPage() {
               <StarPicker value={Number(manga.rating ?? 0)} onChange={(v) => patch({ rating: v > 0 ? v : null })} />
             </div>
           </div>
-          <div className="manga-panel flex min-w-0 flex-col gap-3 p-4">
+          <div className="flex min-w-0 flex-col gap-3 border-t-2 border-line pt-5 md:border-l-2 md:border-t-2 md:pl-4">
             <h2 className="font-serif text-lg text-ink">Mon avis</h2>
             <textarea
               value={notes}
@@ -442,7 +448,7 @@ export default function MangaDetailPage() {
         {logs.length === 0 ? (
           <p className="rounded-lg border-2 border-dashed border-line py-8 text-center text-sm text-muted">Aucune session pour l&apos;instant.</p>
         ) : (
-          <div className="manga-panel divide-y divide-line p-0">
+          <div className="divide-y divide-line border-y-2 border-line p-0">
             {logs.map((l) => (
               <div key={l.id} className="flex items-start gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
