@@ -11,6 +11,7 @@ import type { Book } from "../lib/types";
 import { Modal, Button, FieldLabel, inputClass, Cover } from "./ui";
 import CoverPickerModal from "./CoverPickerModal";
 import BarcodeScannerModal from "./BarcodeScannerModal";
+import { tagBookSeries } from "../lib/seriesTag";
 
 type Status = "to-read" | "reading" | "completed" | "paused";
 
@@ -321,6 +322,9 @@ export default function AddBookModal({
       setSaving(false);
       return false;
     }
+
+    // Saga et tome renseignés automatiquement si le livre fait partie d'une saga (sinon rien)
+    void tagBookSeries(inserted.id, b.title, b.author);
 
     if (status === "completed" && endDate && b.pages > 0) {
       if (startDate && startDate !== endDate && b.pages > 1) {

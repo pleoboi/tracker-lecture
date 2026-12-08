@@ -82,6 +82,8 @@ export type PoolBook = {
   genre: string | null;
   published_year: number | null;
   pages: number | null;
+  series?: string | null;
+  series_number?: number | null;
 };
 
 /** Nombre de champs utiles renseignés : sert à préférer la fiche la plus complète. */

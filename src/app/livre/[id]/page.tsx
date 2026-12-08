@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { canonicalBook } from "@/lib/canonicalBook";
 import BookReviewsQuotes from "@/components/BookReviewsQuotes";
+import BookSaga from "@/components/BookSaga";
 import { titleLike } from "@/lib/bookMatch";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -19,6 +20,8 @@ import RichTextEditor from "../../../components/RichTextEditor";
 import Lightbox from "../../../components/Lightbox";
 import { notifyUser } from "../../../lib/push.client";
 import { stripHtml } from "../../../lib/googleBooks";
+import { tomeLabel } from "../../../lib/series";
+import { tagBookSeries } from "../../../lib/seriesTag";
 import { CANONICAL_GENRES, normalizeGenres } from "../../../lib/genres";
 
 const GENRES: string[] = [...CANONICAL_GENRES];
@@ -210,7 +213,7 @@ export default function BookDetailPage() {
   const [editingNotes, setEditingNotes] = useState(false);
   const [notesDraft, setNotesDraft] = useState("");
   const [editingInfo, setEditingInfo] = useState(false);
-  const [infoDraft, setInfoDraft] = useState({ title: "", author: "", year: "", pages: "", summary: "", coverUrl: "", isbn: "", genre: "" });
+  const [infoDraft, setInfoDraft] = useState({ title: "", author: "", year: "", pages: "", summary: "", coverUrl: "", isbn: "", genre: "", series: "", seriesNumber: "" });
   const [enrichingInfo, setEnrichingInfo] = useState(false);
   const [enrichInfoMsg, setEnrichInfoMsg] = useState<string | null>(null);
   const [summaryExpanded, setSummaryExpanded] = useState(false);
@@ -263,8 +266,9 @@ export default function BookDetailPage() {
     if (!userId || !book) return;
     const { data: existing } = await supabase.from("books").select("id").eq("user_id", userId).ilike("title", titleLike(book.title)).limit(1);
     if (existing && existing.length > 0) { setAddedMsg("Ce livre est déjà dans ta bibliothèque."); setTimeout(() => setAddedMsg(null), 3000); return; }
-    const { error } = await supabase.from("books").insert({ title: book.title, author: book.author, pages: book.pages, progress: 0, status: "to-read", cover_url: book.cover_url ?? null, genre: book.genre ?? null, published_year: book.published_year ?? null, summary: book.summary ?? null, rating: 0, user_id: userId });
-    if (!error) { setWishlistAdded(true); setAddedMsg("Ajouté à ta liste Envie de lire."); setTimeout(() => setAddedMsg(null), 3500); }
+    const { data: added, error } = await supabase.from("books").insert({ title: book.title, author: book.author, pages: book.pages, progress: 0, status: "to-read", cover_url: book.cover_url ?? null, genre: book.genre ?? null, published_year: book.published_year ?? null, summary: book.summary ?? null, series: book.series ?? null, series_number: book.series_number ?? null, rating: 0, user_id: userId }).select("id").single();
+    if (!error) {
+      if (added && !book.series) void tagBookSeries(added.id, book.title, book.author); setWishlistAdded(true); setAddedMsg("Ajouté à ta liste Envie de lire."); setTimeout(() => setAddedMsg(null), 3500); }
   };
 
   // Copie personnelle de l'utilisateur si ce n'est pas son livre
@@ -293,6 +297,8 @@ export default function BookDetailPage() {
       coverUrl: urlBook.cover_url || "",
       isbn: urlBook.isbn13 || "",
       genre: urlBook.genre || "",
+      series: urlBook.series || "",
+      seriesNumber: urlBook.series_number ? String(urlBook.series_number) : "",
     });
 
     // Étape B : copie de l'utilisateur connecté (peut être le même livre)
@@ -547,6 +553,8 @@ export default function BookDetailPage() {
       cover_url: infoDraft.coverUrl.trim() || null,
       isbn13: infoDraft.isbn.replace(/[^0-9Xx]/g, "") || null,
       genre: infoDraft.genre.trim() || null,
+      series: infoDraft.series.trim() || null,
+      series_number: infoDraft.series.trim() && infoDraft.seriesNumber ? Number(infoDraft.seriesNumber.replace(",", ".")) : null,
     };
     if (isAdmin) {
       // Admin : métadonnées globales (toutes les copies), pages uniquement sur sa propre copie
@@ -833,6 +841,11 @@ export default function BookDetailPage() {
         {/* Titre, auteur, infos, genres, résumé */}
         <div className="col-start-2 flex flex-col items-start gap-3 text-left md:row-span-2">
           <div>
+            {book.series && (
+              <p className="mb-1 text-[11.5px] font-bold uppercase tracking-wide text-violet-deep">
+                {book.series}{tomeLabel(book.series_number) ? ` · ${tomeLabel(book.series_number)}` : ""}
+              </p>
+            )}
             <h1 className="font-serif text-2xl font-black text-ink md:text-[34px] md:leading-tight">{book.title}</h1>
             <p className="mt-1 text-sm text-ink-2 md:text-base">{book.author}</p>
             {(book.published_year || book.pages || typicalPages) && (
@@ -1274,6 +1287,8 @@ export default function BookDetailPage() {
         ownBook={isOwner && activeBook ? { id: activeBook.id, title: activeBook.title, author: activeBook.author, cover_url: activeBook.cover_url } : null}
       />
 
+          <BookSaga bookId={book.id} series={book.series} author={book.author} number={book.series_number} />
+
           {/* Ma review (visible uniquement par le propriétaire) */}
           {isOwner && <div className="flex flex-col gap-2 rounded-2xl border border-amber-soft bg-amber-soft p-4">
             <div className="flex items-center justify-between">
@@ -1474,7 +1489,7 @@ export default function BookDetailPage() {
         <AddToLibraryModal
           open={showAddModal}
           onClose={() => setShowAddModal(false)}
-          book={{ title: book.title, author: book.author, pages: book.pages, cover_url: book.cover_url, genre: book.genre, published_year: book.published_year, summary: book.summary }}
+          book={{ title: book.title, author: book.author, pages: book.pages, cover_url: book.cover_url, genre: book.genre, published_year: book.published_year, summary: book.summary, series: book.series, series_number: book.series_number }}
           onAdded={(msg) => { setAddedMsg(msg); setTimeout(() => setAddedMsg(null), 4000); }}
         />
       )}
@@ -1543,6 +1558,21 @@ export default function BookDetailPage() {
               placeholder="Auteur"
               className="w-full rounded-xl border border-line bg-input px-3 py-2 text-sm text-ink outline-none focus:border-violet"
             />
+            <div className="flex gap-2">
+              <input
+                value={infoDraft.series}
+                onChange={(e) => setInfoDraft({ ...infoDraft, series: e.target.value })}
+                placeholder="Saga (ex. Harry Potter)"
+                className="min-w-0 flex-[2] rounded-xl border border-line bg-input px-3 py-2 text-sm text-ink outline-none focus:border-violet"
+              />
+              <input
+                value={infoDraft.seriesNumber}
+                onChange={(e) => setInfoDraft({ ...infoDraft, seriesNumber: e.target.value })}
+                placeholder="Tome"
+                inputMode="decimal"
+                className="min-w-0 flex-1 rounded-xl border border-line bg-input px-3 py-2 text-sm text-ink outline-none focus:border-violet"
+              />
+            </div>
 
             {/* Enrichissement automatique depuis le web */}
             <button

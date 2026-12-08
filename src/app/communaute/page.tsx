@@ -14,6 +14,7 @@ import { Cover, AvatarImg } from "../../components/ui";
 import AddToLibraryModal, { type BookRef } from "../../components/AddToLibraryModal";
 import { searchBooks } from "../../lib/googleBooks";
 import type { Book } from "../../lib/types";
+import { tagBookSeries } from "../../lib/seriesTag";
 import { GENRES } from "../../components/BibliothequeView";
 
 const GENRE_SET = new Set(GENRES);
@@ -433,12 +434,13 @@ export default function CommunautePage() {
       setTimeout(() => setToast(null), 3000);
       return;
     }
-    const { error } = await supabase.from("books").insert({
+    const { data: added, error } = await supabase.from("books").insert({
       title: s.title, author: s.author || "Auteur inconnu", pages: 0, progress: 0, status,
       cover_url: s.coverUrl ?? null, genre: s.genre ?? null, published_year: s.year ?? null,
       summary: s.summary ?? null, rating: 0, user_id: user.id,
-    });
+    }).select("id").single();
     if (!error) {
+      if (added) void tagBookSeries(added.id, s.title, s.author);
       setNextReads((prev) => (prev ?? []).filter((r) => r.key !== s.key));
       setSelectedNextRead(null);
       setToast(status === "to-read" ? `« ${s.title} » ajouté à ta liste Envie de lire.` : `« ${s.title} » ajouté à tes livres terminés.`);

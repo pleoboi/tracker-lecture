@@ -11,24 +11,45 @@ import ReferralSection from "../../../components/ReferralSection";
 import { fetchOpenLibraryCover, isFrench } from "../../../lib/googleBooks";
 import { buildCommunityIndex, type PoolBook } from "../../../lib/bookMatch";
 import { normalizeGenres } from "../../../lib/genres";
+import { parseSeries } from "../../../lib/series";
+import { knownBook } from "../../../lib/knownSeries";
 
 // ── CSV Goodreads parser ────────────────────────────────────────────────────
 
-function parseCSVLine(line: string): string[] {
-  const result: string[] = [];
+/** Lit tout le CSV en enregistrements : un avis peut contenir des retours à la ligne entre guillemets. */
+function parseCSVRecords(text: string): string[][] {
+  const records: string[][] = [];
+  let row: string[] = [];
   let cur = "";
   let inQ = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
     if (c === '"') {
-      if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+      if (inQ && text[i + 1] === '"') { cur += '"'; i++; }
       else inQ = !inQ;
     } else if (c === "," && !inQ) {
-      result.push(cur); cur = "";
+      row.push(cur); cur = "";
+    } else if ((c === "\n" || c === "\r") && !inQ) {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cur); cur = "";
+      if (row.some((x) => x.trim())) records.push(row);
+      row = [];
     } else { cur += c; }
   }
-  result.push(cur);
-  return result;
+  row.push(cur);
+  if (row.some((x) => x.trim())) records.push(row);
+  return records;
+}
+
+/** Avis Goodreads : les retours à la ligne sont exportés en <br/>, on les remet en vrais retours. */
+function cleanReview(s: string): string | null {
+  const t = s
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/?[a-z][^>]*>/gi, "")
+    .replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return t || null;
 }
 
 function parseGRDate(s: string): string | null {
@@ -53,13 +74,19 @@ interface GRRow {
   summary?: string | null;
   published_year?: number | null;
   genre?: string | null;
+  /** Titre, saga et tome fixés par la liste des sagas connues : la recherche web n'y touche pas. */
+  known?: boolean;
+  /** Titre d'origine (anglais) : c'est lui qu'on cherche sur le web, même si le titre français est déjà connu. */
+  rawTitle?: string;
+  series?: string | null;
+  series_number?: number | null;
 }
 
 function parseGoodreadsCSV(text: string): GRRow[] {
   const clean = text.replace(/^﻿/, "");
-  const lines = clean.split(/\r?\n/);
-  if (lines.length < 2) return [];
-  const headers = parseCSVLine(lines[0]).map((h) => h.trim().toLowerCase());
+  const records = parseCSVRecords(clean);
+  if (records.length < 2) return [];
+  const headers = records[0].map((h) => h.trim().toLowerCase());
   const idx = {
     title: headers.indexOf("title"),
     author: headers.indexOf("author"),
@@ -77,10 +104,8 @@ function parseGoodreadsCSV(text: string): GRRow[] {
   if (idx.title === -1) return [];
 
   const rows: GRRow[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-    const cols = parseCSVLine(line);
+  for (let i = 1; i < records.length; i++) {
+    const cols = records[i];
     const shelf = idx.shelf >= 0 ? (cols[idx.shelf] || "").trim() : "";
     if (shelf === "to-read") continue;
     const title = (cols[idx.title] || "").trim();
@@ -106,7 +131,7 @@ function parseGoodreadsCSV(text: string): GRRow[] {
       status: statusMap[shelf] ?? "reading",
       date_read: idx.dateRead >= 0 ? parseGRDate(cols[idx.dateRead]) : null,
       date_started: idx.dateAdded >= 0 ? parseGRDate(cols[idx.dateAdded]) : null,
-      notes: idx.review >= 0 ? (cols[idx.review] || "").trim() || null : null,
+      notes: idx.review >= 0 ? cleanReview(cols[idx.review] || "") : null,
       // Goodreads fournit l'année de première parution : on la garde plutôt que celle d'une réédition
       published_year:
         (idx.origYear >= 0 ? parseInt(cols[idx.origYear] || "", 10) : NaN) ||
@@ -139,7 +164,7 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
   const [fetchingRss, setFetchingRss] = useState(false);
   const [preview, setPreview] = useState<GRRow[] | null>(null);
   const [importing, setImporting] = useState(false);
-  const [phase, setPhase] = useState<"enrich" | "insert" | null>(null);
+  const [phase, setPhase] = useState<"enrich" | "retry" | "insert" | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [result, setResult] = useState<{ inserted: number; skipped: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -197,6 +222,15 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
     setImporting(true);
 
     // ── Phase 1 : déduplication (ISBN13 → œuvre Open Library → similarité titre) ─
+    // Saga et tome : « Titre (Saga, #2) » devient le titre propre + la saga + le numéro de tome
+    preview.forEach((r, i) => {
+      const sr = parseSeries(r.title);
+      const kb = knownBook(sr.title);
+      preview[i] = kb
+        ? { ...r, title: kb.title, rawTitle: sr.title, series: kb.series ?? sr.series, series_number: kb.number ?? sr.number, known: true }
+        : { ...r, title: sr.title, series: r.series ?? sr.series, series_number: r.series_number ?? sr.number };
+    });
+
     const { data: existing } = await supabase
       .from("books")
       .select("id, title, author, isbn13, openlibrary_work_id")
@@ -285,7 +319,7 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
     for (let from = 0; ; from += 1000) {
       const { data } = await supabase
         .from("books")
-        .select("isbn13, title, author, cover_url, summary, published_year, genre, pages, openlibrary_work_id")
+        .select("isbn13, title, author, cover_url, summary, published_year, genre, pages, openlibrary_work_id, series, series_number")
         .neq("user_id", userId)
         .range(from, from + 999);
       const page = (data as PoolBook[]) || [];
@@ -294,22 +328,26 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
     }
     const community = buildCommunityIndex(pool);
 
-    type Resolved = { title: string | null; summary: string | null; genre: string | null; year: number | null; pages: number | null; cover: string | null; workId: string | null };
+    type Resolved = { title: string | null; summary: string | null; genre: string | null; year: number | null; pages: number | null; cover: string | null; workId: string | null; series: string | null; foundSeries?: { name: string; number: number | null } | null };
     const needsWeb: number[] = [];
     enriched.forEach((row, i) => {
       const workId = row.isbn13 ? (workIdByIsbn.get(row.isbn13) ?? null) : null;
-      const hit = community.find({ title: row.title, author: row.author, isbn13: row.isbn13, workId });
+      let hit = community.find({ title: row.title, author: row.author, isbn13: row.isbn13, workId });
+      // Même œuvre Open Library mais autre tome (ou omnibus de la saga) : ce n'est pas le même livre
+      if (hit && row.series_number != null && hit.book.series_number != null && Number(hit.book.series_number) !== Number(row.series_number)) hit = null;
       if (hit) {
         const b = hit.book;
         enriched[i] = {
           ...row,
           // Même livre, même fiche : le titre est celui déjà connu de la communauté
-          title: b.title || row.title,
+          title: row.known ? row.title : (b.title || row.title),
           pages: row.pages || b.pages || 0,
           cover_url: b.cover_url ?? row.cover_url ?? null,
           summary: b.summary ?? row.summary ?? null,
           genre: b.genre ?? row.genre ?? null,
           published_year: b.published_year ?? row.published_year ?? null,
+          series: b.series ?? row.series ?? null,
+          series_number: b.series_number ?? row.series_number ?? null,
         };
       }
       const e = enriched[i];
@@ -318,43 +356,72 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
     });
     setProgress({ done: toInsert.length - needsWeb.length, total: toInsert.length });
 
-    const WEB_BATCH = 6;
-    for (let k = 0; k < needsWeb.length; k += WEB_BATCH) {
-      const idxs = needsWeb.slice(k, k + WEB_BATCH);
-      try {
-        const res = await fetch("/api/books/enrich-import", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            rows: idxs.map((i) => ({
-              title: enriched[i].title,
-              author: enriched[i].author || null,
-              isbn13: enriched[i].isbn13,
-              workId: enriched[i].isbn13 ? (workIdByIsbn.get(enriched[i].isbn13!) ?? null) : null,
-              pages: enriched[i].pages || 0,
-            })),
-          }),
-        });
-        const data = (await res.json()) as { results?: Resolved[] };
-        (data.results ?? []).forEach((r, n) => {
-          const i = idxs[n];
-          const cur = enriched[i];
-          const genre = cur.genre ? normalizeGenres(cur.genre).genre || cur.genre : r.genre;
-          enriched[i] = {
-            ...cur,
-            // Titre français de l'édition retrouvée, seulement si aucune fiche communautaire n'a fixé le titre
-            title: r.title ?? cur.title,
-            cover_url: cur.cover_url ?? r.cover,
-            summary: cur.summary ?? r.summary,
-            genre: genre ?? null,
-            published_year: cur.published_year ?? r.year,
-            pages: cur.pages || r.pages || 0,
-          };
-          if (r.workId && cur.isbn13 && !workIdByIsbn.get(cur.isbn13)) workIdByIsbn.set(cur.isbn13, r.workId);
-        });
-      } catch { /* service indisponible : on garde les données Goodreads */ }
-      setProgress({ done: Math.min(toInsert.length, toInsert.length - needsWeb.length + k + WEB_BATCH), total: toInsert.length });
+    // Recherche web sans se presser : lots de 4, puis jusqu'à deux passes de rattrapage sur les fiches
+    // restées incomplètes (service lent, limite de requêtes), toujours à partir du titre d'origine.
+    const originalTitle = enriched.map((r) => r.rawTitle ?? r.title);
+    const WEB_BATCH = 4;
+    const runPass = async (list: number[], onStep: (n: number) => void) => {
+      for (let k = 0; k < list.length; k += WEB_BATCH) {
+        const idxs = list.slice(k, k + WEB_BATCH);
+        try {
+          const res = await fetch("/api/books/enrich-import", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              rows: idxs.map((i) => ({
+                title: originalTitle[i],
+                author: enriched[i].author || null,
+                isbn13: enriched[i].isbn13,
+                workId: enriched[i].isbn13 ? (workIdByIsbn.get(enriched[i].isbn13!) ?? null) : null,
+                pages: enriched[i].pages || 0,
+                series: enriched[i].series ?? null,
+              })),
+            }),
+          });
+          const data = (await res.json()) as { results?: Resolved[] };
+          (data.results ?? []).forEach((r, n) => {
+            const i = idxs[n];
+            const cur = enriched[i];
+            const genre = cur.genre ? normalizeGenres(cur.genre).genre || cur.genre : r.genre;
+            enriched[i] = {
+              ...cur,
+              // Titre français retrouvé ; sinon le titre d'origine reste (livre non publié en français)
+              title: cur.known ? cur.title : (r.title ?? cur.title),
+              cover_url: cur.cover_url ?? r.cover,
+              summary: cur.summary ?? r.summary,
+              genre: genre ?? null,
+              published_year: cur.published_year ?? r.year,
+              pages: cur.pages || r.pages || 0,
+              series: cur.known ? cur.series : (r.series ?? cur.series ?? r.foundSeries?.name ?? null),
+              series_number: cur.series_number ?? (cur.series ? null : r.foundSeries?.number ?? null),
+            };
+            if (r.workId && cur.isbn13 && !workIdByIsbn.get(cur.isbn13)) workIdByIsbn.set(cur.isbn13, r.workId);
+          });
+        } catch { /* service indisponible : on garde les données Goodreads */ }
+        onStep(Math.min(list.length, k + WEB_BATCH));
+      }
+    };
+    const incomplete = (i: number) => {
+      const e = enriched[i];
+      return !e.cover_url || !e.summary || !e.genre || !e.published_year || !isFrench(e.summary ?? "");
+    };
+    const base = toInsert.length - needsWeb.length;
+    await runPass(needsWeb, (n) => setProgress({ done: base + n, total: toInsert.length }));
+    for (let pass = 0; pass < 2; pass++) {
+      const again = needsWeb.filter(incomplete);
+      if (!again.length) break;
+      setPhase("retry");
+      setProgress({ done: 0, total: again.length });
+      await new Promise((r) => setTimeout(r, 4000));
+      await runPass(again, (n) => setProgress({ done: n, total: again.length }));
     }
+    setPhase("enrich");
+
+    // Garde-fou : un tome ne porte jamais le titre de la saga entière (omnibus trouvé par erreur)
+    const flat = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    enriched.forEach((r, i) => {
+      if (r.series && !r.known && flat(r.title) === flat(r.series) && flat(originalTitle[i]) !== flat(r.series)) r.title = originalTitle[i];
+    });
 
     enriched.forEach((r, i) => { if (!r.summary && englishSummary.has(i)) r.summary = englishSummary.get(i)!; });
 
@@ -382,6 +449,8 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
         summary: r.summary ?? null,
         published_year: r.published_year ?? null,
         genre: r.genre ?? null,
+        series: r.series ?? null,
+        series_number: r.series_number ?? null,
         date_read: r.date_read,
         date_started: r.date_started,
         import_source: "goodreads",
@@ -435,7 +504,7 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
             <div className="mt-3 flex flex-col gap-2">
               <div className="flex items-center justify-between text-[11px] font-medium">
                 <span className={phase === "enrich" ? "text-violet-deep" : "text-muted"}>
-                  {phase === "enrich" ? "Recherche des fiches complètes…" : "Fiches complètes"}
+                  {phase === "enrich" || phase === "retry" ? "Recherche des fiches complètes…" : "Fiches complètes"}
                 </span>
                 <span className={phase === "insert" ? "text-violet-deep" : "text-muted"}>
                   {phase === "insert" ? "Import en base…" : "En attente"}
@@ -450,6 +519,7 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
               <p className="text-center text-[11px] text-muted">
                 {progress.done} / {progress.total}
                 {phase === "enrich" && " — couverture, résumé, genres et titre français"}
+                {phase === "retry" && " — vérification des fiches encore incomplètes"}
               </p>
             </div>
           )}
@@ -495,7 +565,7 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
             {[
               { n: 1, title: "Connectez-vous à Goodreads", desc: "Ouvrez votre profil Goodreads et copiez l'URL depuis la barre d'adresse." },
               { n: 2, title: "Vos étagères sont analysées", desc: "SWENA récupère automatiquement votre bibliothèque lue depuis le flux public." },
-              { n: 3, title: "Vos livres sont importés", desc: "Chaque livre est enrichi (couverture, résumé, genre) puis ajouté à votre collection." },
+              { n: 3, title: "Vos livres sont importés", desc: "Chaque livre est enrichi (couverture, résumé, genre, titre français) puis ajouté à votre collection. Compte quelques minutes si ta bibliothèque est grande : on prend le temps de chercher les bonnes infos." },
             ].map(({ n, title, desc }) => (
               <div key={n} className="flex gap-3">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet-soft font-mono text-[11px] font-black text-violet-deep">

@@ -7,6 +7,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth-context";
 import { Modal, Button, FieldLabel, inputClass } from "./ui";
 import CoverPickerModal from "./CoverPickerModal";
+import { tagBookSeries } from "../lib/seriesTag";
 
 export interface BookRef {
   title: string;
@@ -15,6 +16,8 @@ export interface BookRef {
   cover_url?: string | null;
   genre?: string | null;
   published_year?: number | null;
+  series?: string | null;
+  series_number?: number | null;
   summary?: string | null;
 }
 
@@ -117,6 +120,8 @@ export default function AddToLibraryModal({
       cover_url: coverUrl ?? null,
       genre: book.genre ?? null,
       published_year: book.published_year ?? null,
+      series: book.series ?? null,
+      series_number: book.series_number ?? null,
       summary: book.summary ?? null,
       rating: rating || 0,
       user_id: user.id,
@@ -139,6 +144,7 @@ export default function AddToLibraryModal({
       setSaving(false);
       return;
     }
+    if (!book.series) void tagBookSeries(inserted.id, book.title, book.author);
 
     if (status === "completed" && endDate && n > 0) {
       if (startDate && startDate !== endDate && n > 1) {
