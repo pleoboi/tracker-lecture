@@ -18,5 +18,5 @@ const h = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: "Bearer " + en
   }
   const list = [...miss.values()].sort((a, b) => b.reading - a.reading || b.readers - a.readers);
   console.log(list.length + " livres sans question (en cours d'abord) :");
-  for (const m of list.slice(0, 60)) console.log(`${m.reading ? "[en cours] " : ""}${m.title} — ${m.author ?? "?"} (${m.readers} lecteur(s))`);
+  for (const m of list.slice(0, 700)) console.log(`${m.reading ? "[en cours] " : ""}${m.title} — ${m.author ?? "?"} (${m.readers} lecteur(s))`);
 })();
