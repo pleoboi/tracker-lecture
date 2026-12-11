@@ -20,6 +20,7 @@ import RichTextEditor from "../../../components/RichTextEditor";
 import Lightbox from "../../../components/Lightbox";
 import { notifyUser } from "../../../lib/push.client";
 import { stripHtml } from "../../../lib/googleBooks";
+import DatePicker from "../../../components/DatePicker";
 import { tomeLabel } from "../../../lib/series";
 import { tagBookSeries } from "../../../lib/seriesTag";
 import { CANONICAL_GENRES, normalizeGenres } from "../../../lib/genres";
@@ -213,6 +214,9 @@ export default function BookDetailPage() {
   const [editingNotes, setEditingNotes] = useState(false);
   const [notesDraft, setNotesDraft] = useState("");
   const [editingInfo, setEditingInfo] = useState(false);
+  const [lendOpen, setLendOpen] = useState(false);
+  const [lendTo, setLendTo] = useState("");
+  const [lendAt, setLendAt] = useState(todayISO());
   const [infoDraft, setInfoDraft] = useState({ title: "", author: "", year: "", pages: "", summary: "", coverUrl: "", isbn: "", genre: "", series: "", seriesNumber: "" });
   const [enrichingInfo, setEnrichingInfo] = useState(false);
   const [enrichInfoMsg, setEnrichInfoMsg] = useState<string | null>(null);
@@ -848,6 +852,58 @@ export default function BookDetailPage() {
             )}
             <h1 className="font-serif text-2xl font-black text-ink md:text-[34px] md:leading-tight">{book.title}</h1>
             <p className="mt-1 text-sm text-ink-2 md:text-base">{book.author}</p>
+            {book.user_id === user?.id && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = !book.owned_physical;
+                  setBook({ ...book, owned_physical: next });
+                  const { error } = await supabase.from("books").update({ owned_physical: next }).eq("id", book.id);
+                  if (error) setBook({ ...book, owned_physical: !next });
+                }}
+                aria-pressed={!!book.owned_physical}
+                className={`mt-2 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold transition-colors ${book.owned_physical ? "border-violet bg-violet-soft text-violet-deep" : "border-line text-muted hover:border-violet hover:text-violet-deep"}`}
+              >
+                {book.owned_physical ? "Dans ma bibliothèque (papier)" : "Je le possède en papier"}
+              </button>
+            )}
+            {book.user_id === user?.id && book.owned_physical && (
+              <div className="mt-2 flex flex-col items-start gap-2">
+                {book.lent_to ? (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-card px-3 py-2 text-[12px] text-ink-2">
+                    <span>Prêté à <span className="font-semibold text-ink">{book.lent_to}</span>{book.lent_at ? ` le ${new Date(book.lent_at + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : ""}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const { error } = await supabase.from("books").update({ lent_to: null, lent_at: null }).eq("id", book.id);
+                        if (!error) setBook({ ...book, lent_to: null, lent_at: null });
+                      }}
+                      className="font-semibold text-violet-deep hover:underline"
+                    >
+                      Il est revenu
+                    </button>
+                  </div>
+                ) : lendOpen ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input value={lendTo} onChange={(e) => setLendTo(e.target.value)} placeholder="Prêté à…" className="w-40 rounded-lg border border-line bg-input px-2.5 py-1.5 text-[12.5px] text-ink outline-none focus:border-violet" />
+                    <DatePicker value={lendAt} onChange={setLendAt} />
+                    <button
+                      type="button"
+                      disabled={!lendTo.trim()}
+                      onClick={async () => {
+                        const { error } = await supabase.from("books").update({ lent_to: lendTo.trim(), lent_at: lendAt }).eq("id", book.id);
+                        if (!error) { setBook({ ...book, lent_to: lendTo.trim(), lent_at: lendAt }); setLendOpen(false); setLendTo(""); }
+                      }}
+                      className="rounded-full bg-violet px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-40"
+                    >
+                      Noter le prêt
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => setLendOpen(true)} className="text-[11.5px] font-semibold text-muted hover:text-violet-deep">Je l'ai prêté</button>
+                )}
+              </div>
+            )}
             {(book.published_year || book.pages || typicalPages) && (
               <p className="mt-1.5 text-[11.5px] text-muted">
                 {book.published_year ? book.published_year : null}

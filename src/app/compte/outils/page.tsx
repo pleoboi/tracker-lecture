@@ -409,83 +409,11 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
       // Fiche communautaire incomplète, ou livre inconnu : on cherche sur le web
       if (!hit || !e.cover_url || !e.summary || !e.genre || !e.published_year) needsWeb.push(i);
     });
-    setProgress({ done: toInsert.length - needsWeb.length, total: toInsert.length });
 
-    // Recherche web sans se presser : lots de 4, puis jusqu'à deux passes de rattrapage sur les fiches
-    // restées incomplètes (service lent, limite de requêtes), toujours à partir du titre d'origine.
+    // Les livres sont enregistrés tout de suite avec ce qu'on sait déjà (Goodreads et fiches des autres membres) :
+    // la recherche web, longue, vient ensuite compléter les fiches une à une. Rien n'est perdu si elle s'interrompt.
     const originalTitle = enriched.map((r) => r.rawTitle ?? r.title);
-    const WEB_BATCH = 4;
-    const runPass = async (list: number[], onStep: (n: number) => void) => {
-      const queue: number[][] = [];
-      for (let k = 0; k < list.length; k += WEB_BATCH) queue.push(list.slice(k, k + WEB_BATCH));
-      let finished = 0;
-      const worker = async () => {
-      for (let idxs = queue.shift(); idxs; idxs = queue.shift()) {
-        try {
-          const res = await fetch("/api/books/enrich-import", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              rows: idxs.map((i) => ({
-                title: originalTitle[i],
-                author: enriched[i].author || null,
-                isbn13: enriched[i].isbn13,
-                workId: enriched[i].isbn13 ? (workIdByIsbn.get(enriched[i].isbn13!) ?? null) : null,
-                pages: enriched[i].pages || 0,
-                series: enriched[i].series ?? null,
-              })),
-            }),
-          });
-          const data = (await res.json()) as { results?: Resolved[] };
-          (data.results ?? []).forEach((r, n) => {
-            const i = idxs[n];
-            const cur = enriched[i];
-            const genre = cur.genre ? normalizeGenres(cur.genre).genre || cur.genre : r.genre;
-            enriched[i] = {
-              ...cur,
-              // Titre français retrouvé ; sinon le titre d'origine reste (livre non publié en français)
-              title: cur.known ? cur.title : (r.title ?? cur.title),
-              cover_url: cur.cover_url ?? r.cover,
-              summary: cur.summary ?? r.summary,
-              genre: genre ?? null,
-              published_year: cur.published_year ?? r.year,
-              pages: cur.pages || r.pages || 0,
-              series: cur.known ? cur.series : (r.series ?? cur.series ?? r.foundSeries?.name ?? null),
-              series_number: cur.series_number ?? (cur.series ? null : r.foundSeries?.number ?? null),
-            };
-            if (r.workId && cur.isbn13 && !workIdByIsbn.get(cur.isbn13)) workIdByIsbn.set(cur.isbn13, r.workId);
-          });
-        } catch { /* service indisponible : on garde les données Goodreads */ }
-        finished += idxs.length;
-        onStep(Math.min(list.length, finished));
-      }
-      };
-      // Deux lots en parallèle : deux fois plus vite sans saturer les services externes
-      await Promise.all([worker(), worker()]);
-    };
-    const incomplete = (i: number) => {
-      const e = enriched[i];
-      return !e.cover_url || !e.summary || !e.genre || !e.published_year || !isFrench(e.summary ?? "");
-    };
-    const base = toInsert.length - needsWeb.length;
-    await runPass(needsWeb, (n) => setProgress({ done: base + n, total: toInsert.length }));
-    for (let pass = 0; pass < 2; pass++) {
-      const again = needsWeb.filter(incomplete);
-      if (!again.length) break;
-      setPhase("retry");
-      setProgress({ done: 0, total: again.length });
-      await new Promise((r) => setTimeout(r, 4000));
-      await runPass(again, (n) => setProgress({ done: n, total: again.length }));
-    }
-    setPhase("enrich");
-
-    // Garde-fou : un tome ne porte jamais le titre de la saga entière (omnibus trouvé par erreur)
     const flat = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-    enriched.forEach((r, i) => {
-      if (r.series && !r.known && flat(r.title) === flat(r.series) && flat(originalTitle[i]) !== flat(r.series)) r.title = originalTitle[i];
-    });
-
-    enriched.forEach((r, i) => { if (!r.summary && englishSummary.has(i)) r.summary = englishSummary.get(i)!; });
 
     // ── Phase 3 : insertion Supabase ─────────────────────────────────────────
     setPhase("insert");
@@ -498,8 +426,9 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
     const BATCH = 25;
     let done = 0;
     const failed: string[] = [];
+    const ids: (string | null)[] = enriched.map(() => null);
     for (let i = 0; i < enriched.length; i += BATCH) {
-      const batch = enriched.slice(i, i + BATCH).map((r) => ({
+      const rows = enriched.slice(i, i + BATCH).map((r, n) => ({
         title: r.title,
         author: r.author || "Auteur inconnu",
         isbn13: r.isbn13 ?? null,
@@ -509,7 +438,7 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
         rating: r.rating || 0,
         notes: r.notes ? cleanReview(r.notes) : null,
         cover_url: r.cover_url ?? null,
-        summary: r.summary ?? null,
+        summary: r.summary ?? englishSummary.get(i + n) ?? null,
         published_year: r.published_year ?? null,
         genre: r.genre ?? null,
         series: r.series ?? null,
@@ -520,29 +449,158 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
         user_id: userId,
         openlibrary_work_id: r.isbn13 ? (workIdByIsbn.get(r.isbn13) ?? null) : null,
       }));
-      const { error: batchErr } = await supabase.from("books").insert(batch);
-      if (batchErr) {
+      const { data: ins, error: batchErr } = await supabase.from("books").insert(rows).select("id");
+      if (!batchErr && ins && ins.length === rows.length) {
+        ins.forEach((x, n) => { ids[i + n] = (x as { id: string }).id; });
+      } else if (!batchErr && ins) {
+        // Réponse incomplète : les fiches sont enregistrées, seul le complément web est sauté pour ce lot
+      } else {
         // Un seul livre fautif ne doit pas faire perdre les 24 autres : on réessaie un par un
-        for (const row of batch) {
-          const { error: oneErr } = await supabase.from("books").insert(row);
-          if (oneErr) failed.push(row.title);
+        for (let n = 0; n < rows.length; n++) {
+          const { data: one, error: oneErr } = await supabase.from("books").insert(rows[n]).select("id").single();
+          if (oneErr || !one) failed.push(rows[n].title);
+          else ids[i + n] = (one as { id: string }).id;
         }
       }
-      done += batch.length;
+      done += rows.length;
       setProgress({ done, total: enriched.length });
+    }
+
+    // ── Phase 4 : compléments web, fiche par fiche, dans la limite de 12 minutes ──────────────────
+    // Édition française, couverture, résumé, genre, année, saga : chaque fiche est mise à jour dès qu'elle est trouvée.
+    setPhase("enrich");
+    const deadline = Date.now() + 12 * 60 * 1000;
+    const dropped = new Set<number>(); // doublons découverts après traduction : retirés de l'import
+    const WEB_BATCH = 4;
+    const runPass = async (list: number[], onStep: (n: number) => void) => {
+      const queue: number[][] = [];
+      for (let k = 0; k < list.length; k += WEB_BATCH) queue.push(list.slice(k, k + WEB_BATCH));
+      let finished = 0;
+      const worker = async () => {
+        for (let idxs = queue.shift(); idxs && Date.now() < deadline; idxs = queue.shift()) {
+          try {
+            const res = await fetch("/api/books/enrich-import", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                rows: idxs.map((i) => ({
+                  title: originalTitle[i],
+                  author: enriched[i].author || null,
+                  isbn13: enriched[i].isbn13,
+                  workId: enriched[i].isbn13 ? (workIdByIsbn.get(enriched[i].isbn13!) ?? null) : null,
+                  pages: enriched[i].pages || 0,
+                  series: enriched[i].series ?? null,
+                })),
+              }),
+            });
+            const data = (await res.json()) as { results?: Resolved[] };
+            const touched: number[] = [];
+            (data.results ?? []).forEach((r, n) => {
+              const i = idxs[n];
+              const cur = enriched[i];
+              const genre = cur.genre ? normalizeGenres(cur.genre).genre || cur.genre : r.genre;
+              enriched[i] = {
+                ...cur,
+                // Titre français retrouvé ; sinon le titre d'origine reste (livre non publié en français)
+                title: cur.known ? cur.title : (r.title ?? cur.title),
+                cover_url: cur.cover_url ?? r.cover,
+                summary: cur.summary ?? r.summary,
+                genre: genre ?? null,
+                published_year: cur.published_year ?? r.year,
+                pages: cur.pages || r.pages || 0,
+                series: cur.known ? cur.series : (r.series ?? cur.series ?? r.foundSeries?.name ?? null),
+                series_number: cur.series_number ?? (cur.series ? null : r.foundSeries?.number ?? null),
+              };
+              // Garde-fou : un tome ne porte jamais le titre de la saga entière (omnibus trouvé par erreur)
+              const e = enriched[i];
+              if (e.series && !e.known && flat(e.title) === flat(e.series) && flat(originalTitle[i]) !== flat(e.series)) e.title = originalTitle[i];
+              if (r.workId && cur.isbn13 && !workIdByIsbn.get(cur.isbn13)) workIdByIsbn.set(cur.isbn13, r.workId);
+              touched.push(i);
+            });
+            // Titre traduit : on revérifie ta bibliothèque (doublon sous un autre nom) puis les fiches des autres membres
+            for (const i of touched) {
+              const e = enriched[i];
+              if (dropped.has(i) || e.title === originalTitle[i]) continue;
+              const eSurname = (e.author || "").toLowerCase().split(/\s+/).pop() ?? "";
+              const dup = existingBooks.some((eb) => {
+                if (titleSimilarity(e.title, eb.title) < 0.85) return false;
+                const bSurname = (eb.author || "").toLowerCase().split(/\s+/).pop() ?? "";
+                return !eSurname || !bSurname || eSurname === bSurname || bSurname.includes(eSurname) || eSurname.includes(bSurname);
+              });
+              if (dup && ids[i]) {
+                const { error: delErr } = await supabase.from("books").delete().eq("id", ids[i]!);
+                if (!delErr) { ids[i] = null; dropped.add(i); continue; }
+              }
+              const workId = e.isbn13 ? (workIdByIsbn.get(e.isbn13) ?? null) : null;
+              const hit = community.find({ title: e.title, author: e.author, isbn13: e.isbn13, workId });
+              if (hit && !(e.series_number != null && hit.book.series_number != null && Number(hit.book.series_number) !== Number(e.series_number))) {
+                const b = hit.book;
+                enriched[i] = {
+                  ...e,
+                  title: e.known ? e.title : (b.title || e.title),
+                  cover_url: e.cover_url ?? b.cover_url ?? null,
+                  summary: e.summary ?? b.summary ?? null,
+                  genre: e.genre ?? b.genre ?? null,
+                  published_year: e.published_year ?? b.published_year ?? null,
+                  pages: e.pages || b.pages || 0,
+                  series: e.series ?? b.series ?? null,
+                  series_number: e.series_number ?? b.series_number ?? null,
+                };
+              }
+            }
+            if (touched.length) {
+              const c2 = await canonicalBooks(touched.map((i) => ({ title: enriched[i].title, author: enriched[i].author })));
+              touched.forEach((i, n) => { enriched[i].title = c2[n].title; });
+              await Promise.all(touched.filter((i) => !dropped.has(i)).map((i) => {
+                const e = enriched[i];
+                const id = ids[i];
+                if (!id) return null;
+                const patch: Record<string, unknown> = { title: e.title };
+                if (e.cover_url) patch.cover_url = e.cover_url;
+                if (e.summary) patch.summary = e.summary;
+                if (e.genre) patch.genre = e.genre;
+                if (e.published_year) patch.published_year = e.published_year;
+                if (e.pages) { patch.pages = e.pages; if (e.status === "completed") patch.progress = e.pages; }
+                if (e.series) patch.series = e.series;
+                if (e.series_number != null) patch.series_number = e.series_number;
+                return supabase.from("books").update(patch).eq("id", id);
+              }));
+            }
+          } catch { /* service indisponible : la fiche garde les données Goodreads */ }
+          finished += idxs.length;
+          onStep(Math.min(list.length, finished));
+        }
+      };
+      // Deux lots en parallèle : deux fois plus vite sans saturer les services externes
+      await Promise.all([worker(), worker()]);
+    };
+    const incomplete = (i: number) => {
+      const e = enriched[i];
+      return !e.cover_url || !e.summary || !e.genre || !e.published_year || !isFrench(e.summary ?? "");
+    };
+    setProgress({ done: 0, total: needsWeb.length });
+    await runPass(needsWeb, (n) => setProgress({ done: n, total: needsWeb.length }));
+    for (let pass = 0; pass < 2 && Date.now() < deadline; pass++) {
+      const again = needsWeb.filter(incomplete);
+      if (!again.length) break;
+      setPhase("retry");
+      setProgress({ done: 0, total: again.length });
+      await new Promise((r) => setTimeout(r, 4000));
+      await runPass(again, (n) => setProgress({ done: n, total: again.length }));
     }
 
     setImporting(false);
     setPhase(null);
     window.onbeforeunload = null;
+    const kept = enriched.filter((_, i) => !dropped.has(i));
     setResult({
-      inserted: enriched.length - failed.length,
-      skipped,
+      inserted: enriched.length - failed.length - dropped.size,
+      skipped: skipped + dropped.size,
       failed,
-      incomplete: enriched.filter((r) => !r.cover_url || !r.summary).length,
-      toRead: enriched.filter((r) => r.status === "to-read").length,
-      completed: enriched.filter((r) => r.status === "completed").length,
-      reading: enriched.filter((r) => r.status === "reading").length,
+      incomplete: kept.filter((r) => !r.cover_url || !r.summary).length,
+      toRead: kept.filter((r) => r.status === "to-read").length,
+      completed: kept.filter((r) => r.status === "completed").length,
+      reading: kept.filter((r) => r.status === "reading").length,
       manga: mangaResult,
     });
     setPreview(null);
@@ -724,7 +782,7 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
 
           {/* Avertissement de confidentialité */}
           <p className="rounded-xl bg-input px-3 py-2 text-[11px] leading-relaxed text-muted">
-            Vos identifiants Goodreads ne sont ni stockés ni transmis. Seule la liste de vos livres est récupérée depuis votre profil public.
+            Vos identifiants Goodreads ne sont ni stockés ni transmis. Seule la liste de vos livres est récupérée. Colle le lien RSS de ta page « Mes livres » sur Goodreads (lien RSS en bas de page), ou passe par le fichier CSV.
           </p>
 
           {/* Champ URL */}
@@ -733,7 +791,7 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
             value={goodreadsUrl}
             onChange={(e) => setGoodreadsUrl(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleAutoFetch()}
-            placeholder="https://www.goodreads.com/user/show/12345678-votre-nom"
+            placeholder="Lien RSS : https://www.goodreads.com/review/list_rss/12345678?key=..."
             className="w-full rounded-xl border border-line bg-input px-3 py-2.5 text-[13px] text-ink placeholder:text-muted focus:border-violet focus:outline-none"
           />
 

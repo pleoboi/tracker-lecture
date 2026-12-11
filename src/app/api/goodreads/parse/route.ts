@@ -45,8 +45,8 @@ function upgradeGoodreadsCover(url: string | null): string | null {
 }
 
 // ── Fetch d'une page RSS Goodreads ───────────────────────────────────────────
-async function fetchRssPage(userId: string, page: number, shelf = "read"): Promise<string | null> {
-  const url = `https://www.goodreads.com/review/list_rss/${userId}?shelf=${shelf}&per_page=200&page=${page}`;
+async function fetchRssPage(userId: string, page: number, shelf = "read", key = ""): Promise<string | null> {
+  const url = `https://www.goodreads.com/review/list_rss/${userId}?${key ? `key=${encodeURIComponent(key)}&` : ""}shelf=${shelf}&per_page=200&page=${page}`;
   try {
     const res = await fetch(url, {
       headers: {
@@ -145,6 +145,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "URL manquante" }, { status: 400 });
   }
 
+  // Goodreads ne sert plus le flux RSS sans la clé personnelle contenue dans le lien RSS du profil
+  const rssKey = url.match(/[?&]key=([A-Za-z0-9_-]+)/)?.[1] ?? "";
   const goodreadsUserId = extractUserId(url.trim());
   if (!goodreadsUserId) {
     return NextResponse.json(
@@ -161,7 +163,7 @@ export async function POST(req: NextRequest) {
     ["read", "currently-reading", "to-read"].map(async (shelf) => {
       const books: ParsedBook[] = [];
       for (let page = 1; page <= 3; page++) {
-        const xml = await fetchRssPage(goodreadsUserId, page, shelf);
+        const xml = await fetchRssPage(goodreadsUserId, page, shelf, rssKey);
         if (!xml) {
           if (shelf === "read" && page === 1) readUnreachable = true;
           break;
@@ -176,7 +178,7 @@ export async function POST(req: NextRequest) {
   );
   if (readUnreachable) {
     return NextResponse.json(
-      { error: "Goodreads est inaccessible. Vérifiez que votre profil est public et réessayez." },
+      { error: rssKey ? "Goodreads est inaccessible avec ce lien RSS. Réessaie dans un instant, ou utilise le fichier CSV." : "Goodreads n'ouvre plus la liste avec la seule adresse du profil. Colle le lien RSS de ta page « Mes livres » (en bas de la page, lien RSS), ou utilise le fichier CSV." },
       { status: 502 }
     );
   }

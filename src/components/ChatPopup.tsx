@@ -72,6 +72,15 @@ export function ChatButton() {
 /** Le bouton flottant du téléphone s'efface quand on fait défiler vers le bas, revient vers le haut. */
 function useHideOnScroll() {
   const [hidden, setHidden] = useState(false);
+  const [modal, setModal] = useState(false);
+  // Une fenêtre (podium, etc.) bloque le défilement de la page : le bouton s'efface le temps qu'elle est ouverte
+  useEffect(() => {
+    const check = () => setModal(document.body.style.overflow === "hidden");
+    check();
+    const mo = new MutationObserver(check);
+    mo.observe(document.body, { attributes: true, attributeFilter: ["style"] });
+    return () => mo.disconnect();
+  }, []);
   useEffect(() => {
     let last = window.scrollY;
     const onScroll = () => {
@@ -86,7 +95,7 @@ function useHideOnScroll() {
     vv?.addEventListener("resize", onResize);
     return () => { window.removeEventListener("scroll", onScroll); vv?.removeEventListener("resize", onResize); };
   }, []);
-  return hidden;
+  return hidden || modal;
 }
 
 type Peer = { otherId: string; name: string; avatar: string | null };

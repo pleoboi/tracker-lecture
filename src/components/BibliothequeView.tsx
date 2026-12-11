@@ -95,6 +95,7 @@ export default function BibliothequeView({
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<Status>("tous");
   const [genres, setGenres] = useState<string[]>([]); // sélection multiple
+  const [paper, setPaper] = useState<string>("tous"); // "tous" | "papier" | "pas-papier" | "prete"
   const [readYear, setReadYear] = useState<string>("toutes"); // "toutes" | "cette" | "2024"...
   const [sortKey, setSortKey] = useState<SortKey>("ajout");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
@@ -208,6 +209,9 @@ export default function BibliothequeView({
       } else if (status === "abandonnes") {
         if (!isAbandoned(b)) return false;
       }
+      if (paper === "papier" && !b.owned_physical) return false;
+      if (paper === "pas-papier" && b.owned_physical) return false;
+      if (paper === "prete" && !b.lent_to) return false;
       // Genres (multi) : le livre doit posséder au moins un des genres sélectionnés.
       if (genres.length > 0) {
         const bg = bookGenres(b);
@@ -246,7 +250,7 @@ export default function BibliothequeView({
         default: return (new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) * mul;
       }
     });
-  }, [books, status, genres, readYear, query, sortKey, sortDir, currentYear]);
+  }, [books, status, paper, genres, readYear, query, sortKey, sortDir, currentYear]);
 
   const changeSort = (key: SortKey) => {
     setSortKey(key);
@@ -261,10 +265,10 @@ export default function BibliothequeView({
     genres.length === 0 ? "Tous genres" : genres.length === 1 ? genres[0] : `${genres.length} genres`;
 
   const filtersActive =
-    status !== "tous" || genres.length > 0 || readYear !== "toutes" || query.trim() !== "";
+    status !== "tous" || paper !== "tous" || genres.length > 0 || readYear !== "toutes" || query.trim() !== "";
 
   const resetFilters = () => {
-    setStatus("tous"); setGenres([]); setReadYear("toutes"); setQuery("");
+    setStatus("tous"); setPaper("tous"); setGenres([]); setReadYear("toutes"); setQuery("");
   };
 
   return (
@@ -290,6 +294,16 @@ export default function BibliothequeView({
           isActive={(v) => v === status}
           onPick={(v) => setStatus(v as Status)}
         />
+
+        {isOwn && (
+          <Dropdown
+            label="Papier"
+            display={paper === "papier" ? "En papier" : paper === "pas-papier" ? "Pas en papier" : paper === "prete" ? "Prêtés" : "Papier"}
+            options={[{ value: "tous", label: "Tous" }, { value: "papier", label: "Que j'ai en papier" }, { value: "pas-papier", label: "Que je n'ai pas en papier" }, { value: "prete", label: "Prêtés en ce moment" }]}
+            isActive={(v) => v === paper}
+            onPick={(v) => setPaper(v)}
+          />
+        )}
 
         <Dropdown
           label="Genre"

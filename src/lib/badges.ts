@@ -172,6 +172,25 @@ export const BADGE_DEFS: BadgeDef[] = [
   { id:"import-migrator", name:"Le Migrateur", description:"Importer 50 livres ou plus depuis Goodreads", type:"milestone", tier:2, targetValue:50, points:35, iconKey:"seal", isSpecial:true },
   { id:"isbn-librarian", name:"Le Bibliothécaire", description:"Renseigner l'ISBN de 20 livres",       type:"milestone", tier:2, targetValue:20, points:30, iconKey:"seal", isSpecial:true },
 
+
+  // ── Bibliothèque papier, sagas, import, quiz ─────────────────────────────
+  { id:"paper-1", name:"Libraire",     description:"Posséder 10 livres en papier",   type:"milestone", tier:1, targetValue:10,  points:15,  iconKey:"books", isSpecial:true },
+  { id:"paper-2", name:"Libraire",     description:"Posséder 25 livres en papier",   type:"milestone", tier:1, targetValue:25,  points:25,  iconKey:"books", isSpecial:true },
+  { id:"paper-3", name:"Libraire",     description:"Posséder 50 livres en papier",   type:"milestone", tier:2, targetValue:50,  points:40,  iconKey:"books", isSpecial:true },
+  { id:"paper-4", name:"Bibliothèque", description:"Posséder 100 livres en papier",  type:"milestone", tier:2, targetValue:100, points:70,  iconKey:"books", isSpecial:true },
+  { id:"paper-5", name:"Bibliothèque", description:"Posséder 250 livres en papier",  type:"milestone", tier:3, targetValue:250, points:120, iconKey:"books", isSpecial:true },
+  { id:"paper-6", name:"Bibliothèque", description:"Posséder 500 livres en papier",  type:"milestone", tier:4, targetValue:500, points:250, iconKey:"books", isSpecial:true },
+  { id:"saga-done-1", name:"Saga complète", description:"Terminer tous les tomes d'une saga (3 tomes ou plus)",   type:"milestone", tier:2, targetValue:1,  points:30,  iconKey:"seal", isSpecial:true },
+  { id:"saga-done-2", name:"Saga complète", description:"Terminer 3 sagas de 3 tomes ou plus",   type:"milestone", tier:3, targetValue:3,  points:80,  iconKey:"seal", isSpecial:true },
+  { id:"saga-done-3", name:"Saga complète", description:"Terminer 10 sagas de 3 tomes ou plus",  type:"milestone", tier:4, targetValue:10, points:200, iconKey:"seal", isSpecial:true },
+  { id:"saga-loyal-1", name:"Fidèle à la série", description:"Terminer 5 tomes d'une même saga",  type:"milestone", tier:2, targetValue:5,  points:30,  iconKey:"seal", isSpecial:true },
+  { id:"saga-loyal-2", name:"Fidèle à la série", description:"Terminer 10 tomes d'une même saga", type:"milestone", tier:3, targetValue:10, points:70,  iconKey:"seal", isSpecial:true },
+  { id:"import-migrator-2", name:"Migrateur confirmé", description:"Importer 200 livres ou plus depuis Goodreads", type:"milestone", tier:3, targetValue:200, points:70,  iconKey:"seal", isSpecial:true },
+  { id:"import-migrator-3", name:"Migrateur confirmé", description:"Importer 500 livres ou plus depuis Goodreads", type:"milestone", tier:4, targetValue:500, points:150, iconKey:"seal", isSpecial:true },
+  { id:"quiz-perfect-1", name:"Sans faute", description:"Réussir 10 quiz de fin de livre à 100 %",  type:"milestone", tier:2, targetValue:10, points:30,  iconKey:"seal", isSpecial:true },
+  { id:"quiz-perfect-2", name:"Sans faute", description:"Réussir 25 quiz de fin de livre à 100 %",  type:"milestone", tier:3, targetValue:25, points:70,  iconKey:"seal", isSpecial:true },
+  { id:"quiz-perfect-3", name:"Sans faute", description:"Réussir 50 quiz de fin de livre à 100 %",  type:"milestone", tier:4, targetValue:50, points:150, iconKey:"seal", isSpecial:true },
+
   // ── Événements calendaires (suite) ───────────────────────────────────────
   { id:"event-sep1",  name:"Rentrée Littéraire", description:"Session de lecture le 1er septembre",                    type:"event", tier:2, targetValue:1, points:25, iconKey:"calendar", isSpecial:true },
   { id:"event-oct31", name:"Halloween",          description:"Session de lecture le 31 octobre sur un livre du genre Thriller, Horreur ou Policier", type:"event", tier:2, targetValue:1, points:30, iconKey:"calendar", isSpecial:true },

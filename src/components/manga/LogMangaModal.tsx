@@ -26,7 +26,6 @@ export default function LogMangaModal({
   const [mangas, setMangas] = useState<Manga[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [rank, setRank] = useState<{ msg: string; mangaId: number; title: string } | null>(null);
   const [panelUrl, setPanelUrl] = useState("");
   const [panelBusy, setPanelBusy] = useState(false);
   const [favs, setFavs] = useState<{ id: number; name: string; image_url: string | null; position: number | null }[]>([]);
@@ -212,10 +211,7 @@ export default function LogMangaModal({
     const msg = finished
       ? `« ${selected.title} » terminé`
       : `+${amount} ${unitLabel(unit, amount)} sur « ${selected.title} »${chapterAfter ? ` · tu en es au chapitre ${chapterAfter}` : ""}`;
-    // Si tu as classé des personnages de cette série, on te propose de réarranger ton top
-    const { count } = await supabase.from("manga_favorite_characters").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("manga_id", selected.id);
-    if ((count ?? 0) >= 2) setRank({ msg, mangaId: selected.id, title: selected.title });
-    else onSaved(msg);
+    onSaved(msg);
   };
 
   const footer = selected ? (
@@ -382,7 +378,6 @@ export default function LogMangaModal({
       )}
     </Modal>
     {rankOpen && selected && <FavoriteRankPrompt mangaId={selected.id} title={selected.title} onClose={() => { setRankOpen(false); void loadFavs(selected.id); }} />}
-    {rank && <FavoriteRankPrompt mangaId={rank.mangaId} title={rank.title} onClose={() => { const m = rank.msg; setRank(null); onSaved(m); }} />}
     </>
   );
 }

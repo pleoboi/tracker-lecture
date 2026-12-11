@@ -27,6 +27,7 @@ export default function MangaMemberLibraryPage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<MangaStatus | "all">("all");
   const [search, setSearch] = useState("");
+  const [paper, setPaper] = useState<"all" | "some" | "none" | "missing">("all");
 
   useEffect(() => {
     let cancelled = false;
@@ -52,6 +53,10 @@ export default function MangaMemberLibraryPage() {
 
   const shown = mangas.filter((m) => {
     if (filter !== "all" && m.status !== filter) return false;
+    const own = m.owned_volumes?.length ?? 0;
+    if (paper === "some" && own === 0) return false;
+    if (paper === "none" && own > 0) return false;
+    if (paper === "missing" && !(own > 0 && m.total_volumes != null && own < m.total_volumes)) return false;
     const q = search.trim().toLowerCase();
     return !q || m.title.toLowerCase().includes(q) || (m.author ?? "").toLowerCase().includes(q);
   });
@@ -93,6 +98,19 @@ export default function MangaMemberLibraryPage() {
               );
             })}
           </div>
+          {isOwn && (
+            <div className="-mx-5 flex gap-1.5 overflow-x-auto px-5 md:mx-0 md:px-0">
+              {([["all", "Papier : tout"], ["some", "J'ai des tomes"], ["none", "Aucun tome"], ["missing", "Collection incomplète"]] as const).map(([v, label]) => (
+                <button
+                  key={v}
+                  onClick={() => setPaper(v)}
+                  className={`shrink-0 rounded-full border-2 px-3 py-1.5 text-[12px] font-bold transition-colors ${paper === v ? "border-ink bg-ink text-paper" : "border-line bg-card text-ink-2 hover:border-ink"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4 md:grid-cols-6">
             {shown.map((m) => (
               <Link key={m.id} href={`/manga/${m.id}`} className="group flex min-w-0 flex-col gap-1.5">
@@ -107,6 +125,7 @@ export default function MangaMemberLibraryPage() {
                 <p className="line-clamp-2 text-[12px] font-bold leading-tight text-ink">{m.title}</p>
                 <p className="-mt-1 truncate text-[10.5px] text-muted">
                   {m.status === "reading" ? progressSummary(m) : MANGA_STATUS_LABELS[m.status]}
+                  {isOwn && m.owned_volumes?.length ? ` · ${m.owned_volumes.length} t. papier` : ""}
                 </p>
               </Link>
             ))}

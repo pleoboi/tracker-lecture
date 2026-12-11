@@ -188,7 +188,9 @@ export async function POST(req: NextRequest) {
   }
 
   // ── Badges horaires (heure locale du log via created_at UTC) ─────────────
-  const logHours = recentLogs.map((r) => new Date(r.created_at).getHours());
+  // Le serveur tourne en UTC : l'heure est lue en heure de Paris
+  const hourFmt = new Intl.DateTimeFormat("fr-FR", { hour: "numeric", hour12: false, timeZone: "Europe/Paris" });
+  const logHours = recentLogs.map((r) => Number(hourFmt.format(new Date(r.created_at))) % 24);
   if (can("time-dawn")  && logHours.some((h) => h >= 4 && h < 7))  award("time-dawn");
   if (can("time-night") && logHours.some((h) => h >= 22 || h < 4)) award("time-night");
 
@@ -312,7 +314,12 @@ export async function POST(req: NextRequest) {
   }
 
   // ── Notes attribuées ──────────────────────────────────────────────────────
-  const ratedBooks = completedBooks.filter((b) => (b.rating ?? 0) > 0);
+  // Une note est une donnée de la bibliothèque, pas de la session : tous les livres terminés et notés comptent,
+  // y compris ceux importés ou sans session depuis la date butoir.
+  const needRatings = can("rating-harsh") || can("rating-lover") || can("rating-balanced");
+  const ratedBooks = needRatings
+    ? (((await db.from("books").select("rating").eq("user_id", userId).eq("status", "completed").gt("rating", 0)).data ?? []) as { rating: number | null }[])
+    : [];
   if (can("rating-harsh") && ratedBooks.filter((b) => (b.rating ?? 0) < 2).length >= 5) award("rating-harsh");
   if (can("rating-lover") && ratedBooks.filter((b) => (b.rating ?? 0) === 5).length >= 10) award("rating-lover");
   if (can("rating-balanced") && ratedBooks.length >= 20) {
@@ -498,6 +505,35 @@ export async function POST(req: NextRequest) {
   if (can("import-migrator")) {
     const importCount = library.filter((b) => b.import_source === "goodreads").length;
     if (importCount >= 50) award("import-migrator");
+  }
+  for (const [id, n] of [["import-migrator-2", 200], ["import-migrator-3", 500]] as const) {
+    if (can(id) && library.filter((b) => b.import_source === "goodreads").length >= n) award(id);
+  }
+
+  // ── Bibliothèque papier, sagas, quiz (toute la bibliothèque, sans date butoir) ──
+  const paperIds = [["paper-1", 10], ["paper-2", 25], ["paper-3", 50], ["paper-4", 100], ["paper-5", 250], ["paper-6", 500]] as const;
+  if (paperIds.some(([id]) => can(id))) {
+    const { count } = await db.from("books").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("owned_physical", true);
+    for (const [id, n] of paperIds) if (can(id) && (count ?? 0) >= n) award(id);
+  }
+  if (can("saga-done-1") || can("saga-done-2") || can("saga-done-3") || can("saga-loyal-1") || can("saga-loyal-2")) {
+    const { data: sagaBooks } = await db.from("books").select("series, status, author").eq("user_id", userId).not("series", "is", null);
+    const bySaga = new Map<string, { total: number; done: number }>();
+    for (const b of (sagaBooks ?? []) as { series: string; status: string; author: string | null }[]) {
+      const k = b.series.toLowerCase().trim();
+      const cur = bySaga.get(k) ?? { total: 0, done: 0 };
+      cur.total++; if (b.status === "completed") cur.done++;
+      bySaga.set(k, cur);
+    }
+    const sagas = [...bySaga.values()];
+    const complete = sagas.filter((x) => x.total >= 3 && x.done === x.total).length;
+    const maxDone = Math.max(0, ...sagas.map((x) => x.done));
+    for (const [id, n] of [["saga-done-1", 1], ["saga-done-2", 3], ["saga-done-3", 10]] as const) if (can(id) && complete >= n) award(id);
+    for (const [id, n] of [["saga-loyal-1", 5], ["saga-loyal-2", 10]] as const) if (can(id) && maxDone >= n) award(id);
+  }
+  if (can("quiz-perfect-1") || can("quiz-perfect-2") || can("quiz-perfect-3")) {
+    const { count } = await db.from("book_quiz_answers").select("tier", { count: "exact", head: true }).eq("user_id", userId).eq("tier", 100).eq("correct", true);
+    for (const [id, n] of [["quiz-perfect-1", 10], ["quiz-perfect-2", 25], ["quiz-perfect-3", 50]] as const) if (can(id) && (count ?? 0) >= n) award(id);
   }
   if (can("isbn-librarian")) {
     const isbnCount = library.filter((b) => !!b.isbn13).length;

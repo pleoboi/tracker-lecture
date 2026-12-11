@@ -382,7 +382,7 @@ function LeaderboardView({ currentUserId, limit }: { currentUserId?: string; lim
     const load = async () => {
       const [{ data: allBadges }, { data: profiles }] = await Promise.all([
         supabase.from("user_badges").select("user_id, badge_id"),
-        supabase.from("user_profiles").select("id, display_name, avatar_url, sprint_bonus_points, challenge_bonus_points"),
+        supabase.from("user_profiles").select("id, display_name, avatar_url, sprint_bonus_points, challenge_bonus_points, quiz_bonus_points"),
       ]);
       const pts = new Map<string, number>();
       const cnt = new Map<string, number>();
@@ -393,9 +393,9 @@ function LeaderboardView({ currentUserId, limit }: { currentUserId?: string; lim
         cnt.set(ub.user_id, (cnt.get(ub.user_id) ?? 0) + 1);
       }
       setEntries(
-        ((profiles ?? []) as { id: string; display_name: string; avatar_url: string | null; sprint_bonus_points?: number; challenge_bonus_points?: number }[])
+        ((profiles ?? []) as { id: string; display_name: string; avatar_url: string | null; sprint_bonus_points?: number; challenge_bonus_points?: number; quiz_bonus_points?: number }[])
           .map((p) => ({ id: p.id, display_name: p.display_name, avatar_url: p.avatar_url,
-            totalPoints: (pts.get(p.id) ?? 0) + (p.sprint_bonus_points ?? 0) + (p.challenge_bonus_points ?? 0),
+            totalPoints: (pts.get(p.id) ?? 0) + (p.sprint_bonus_points ?? 0) + (p.challenge_bonus_points ?? 0) + (p.quiz_bonus_points ?? 0),
             badgeCount: cnt.get(p.id) ?? 0 }))
           .sort((a, b) => b.totalPoints - a.totalPoints)
       );

@@ -27,7 +27,8 @@ import Lightbox from "../../../components/Lightbox";
 import { MangaFavoriteCharacters } from "../../../components/manga/FavoriteCharacters";
 import MangaCommunity from "../../../components/manga/MangaCommunity";
 import LogMangaModal from "../../../components/manga/LogMangaModal";
-import { inputClass } from "../../../components/ui";
+import { inputClass, Modal, Button, FieldLabel } from "../../../components/ui";
+import { compressImage } from "../../../lib/image";
 
 function fmtDate(iso: string) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -134,6 +135,42 @@ export default function MangaDetailPage() {
     if (s === "reading" && !manga?.date_started) p.date_started = todayISO();
     if (s !== "completed") p.date_finished = null;
     patch(p).then(() => { if (s === "completed") checkMangaBadges(); });
+  };
+
+  // Modifier une session : chapitre ou tome atteint, note, planche
+  const [editLog, setEditLog] = useState<MangaLog | null>(null);
+  const [eEnd, setEEnd] = useState("");
+  const [eNotes, setENotes] = useState("");
+  const [ePanel, setEPanel] = useState<string | null>(null);
+  const [eBusy, setEBusy] = useState(false);
+  const [eErr, setEErr] = useState<string | null>(null);
+  const openEdit = (l: MangaLog) => { setEditLog(l); setEEnd(String(l.end_value)); setENotes(l.notes ?? ""); setEPanel(l.panel_url ?? null); setEErr(null); };
+  const pickEditPanel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const original = e.target.files?.[0];
+    e.target.value = "";
+    if (!original || !user) return;
+    setEBusy(true); setEErr(null);
+    await fetch("/api/storage/setup", { method: "POST" }).catch(() => null);
+    const file = await compressImage(original);
+    const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+    const { data, error: upErr } = await supabase.storage.from("session-photos").upload(`${user.id}/planche-${Date.now()}.${ext}`, file, { upsert: false, contentType: file.type });
+    if (!upErr && data) setEPanel(supabase.storage.from("session-photos").getPublicUrl(data.path).data.publicUrl);
+    else setEErr(`Envoi de la planche impossible : ${upErr?.message ?? "erreur inconnue"}`);
+    setEBusy(false);
+  };
+  const saveEdit = async () => {
+    if (!editLog || !manga) return;
+    const end = Number(eEnd.replace(",", "."));
+    if (!Number.isFinite(end) || end <= 0) { setEErr("Indique un numéro valide."); return; }
+    setEBusy(true); setEErr(null);
+    const amount = Math.max(1, Math.round(editLog.amount + (end - editLog.end_value)));
+    const { error } = await supabase.from("manga_logs").update({ end_value: end, amount, notes: eNotes.trim() || null, panel_url: ePanel }).eq("id", editLog.id);
+    if (error) { setEBusy(false); setEErr("Impossible d'enregistrer. Réessaie."); return; }
+    const cur = await recomputeMangaProgress(manga.id);
+    setManga({ ...manga, ...cur });
+    setLogs((prev) => prev.map((l) => l.id === editLog.id ? { ...l, end_value: end, amount, notes: eNotes.trim() || null, panel_url: ePanel } : l));
+    setEBusy(false);
+    setEditLog(null);
   };
 
   const deleteLog = async (logId: number) => {
@@ -348,6 +385,36 @@ export default function MangaDetailPage() {
           <div className="flex min-w-0 flex-col gap-3 border-t-2 border-line pt-5">
             <h2 className="font-serif text-lg text-ink">Statut</h2>
             <StatusPicker value={manga.status} onChange={changeStatus} />
+            {isOwn && (() => {
+              const owned = manga.owned_volumes ?? [];
+              const max = Math.max(manga.total_volumes ?? 0, manga.current_volume ?? 0, ...owned, 1);
+              const toggle = (n: number) => patch({ owned_volumes: owned.includes(n) ? owned.filter((x) => x !== n) : [...owned, n].sort((x, y) => x - y) });
+              return (
+                <div className="flex flex-col gap-2 border-t border-line pt-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10.5px] font-bold uppercase tracking-wide text-muted">Mes tomes en papier</span>
+                    <span className="nums text-[11.5px] font-semibold text-ink-2">{owned.length} / {max}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => toggle(n)}
+                        aria-pressed={owned.includes(n)}
+                        className={`nums h-8 min-w-8 rounded-[5px] border-2 px-1.5 text-[11.5px] font-bold ${owned.includes(n) ? "border-ink bg-ink text-card" : "border-line text-muted hover:border-ink hover:text-ink"}`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-3 text-[11.5px] font-semibold text-muted">
+                    <button type="button" onClick={() => patch({ owned_volumes: Array.from({ length: max }, (_, i) => i + 1) })} className="hover:text-ink">Tout cocher</button>
+                    <button type="button" onClick={() => patch({ owned_volumes: [] })} className="hover:text-ink">Tout décocher</button>
+                  </div>
+                </div>
+              );
+            })()}
             <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
               <span className="text-[10.5px] font-bold uppercase tracking-wide text-muted">Parution</span>
               {[
@@ -485,6 +552,11 @@ export default function MangaDetailPage() {
                   )}
                 </div>
                 {isOwn && (
+                  <button onClick={() => openEdit(l)} className="shrink-0 text-[11px] font-semibold text-muted hover:text-ink" aria-label="Modifier la session">
+                    Modifier
+                  </button>
+                )}
+                {isOwn && (
                   <button onClick={() => deleteLog(l.id)} className="shrink-0 text-[11px] font-semibold text-muted hover:text-danger" aria-label="Supprimer la session">
                     ✕
                   </button>
@@ -501,6 +573,35 @@ export default function MangaDetailPage() {
         </button>
       )}
 
+      <Modal open={!!editLog} onClose={() => setEditLog(null)} title="Modifier la session" footer={<Button onClick={saveEdit} disabled={eBusy} className="w-full">{eBusy ? "Enregistrement…" : "Enregistrer"}</Button>}>
+        {editLog && (
+          <div className="flex flex-col gap-4">
+            <div>
+              <FieldLabel>{editLog.unit === "chapter" ? "Chapitre atteint" : "Tome atteint"}</FieldLabel>
+              <input value={eEnd} onChange={(e) => setEEnd(e.target.value)} inputMode="decimal" className={inputClass} />
+            </div>
+            <div>
+              <FieldLabel>Note de session</FieldLabel>
+              <textarea value={eNotes} onChange={(e) => setENotes(e.target.value)} rows={3} className={inputClass} />
+            </div>
+            <div>
+              <FieldLabel>Planche</FieldLabel>
+              {ePanel && (
+                <div className="mb-2 flex items-start gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={ePanel} alt="Planche" className="max-h-40 rounded-[4px] border-2 border-ink object-contain bg-card" />
+                  <button type="button" onClick={() => setEPanel(null)} className="text-[12px] font-semibold text-muted hover:text-danger">Retirer</button>
+                </div>
+              )}
+              <label className="flex cursor-pointer flex-col items-center gap-0.5 rounded-xl border-2 border-dashed border-line bg-card px-4 py-3 text-[12.5px] font-semibold text-muted hover:border-ink hover:text-ink">
+                {eBusy ? "Envoi en cours…" : ePanel ? "Remplacer la planche" : "Ajouter une planche"}
+                <input type="file" accept="image/*" className="hidden" onChange={pickEditPanel} disabled={eBusy} />
+              </label>
+            </div>
+            {eErr && <p className="text-xs font-medium text-danger">{eErr}</p>}
+          </div>
+        )}
+      </Modal>
       <Lightbox src={panelView} alt="Planche" onClose={() => setPanelView(null)} />
 
       <LogMangaModal

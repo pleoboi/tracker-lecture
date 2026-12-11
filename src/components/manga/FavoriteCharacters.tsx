@@ -194,10 +194,32 @@ export function MangaFavoriteCharacters({ mangaId, ownerId, title, anilistId, is
 
   const { drag, cells, bind } = useDragReorder(favs.length, isOwn && favs.length > 1, (from, to) => void reorder(from, to));
 
+  // Les 50 plus aimés sont chargés d'emblée ; une recherche va chercher les autres personnages de la série (ex. un perso peu connu)
+  const [remote, setRemote] = useState<Character[]>([]);
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const k = q.trim();
+    setRemote([]);
+    if (k.length < 2 || !mediaId) { setSearching(false); return; }
+    let cancelled = false;
+    setSearching(true);
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/manga/characters?mediaId=${mediaId}&q=${encodeURIComponent(k)}`);
+        const d = (await res.json()) as { characters: Character[] };
+        if (!cancelled) setRemote(d.characters ?? []);
+      } catch { /* la liste déjà chargée reste utilisable */ }
+      if (!cancelled) setSearching(false);
+    }, 450);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [q, mediaId]);
+
   const shown = useMemo(() => {
     const k = q.trim().toLowerCase();
-    return (list ?? []).filter((c) => !k || c.name.toLowerCase().includes(k) || (c.native ?? "").toLowerCase().includes(k));
-  }, [list, q]);
+    const local = (list ?? []).filter((c) => !k || c.name.toLowerCase().includes(k) || (c.native ?? "").toLowerCase().includes(k));
+    const ids = new Set(local.map((c) => c.id));
+    return [...local, ...remote.filter((c) => !ids.has(c.id))];
+  }, [list, q, remote]);
 
   if (!isOwn && favs.length === 0 && crowd.length === 0) return null;
 
@@ -282,9 +304,9 @@ export function MangaFavoriteCharacters({ mangaId, ownerId, title, anilistId, is
                     {c.friend && <span className="block text-[9px] font-bold uppercase tracking-wide text-violet-deep">Ami</span>}
                   </span>
                 </Link>
-                <div className="flex min-w-0 flex-1 gap-1.5">
+                <div className="grid min-w-0 flex-1 grid-cols-5 gap-1.5">
                   {c.chars.slice(0, MAX).map((ch, i) => (
-                    <div key={ch.id} className="relative min-w-0 flex-1" title={ch.name}>
+                    <div key={ch.id} className="relative min-w-0" title={ch.name}>
                       <Portrait name={ch.name} src={ch.image} className="aspect-[3/4] w-full rounded-[3px] border-2 border-ink" />
                       <span className="nums absolute left-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-card px-0.5 text-[8.5px] font-bold leading-none text-ink">{i + 1}</span>
                     </div>
@@ -322,7 +344,7 @@ export function MangaFavoriteCharacters({ mangaId, ownerId, title, anilistId, is
               {list === null ? (
                 <p className="py-10 text-center text-[13px] text-muted">Chargement des personnages…</p>
               ) : shown.length === 0 ? (
-                <p className="py-10 text-center text-[13px] text-muted">{list.length ? "Aucun personnage ne correspond." : "Aucun personnage disponible."}</p>
+                <p className="py-10 text-center text-[13px] text-muted">{searching ? "Recherche dans toute la série…" : list.length ? "Aucun personnage ne correspond." : "Aucun personnage disponible."}</p>
               ) : (
                 <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
                   {shown.map((c) => {

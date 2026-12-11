@@ -39,6 +39,29 @@ export async function GET(req: NextRequest) {
   }
   if (!mediaId) return NextResponse.json({ mediaId: null, characters: [] });
 
+  // Recherche par nom dans toute la série (les personnages peu populaires ne sont pas dans les 50 premiers)
+  const q = (sp.get("q") ?? "").trim().toLowerCase();
+  if (q) {
+    type R = { Media: { characters: { pageInfo: { hasNextPage: boolean }; nodes: { id: number; favourites: number; name: { full: string; native: string | null }; image: { large: string | null; medium: string | null } }[] } } };
+    const QS = `query ($id: Int, $p: Int) { Media(id: $id, type: MANGA) { characters(page: $p, perPage: 25, sort: [FAVOURITES_DESC]) { pageInfo { hasNextPage } nodes { id favourites name { full native } image { large medium } } } } }`;
+    const found: Character[] = [];
+    let more = true;
+    for (let start = 1; start <= 60 && more && found.length < 8; start += 4) {
+      const pages = await Promise.all([0, 1, 2, 3].map((k) => anilist<R>(QS, { id: mediaId, p: start + k })));
+      for (const d of pages) {
+        const c = d?.Media.characters;
+        if (!c) { more = false; continue; }
+        for (const n of c.nodes) {
+          if (n.name.full.toLowerCase().includes(q) || (n.name.native ?? "").toLowerCase().includes(q)) {
+            found.push({ id: n.id, name: n.name.full, native: n.name.native, image: n.image.large || n.image.medium, favourites: n.favourites });
+          }
+        }
+        if (!c.pageInfo.hasNextPage) more = false;
+      }
+    }
+    return NextResponse.json({ mediaId, characters: found });
+  }
+
   const hit = cache.get(mediaId);
   if (hit && Date.now() - hit.at < TTL) return NextResponse.json({ mediaId, characters: hit.characters });
 

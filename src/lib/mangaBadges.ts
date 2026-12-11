@@ -16,7 +16,7 @@ export type MangaBadgeIconKey =
 
 export type MangaMetric =
   | "chapters" | "volumes" | "finished" | "library" | "categories"
-  | "streak" | "marathon" | "rated" | "uptodate";
+  | "streak" | "marathon" | "rated" | "uptodate" | "owned";
 
 export interface MangaBadgeDef {
   id: string;
@@ -98,7 +98,16 @@ export const MANGA_BADGE_DEFS: MangaBadgeDef[] = [
   p("manga-rated-1", "Critique", "Noter 10 sessions de lecture", "progress", 1, "star", "rated", 10),
   p("manga-rated-2", "Critique", "Noter 50 sessions de lecture", "progress", 2, "star", "rated", 50),
   p("manga-uptodate-1", "À jour", "Être à jour sur 1 série en cours de parution", "progress", 1, "target", "uptodate", 1),
+  p("manga-uptodate-3", "À jour", "Être à jour sur 3 séries en cours de parution", "progress", 2, "target", "uptodate", 3),
   p("manga-uptodate-2", "À jour", "Être à jour sur 5 séries en cours de parution", "progress", 2, "target", "uptodate", 5),
+
+  p("manga-owned-1", "Collectionneur", "Posséder 5 tomes en papier", "progress", 1, "shelf", "owned", 5),
+  p("manga-owned-2", "Collectionneur", "Posséder 10 tomes en papier", "progress", 1, "shelf", "owned", 10),
+  p("manga-owned-3", "Collectionneur", "Posséder 20 tomes en papier", "progress", 2, "shelf", "owned", 20),
+  p("manga-owned-4", "Collectionneur", "Posséder 50 tomes en papier", "progress", 2, "shelf", "owned", 50),
+  p("manga-owned-5", "Collectionneur", "Posséder 100 tomes en papier", "progress", 3, "shelf", "owned", 100),
+  p("manga-owned-6", "Collectionneur", "Posséder 250 tomes en papier", "progress", 3, "shelf", "owned", 250),
+  p("manga-owned-7", "Collectionneur", "Posséder 500 tomes en papier", "progress", 4, "shelf", "owned", 500),
 
   // ── Habitudes ─────────────────────────────────────────────────────────────
   p("manga-streak-1", "Flamme", "Lire 3 jours d'affilée", "habits", 1, "flame", "streak", 3),
@@ -157,7 +166,7 @@ export function computeStreaks(dates: string[], today: string): MangaStreaks {
 export type MangaBadgeInput = {
   mangas: Pick<
     Manga,
-    "id" | "title" | "anilist_id" | "status" | "current_chapter" | "current_volume" | "demographic" | "publication_status" | "latest_chapter"
+    "id" | "title" | "anilist_id" | "owned_volumes" | "status" | "current_chapter" | "current_volume" | "demographic" | "publication_status" | "latest_chapter"
   >[];
   logs: Pick<MangaLog, "manga_id" | "date" | "unit" | "amount" | "rating">[];
 };
@@ -193,6 +202,7 @@ export function evaluateMangaBadges(input: MangaBadgeInput, today: string): Mang
     ).size,
     streak: computeStreaks(logs.map((l) => l.date), today).best,
     marathon: Math.max(0, ...perDay.values()),
+    owned: mangas.reduce((n, m) => n + (m.owned_volumes?.length ?? 0), 0),
     rated: logs.filter((l) => Number(l.rating) > 0).length,
     uptodate: mangas.filter((m) => {
       if (m.status !== "reading" || m.publication_status !== "RELEASING" || m.latest_chapter == null) return false;
@@ -204,20 +214,22 @@ export function evaluateMangaBadges(input: MangaBadgeInput, today: string): Mang
   return MANGA_BADGE_DEFS.map((def): MangaBadgeState => {
     if (def.metric && def.target) {
       const value = metrics[def.metric];
-      const unit = def.metric === "chapters" ? "ch." : def.metric === "volumes" ? "t." : "";
+      const unit = def.metric === "chapters" ? "ch." : def.metric === "volumes" || def.metric === "owned" ? "t." : "";
       return { def, unlocked: value >= def.target, value: Math.min(value, def.target), target: def.target, unit };
     }
     const sr = def.series!;
     const mine = mangas.filter((m) => m.anilist_id === sr.anilistId || sr.titles.includes(normalize(m.title)));
     const completed = mine.some((m) => m.status === "completed");
     const reached =
-      (sr.chapter != null && mine.some((m) => m.current_chapter >= sr.chapter!)) ||
-      (sr.volume != null && mine.some((m) => m.current_volume >= sr.volume!));
+      // Le dernier tome ne vaut pas la série terminée : dès qu'un chapitre cible existe, lui seul compte
+      sr.chapter != null
+        ? mine.some((m) => m.current_chapter >= sr.chapter!)
+        : sr.volume != null && mine.some((m) => m.current_volume >= sr.volume!);
     const unlocked = completed || reached;
     const chapterNow = Math.max(0, ...mine.map((m) => m.current_chapter));
     const volumeNow = Math.max(0, ...mine.map((m) => m.current_volume));
     const byChapter = sr.chapter ? chapterNow / sr.chapter : 0;
-    const byVolume = sr.volume ? volumeNow / sr.volume : 0;
+    const byVolume = sr.volume && sr.chapter == null ? volumeNow / sr.volume : 0;
     const useVolume = byVolume > byChapter;
     return {
       def,

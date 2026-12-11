@@ -7,6 +7,8 @@ export type MangaDemographic = "shonen" | "seinen" | "shojo" | "josei" | "kodomo
 
 export interface Manga {
   id: number;
+  /** Numéros des tomes possédés en papier. */
+  owned_volumes?: number[];
   created_at: string;
   user_id: string;
   title: string;

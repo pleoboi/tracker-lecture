@@ -23,6 +23,11 @@ export interface Book {
   /** Saga (ex. « Harry Potter ») et numéro du tome. */
   series?: string | null;
   series_number?: number | null;
+  /** Exemplaire papier dans ma bibliothèque. */
+  owned_physical?: boolean;
+  /** Prêté à (nom) depuis lent_at. */
+  lent_to?: string | null;
+  lent_at?: string | null;
   // Identifiant "œuvre" Open Library (ex: "OL82563W") — regroupe toutes les
   // éditions/traductions d'un même livre, contrairement à l'ISBN qui est
   // propre à une édition. Sert à détecter les doublons multilingues à l'import.
