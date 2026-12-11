@@ -12,7 +12,10 @@ export default function MangaCollection({ manga, onChange }: { manga: Manga; onC
   const known = manga.total_volumes ?? null;
   // Série en cours sans nombre de tomes connu : on propose jusqu'au tome suivant celui qu'on possède ou lit
   const base = Math.max(known ?? 0, manga.current_volume ?? 0, ...owned, 1);
-  const max = known ?? base + 1;
+  // Nombre de tomes inconnu : on affiche jusqu'au dernier tome paru d'après MangaDex (gardé en mémoire sur l'appareil)
+  const cacheKey = `swena-vcovers-${manga.id}`;
+  const [apiMax, setApiMax] = useState(0);
+  const max = known ?? Math.max(base + 1, apiMax);
   const volumes = useMemo(() => Array.from({ length: max }, (_, i) => i + 1), [max]);
   const [covers, setCovers] = useState<Record<string, string>>({});
   const [loadingCovers, setLoadingCovers] = useState(true);
@@ -20,17 +23,41 @@ export default function MangaCollection({ manga, onChange }: { manga: Manga; onC
   const LIMIT = 10;
   const shown = expanded ? volumes : volumes.slice(0, LIMIT);
 
+  // Couvertures et nombre de tomes gardés sur l'appareil : au retour sur la page, tout s'affiche sans rien recharger
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(cacheKey);
+      if (raw) {
+        const c = JSON.parse(raw) as { t: number; covers: Record<string, string>; max: number; done?: number };
+        setCovers(c.covers ?? {});
+        if (c.max) setApiMax(c.max);
+      }
+    } catch { /* pas de cache */ }
+  }, [cacheKey]);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
+        const raw = localStorage.getItem(cacheKey);
+        const c = raw ? (JSON.parse(raw) as { t: number; covers: Record<string, string>; max: number; done?: number }) : null;
+        // Cache récent et qui couvre la liste affichée : pas besoin de redemander
+        if (c && Date.now() - c.t < 3 * 24 * 3600 * 1000 && (c.done ?? 0) >= max) {
+          setLoadingCovers(false);
+          return;
+        }
         const res = await fetch("/api/manga/volume-covers", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ items: volumes.map((volume) => ({ mangaId: manga.id, volume })) }),
         });
-        const d = (await res.json()) as { covers?: Record<string, string> };
-        if (!cancelled) setCovers(d.covers ?? {});
+        const d = (await res.json()) as { covers?: Record<string, string>; maxVolumes?: Record<string, number> };
+        if (cancelled) return;
+        const merged = { ...(c?.covers ?? {}), ...(d.covers ?? {}) };
+        const mx = Math.max(d.maxVolumes?.[manga.id] ?? 0, c?.max ?? 0);
+        setCovers(merged);
+        if (mx > 0) setApiMax(mx);
+        try { localStorage.setItem(cacheKey, JSON.stringify({ t: Date.now(), covers: merged, max: Math.max(mx, max), done: max })); } catch { /* stockage plein */ }
       } catch { /* sans couvertures, les tuiles numérotées suffisent */ }
       if (!cancelled) setLoadingCovers(false);
     })();

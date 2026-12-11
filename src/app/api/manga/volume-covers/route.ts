@@ -5,7 +5,7 @@ import { listVolumeCovers, mirrorCover, volumeCoverPath } from "../../../../lib/
 import { findVolumeCovers, resolveMangadexId } from "../../../../lib/mangaReleases.server";
 
 // Couverture exacte de chaque tome demandé, pour le Wrapped.
-// Corps : { items: [{ mangaId, volume }] } -> { covers: { "<mangaId>-<volume>": url } }
+// Corps : { items: [{ mangaId, volume }] } -> { covers: { "<mangaId>-<volume>": url }, maxVolumes: { "<mangaId>": dernier tome connu } }
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
@@ -29,6 +29,7 @@ export async function POST(req: NextRequest) {
     .eq("user_id", user.id);
 
   const covers: Record<string, string> = {};
+  const maxVolumes: Record<string, number> = {};
   await Promise.all(
     (mangas ?? []).map(async (m) => {
       let mdId: string | null = m.mangadex_id;
@@ -42,15 +43,21 @@ export async function POST(req: NextRequest) {
       const saved = await listVolumeCovers(mdId).catch((): Record<number, string> => ({}));
       for (const v of wanted) if (saved[v]) covers[`${m.id}-${v}`] = saved[v];
       const missing = wanted.filter((v) => !saved[v]);
-      if (!missing.length) return;
-      const found = await findVolumeCovers(mdId, missing);
+      const maxSaved = Math.max(0, ...Object.keys(saved).map(Number));
+      maxVolumes[m.id] = maxSaved;
+      // Rien à chercher chez MangaDex si tout est déjà chez nous et que des tomes plus récents sont connus
+      if (!missing.length && maxSaved > Math.max(...wanted)) return;
+      const { urls: found, max } = await findVolumeCovers(mdId, missing.length ? missing : wanted.slice(-1));
+      maxVolumes[m.id] = Math.max(maxSaved, max);
       await Promise.all(
         Object.entries(found).map(async ([vol, url]) => {
+          if (saved[Number(vol)]) return;
           const mine = await mirrorCover(url, volumeCoverPath(mdId!, Number(vol)));
-          covers[`${m.id}-${vol}`] = mine ?? url;
+          // Si la copie échoue, on ne renvoie pas l'adresse MangaDex : elle est refusée aux navigateurs
+          if (mine) covers[`${m.id}-${vol}`] = mine;
         })
       );
     })
   );
-  return NextResponse.json({ covers });
+  return NextResponse.json({ covers, maxVolumes });
 }

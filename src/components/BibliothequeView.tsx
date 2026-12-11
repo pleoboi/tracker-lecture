@@ -78,6 +78,8 @@ function nullableNumCmp(a: number | null, b: number | null, mul: number): number
  * position de scroll) et /membre/[id]/bibliotheque (celle d'un membre, avec un
  * bouton "+ Ajouter" par livre pour l'importer dans sa propre bibliothèque).
  */
+const BOOKS_MEMORY = new Map<string, Book[]>();
+
 export default function BibliothequeView({
   targetUserId,
   isOwn,
@@ -94,8 +96,10 @@ export default function BibliothequeView({
   const currentYear = new Date().getFullYear();
   const KEY = onlyOwned ? "papier" : "biblio"; // la bibliothèque et l'étagère gardent chacune leurs filtres et leur position
 
-  const [books, setBooks] = useState<Book[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Liste gardée en mémoire : au retour d'une fiche livre, la grille est là tout de suite (même hauteur de page) et on revient à la bonne position
+  const memKey = `${targetUserId}:${onlyOwned ? "p" : "b"}`;
+  const [books, setBooks] = useState<Book[]>(() => (persistState && BOOKS_MEMORY.get(memKey)) || []);
+  const [loading, setLoading] = useState(() => !(persistState && BOOKS_MEMORY.has(memKey)));
 
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<Status>("tous");
@@ -116,9 +120,12 @@ export default function BibliothequeView({
       .eq("user_id", targetUserId)
       .then(({ data }) => {
         const all = (data as Book[]) || [];
-        setBooks(onlyOwned ? all.filter((b) => b.owned_physical) : all);
+        const list = onlyOwned ? all.filter((b) => b.owned_physical) : all;
+        if (persistState) BOOKS_MEMORY.set(memKey, list);
+        setBooks(list);
         setLoading(false);
       });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetUserId, onlyOwned]);
 
   // Persistance des filtres : ils survivent à la navigation (ex. clic sur une
@@ -173,7 +180,18 @@ export default function BibliothequeView({
     scrollRestored.current = true;
     let y = 0;
     try { y = Number(sessionStorage.getItem(`${KEY}-scroll`) || 0); } catch { /* ignore */ }
-    if (y > 0) requestAnimationFrame(() => window.scrollTo(0, y));
+    if (y <= 0) return;
+    // La page peut ne pas encore avoir sa hauteur finale (filtres relus, images) : on réessaie jusqu'à pouvoir y aller
+    let tries = 0;
+    const attempt = () => {
+      window.scrollTo(0, y);
+      tries++;
+      if (Math.abs(window.scrollY - y) > 4 && tries < 40) timer = window.setTimeout(attempt, 50);
+    };
+    let timer = window.setTimeout(attempt, 0);
+    const cancel = () => window.clearTimeout(timer);
+    window.addEventListener("touchstart", cancel, { once: true, passive: true });
+    window.addEventListener("wheel", cancel, { once: true, passive: true });
   }, [persistState, loading]);
 
   // Genres individuels présents dans la bibliothèque, avec le nombre de livres pour chacun.

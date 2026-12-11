@@ -319,9 +319,9 @@ export async function findLogCover(
  * Couverture exacte de chaque tome demandé (édition française en priorité, sinon japonaise).
  * Un tome sans couverture connue (pas encore relié) est absent du résultat.
  */
-export async function findVolumeCovers(mangadexId: string, volumes: number[]): Promise<Record<number, string>> {
+export async function findVolumeCovers(mangadexId: string, volumes: number[]): Promise<{ urls: Record<number, string>; max: number }> {
   const covers: MdCover[] = [];
-  for (let offset = 0; offset < 400; offset += 100) {
+  for (let offset = 0; offset < 600; offset += 100) {
     const json = await md<{ data: MdCover[]; total: number }>(
       `/cover?manga[]=${mangadexId}&limit=100&offset=${offset}&order[volume]=asc`
     );
@@ -336,7 +336,12 @@ export async function findVolumeCovers(mangadexId: string, volumes: number[]): P
       .sort((a, b) => rank(a) - rank(b))[0];
     if (best) out[v] = `https://uploads.mangadex.org/covers/${mangadexId}/${best.attributes.fileName}.256.jpg`;
   }
-  return out;
+  // Dernier tome entier connu : sert à afficher toute la série quand le nombre de tomes n'est pas renseigné
+  const max = covers.reduce((m, c) => {
+    const n = Number(c.attributes.volume);
+    return c.attributes.volume != null && Number.isInteger(n) && n > m ? n : m;
+  }, 0);
+  return { urls: out, max };
 }
 
 /* ---------------- Flux MANGA Plus (toutes séries, VF) ---------------- */

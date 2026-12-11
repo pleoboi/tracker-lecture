@@ -40,8 +40,10 @@ export async function mirrorCover(url: string | null | undefined, fixedPath?: st
     const path = fixedPath ?? `${createHash("sha1").update(url).digest("hex")}.webp`;
     const pub = client().storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 
+    // MangaDex refuse (403) les agents qui se font passer pour un navigateur : on s'y présente tel quel
+    const ua = /(^|\.)mangadex\.org$/i.test(new URL(url).hostname) ? "Swena/1.0 (miroir de couvertures)" : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
     const res = await fetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", Accept: "image/*" },
+      headers: { "User-Agent": ua, Accept: "image/*" },
       signal: AbortSignal.timeout(12000),
     });
     if (!res.ok) return null;

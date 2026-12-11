@@ -452,9 +452,29 @@ function BottomNav({ pathname, onPlus, userId, manga }: { pathname: string; onPl
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
-    const check = () => setKeyboardOpen(window.innerHeight - vv.height > 150);
+    // Le clavier n'est « ouvert » que si un champ de saisie a le focus : sinon, en revenant dans l'app
+    // (iOS ne prévient pas toujours de la fermeture du clavier), la barre du bas restait cachée.
+    const editing = () => {
+      const el = document.activeElement as HTMLElement | null;
+      return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+    };
+    const check = () => setKeyboardOpen(window.innerHeight - vv.height > 150 && editing());
+    check();
     vv.addEventListener("resize", check);
-    return () => vv.removeEventListener("resize", check);
+    const later = () => { setTimeout(check, 150); };
+    window.addEventListener("focusout", later);
+    window.addEventListener("focusin", later);
+    window.addEventListener("pageshow", check);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      vv.removeEventListener("resize", check);
+      window.removeEventListener("focusout", later);
+      window.removeEventListener("focusin", later);
+      window.removeEventListener("pageshow", check);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
   }, []);
   if (keyboardOpen) return null;
   return (
