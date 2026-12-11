@@ -5,6 +5,8 @@ import { supabase } from "./supabase";
  * Sans saga trouvée, les champs restent vides. Silencieux : ne bloque ni ne fait jamais échouer l'ajout.
  */
 export async function tagBookSeries(bookId: number, title: string, author?: string | null): Promise<void> {
+  // Même moment, même silence : on garde aussi une copie de la couverture dans notre stockage
+  fetch("/api/books/mirror-cover", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookId }) }).catch(() => null);
   try {
     const res = await fetch("/api/books/series", {
       method: "POST",

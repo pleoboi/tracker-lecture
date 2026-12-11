@@ -172,7 +172,7 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
   const [fetchingRss, setFetchingRss] = useState(false);
   const [preview, setPreview] = useState<GRRow[] | null>(null);
   const [importing, setImporting] = useState(false);
-  const [phase, setPhase] = useState<"manga" | "enrich" | "retry" | "insert" | null>(null);
+  const [phase, setPhase] = useState<"manga" | "enrich" | "retry" | "insert" | "covers" | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [result, setResult] = useState<{ inserted: number; skipped: number; failed: string[]; incomplete: number; toRead: number; completed: number; reading: number; manga: MangaImportResult } | null>(null);
   const [includeToRead, setIncludeToRead] = useState(true);
@@ -592,6 +592,21 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
     setImporting(false);
     setPhase(null);
     window.onbeforeunload = null;
+    // Copie des couvertures dans notre stockage (chargement rapide ensuite), quatre à la fois, au plus 4 minutes
+    setPhase("covers");
+    const toMirror = ids.map((id, i) => ({ id, i })).filter((x) => x.id && enriched[x.i].cover_url && !dropped.has(x.i));
+    setProgress({ done: 0, total: toMirror.length });
+    const mirrorUntil = Date.now() + 4 * 60 * 1000;
+    let mirrored = 0;
+    const mirrorQueue = [...toMirror];
+    await Promise.all([0, 1, 2, 3].map(async () => {
+      for (let x = mirrorQueue.shift(); x && Date.now() < mirrorUntil; x = mirrorQueue.shift()) {
+        await fetch("/api/books/mirror-cover", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookId: x.id }) }).catch(() => null);
+        mirrored++;
+        setProgress({ done: mirrored, total: toMirror.length });
+      }
+    }));
+
     const kept = enriched.filter((_, i) => !dropped.has(i));
     setResult({
       inserted: enriched.length - failed.length - dropped.size,
@@ -705,7 +720,7 @@ function GoodreadsImport({ userId, onDone }: { userId: string; onDone: () => voi
             <div className="mt-3 flex flex-col gap-2">
               <div className="flex items-center justify-between text-[11px] font-medium">
                 <span className={phase === "enrich" || phase === "manga" ? "text-violet-deep" : "text-muted"}>
-                  {phase === "manga" ? "Repérage des mangas…" : phase === "enrich" || phase === "retry" ? "Recherche des fiches complètes…" : "Fiches complètes"}
+                  {phase === "manga" ? "Repérage des mangas…" : phase === "enrich" || phase === "retry" ? "Recherche des fiches complètes…" : phase === "covers" ? "Enregistrement des couvertures…" : "Fiches complètes"}
                 </span>
                 <span className={phase === "insert" ? "text-violet-deep" : "text-muted"}>
                   {phase === "insert" ? "Import en base…" : "En attente"}
