@@ -27,14 +27,21 @@ const fmt = (n: number) => String(n).replace(".", ",");
  * Évolution de la note au fil de la lecture : un point par fin de session notée
  * (chapitre ou tome atteint en abscisse, note donnée au moment de logger en ordonnée).
  */
-export default function MangaRatingChart({ logs }: { logs: MangaLog[] }) {
+export default function MangaRatingChart({ logs, title = "Évolution de ma note", emptyHint }: { logs: MangaLog[]; title?: string; emptyHint?: string }) {
   const chapters = useMemo(() => pointsFor(logs, "chapter"), [logs]);
   const volumes = useMemo(() => pointsFor(logs, "volume"), [logs]);
   const [pick, setPick] = useState<MangaUnit | null>(null);
 
   const unit: MangaUnit = pick ?? (chapters.length >= volumes.length ? "chapter" : "volume");
   const data = unit === "chapter" ? chapters : volumes;
-  if (chapters.length + volumes.length === 0) return null;
+  if (chapters.length + volumes.length === 0) {
+    return emptyHint ? (
+      <section className="flex min-w-0 flex-col gap-2">
+        <h2 className="font-serif text-lg text-ink">{title}</h2>
+        <p className="text-[12.5px] text-muted">{emptyHint}</p>
+      </section>
+    ) : null;
+  }
 
   const both = chapters.length >= 2 && volumes.length >= 2;
   const avg = data.length ? data.reduce((s, p) => s + p.rating, 0) / data.length : 0;
@@ -45,7 +52,7 @@ export default function MangaRatingChart({ logs }: { logs: MangaLog[] }) {
   return (
     <section className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-serif text-xl text-ink">Évolution de ma note</h2>
+        <h2 className="font-serif text-lg text-ink">{title}</h2>
         {both && (
           <div className="flex gap-1.5">
             {(["chapter", "volume"] as const).map((u) => (

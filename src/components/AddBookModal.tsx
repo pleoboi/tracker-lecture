@@ -12,6 +12,7 @@ import { Modal, Button, FieldLabel, inputClass, Cover } from "./ui";
 import CoverPickerModal from "./CoverPickerModal";
 import BarcodeScannerModal from "./BarcodeScannerModal";
 import { tagBookSeries } from "../lib/seriesTag";
+import BookSupportFields, { type ReadFormat } from "./BookSupportFields";
 
 type Status = "to-read" | "reading" | "completed" | "paused";
 
@@ -89,6 +90,8 @@ export default function AddBookModal({
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [rating, setRating] = useState(0);
+  const [readFormat, setReadFormat] = useState<ReadFormat | null>(null);
+  const [ownedPaper, setOwnedPaper] = useState(false);
 
   const [currentPage, setCurrentPage] = useState("");
   // Unité de saisie de la progression — purement présentationnelle : la page
@@ -127,7 +130,7 @@ export default function AddBookModal({
       setProgressMode("pages");
       setStartDate("");
       setEndDate("");
-      setRating(0);
+      setRating(0); setReadFormat(null); setOwnedPaper(false);
       setError(null);
       setLocalCoverUrl(null);
       setShowCoverPicker(false);
@@ -305,6 +308,8 @@ export default function AddBookModal({
       user_id: user.id,
     };
 
+    if (readFormat) bookData.read_format = readFormat;
+    if (ownedPaper) bookData.owned_physical = true;
     if ((status === "reading" || status === "paused") && startDate) bookData.date_started = startDate;
     if (status === "completed") {
       if (startDate) bookData.date_started = startDate;
@@ -621,6 +626,8 @@ export default function AddBookModal({
           ))}
         </div>
       </div>
+
+      <BookSupportFields format={readFormat} onFormat={setReadFormat} owned={ownedPaper} onOwned={setOwnedPaper} />
 
       {/* Note — Terminé seulement */}
       {status === "completed" && (

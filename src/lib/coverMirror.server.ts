@@ -33,11 +33,11 @@ export function isMirrored(url: string | null | undefined): boolean {
   return !!url && url.includes(`/storage/v1/object/public/${BUCKET}/`);
 }
 
-export async function mirrorCover(url: string | null | undefined): Promise<string | null> {
+export async function mirrorCover(url: string | null | undefined, fixedPath?: string): Promise<string | null> {
   if (!url || !/^https?:\/\//i.test(url) || isMirrored(url)) return null;
   try {
     await ensureBucket();
-    const path = `${createHash("sha1").update(url).digest("hex")}.webp`;
+    const path = fixedPath ?? `${createHash("sha1").update(url).digest("hex")}.webp`;
     const pub = client().storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 
     const res = await fetch(url, {
@@ -58,4 +58,20 @@ export async function mirrorCover(url: string | null | undefined): Promise<strin
   } catch {
     return null;
   }
+}
+
+/** Couvertures de tomes déjà copiées pour une série MangaDex : { numéro de tome: adresse }. */
+export async function listVolumeCovers(mangadexId: string): Promise<Record<number, string>> {
+  await ensureBucket();
+  const out: Record<number, string> = {};
+  const { data } = await client().storage.from(BUCKET).list(`volumes/${mangadexId}`, { limit: 1000 });
+  for (const f of data ?? []) {
+    const n = Number(f.name.replace(/\.webp$/, ""));
+    if (Number.isFinite(n)) out[n] = client().storage.from(BUCKET).getPublicUrl(`volumes/${mangadexId}/${f.name}`).data.publicUrl;
+  }
+  return out;
+}
+
+export function volumeCoverPath(mangadexId: string, volume: number): string {
+  return `volumes/${mangadexId}/${volume}.webp`;
 }

@@ -15,6 +15,10 @@
     {
       "path": "/api/cron/manga-releases",
       "schedule": "0 17 * * *"
+    },
+    {
+      "path": "/api/cron/streak",
+      "schedule": "0 19 * * *"
     }
   ]
 }

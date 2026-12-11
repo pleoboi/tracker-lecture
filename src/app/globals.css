@@ -460,3 +460,52 @@ html.manga .manga-account .rounded-xl.border {
   border: 2px solid var(--color-ink);
   border-radius: 0.375rem;
 }
+
+/* ============================================================
+   ESSAIS D'IDENTITÉ — accent bleu + neutres plus contrastés (partie Livres uniquement).
+   Activés par html[data-accent] (voir AccentLab, développement seulement).
+   ============================================================ */
+html[data-accent]:not(.manga) {
+  --color-paper: #f2f3f7;
+  --color-card: #ffffff;
+  --color-cream: #ffffff;
+  --color-ink: #0b0c14;
+  --color-ink-2: #3a3d4d;
+  --color-muted: #7b7f92;
+  --color-line: #d8dbe6;
+  --color-input: #ffffff;
+}
+html[data-accent].dark:not(.manga) {
+  --color-paper: #090a10;
+  --color-card: #12141c;
+  --color-cream: #f4f5fa;
+  --color-ink: #f3f4f9;
+  --color-ink-2: #c3c6d4;
+  --color-muted: #868a9c;
+  --color-line: #262a38;
+  --color-input: #1a1d28;
+}
+html[data-accent="a"]:not(.manga) {
+  --color-violet: #0000ff;
+  --color-violet-soft: #e2e2ff;
+  --color-violet-deep: #0000d6;
+  --color-violet-light: #c6c6ff;
+}
+html[data-accent="a"].dark:not(.manga) {
+  --color-violet: #3b3bff;
+  --color-violet-soft: #14153d;
+  --color-violet-deep: #8e92ff;
+  --color-violet-light: #25285f;
+}
+html[data-accent="b"]:not(.manga) {
+  --color-violet: #1883ff;
+  --color-violet-soft: #deecff;
+  --color-violet-deep: #0a5fc9;
+  --color-violet-light: #bddbff;
+}
+html[data-accent="b"].dark:not(.manga) {
+  --color-violet: #1e8bff;
+  --color-violet-soft: #0e2440;
+  --color-violet-deep: #6cb4ff;
+  --color-violet-light: #1b3a5f;
+}

@@ -8,6 +8,7 @@ import { useAuth } from "../lib/auth-context";
 import { Modal, Button, FieldLabel, inputClass } from "./ui";
 import CoverPickerModal from "./CoverPickerModal";
 import { tagBookSeries } from "../lib/seriesTag";
+import BookSupportFields, { type ReadFormat } from "./BookSupportFields";
 
 export interface BookRef {
   title: string;
@@ -42,6 +43,8 @@ export default function AddToLibraryModal({
 }) {
   const { user } = useAuth();
   const [status, setStatus] = useState<Status>("to-read");
+  const [readFormat, setReadFormat] = useState<ReadFormat | null>(null);
+  const [ownedPaper, setOwnedPaper] = useState(false);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [pages, setPages] = useState("");
@@ -63,7 +66,7 @@ export default function AddToLibraryModal({
       setPages(book.pages ? String(book.pages) : "");
       setCurrentPage("");
       setProgressMode("pages");
-      setRating(0);
+      setRating(0); setReadFormat(null); setOwnedPaper(false);
       setCoverUrl(book.cover_url ?? null);
       setShowCoverPicker(false);
       setError(null);
@@ -127,6 +130,8 @@ export default function AddToLibraryModal({
       user_id: user.id,
     };
 
+    if (readFormat) bookData.read_format = readFormat;
+    if (ownedPaper) bookData.owned_physical = true;
     if (status === "reading" && startDate) bookData.date_started = startDate;
     if (status === "completed") {
       if (startDate) bookData.date_started = startDate;
@@ -211,6 +216,8 @@ export default function AddToLibraryModal({
               Couverture
             </button>
           </div>
+
+          <BookSupportFields format={readFormat} onFormat={setReadFormat} owned={ownedPaper} onOwned={setOwnedPaper} />
 
           {/* Statut */}
           <div>

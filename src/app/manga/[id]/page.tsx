@@ -22,6 +22,7 @@ import {
   type MangaStatus,
 } from "../../../lib/manga";
 import { MangaCover, InkProgress, StatusPicker, StarPicker, DemographicPicker, RatingTag } from "../../../components/manga/MangaUI";
+import MangaCollection from "../../../components/manga/MangaCollection";
 import MangaRatingChart from "../../../components/manga/MangaRatingChart";
 import Lightbox from "../../../components/Lightbox";
 import { MangaFavoriteCharacters } from "../../../components/manga/FavoriteCharacters";
@@ -385,36 +386,6 @@ export default function MangaDetailPage() {
           <div className="flex min-w-0 flex-col gap-3 border-t-2 border-line pt-5">
             <h2 className="font-serif text-lg text-ink">Statut</h2>
             <StatusPicker value={manga.status} onChange={changeStatus} />
-            {isOwn && (() => {
-              const owned = manga.owned_volumes ?? [];
-              const max = Math.max(manga.total_volumes ?? 0, manga.current_volume ?? 0, ...owned, 1);
-              const toggle = (n: number) => patch({ owned_volumes: owned.includes(n) ? owned.filter((x) => x !== n) : [...owned, n].sort((x, y) => x - y) });
-              return (
-                <div className="flex flex-col gap-2 border-t border-line pt-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10.5px] font-bold uppercase tracking-wide text-muted">Mes tomes en papier</span>
-                    <span className="nums text-[11.5px] font-semibold text-ink-2">{owned.length} / {max}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => toggle(n)}
-                        aria-pressed={owned.includes(n)}
-                        className={`nums h-8 min-w-8 rounded-[5px] border-2 px-1.5 text-[11.5px] font-bold ${owned.includes(n) ? "border-ink bg-ink text-card" : "border-line text-muted hover:border-ink hover:text-ink"}`}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex gap-3 text-[11.5px] font-semibold text-muted">
-                    <button type="button" onClick={() => patch({ owned_volumes: Array.from({ length: max }, (_, i) => i + 1) })} className="hover:text-ink">Tout cocher</button>
-                    <button type="button" onClick={() => patch({ owned_volumes: [] })} className="hover:text-ink">Tout décocher</button>
-                  </div>
-                </div>
-              );
-            })()}
             <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
               <span className="text-[10.5px] font-bold uppercase tracking-wide text-muted">Parution</span>
               {[
@@ -454,55 +425,13 @@ export default function MangaDetailPage() {
             />
             <p className="text-[11px] text-muted">Enregistré automatiquement.</p>
             <div className="border-t border-line pt-3">
-              <p className="mb-1.5 text-[10.5px] font-bold uppercase tracking-wide text-muted">Mes liens de lecture</p>
-              <div className="flex flex-col gap-2">
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11px] font-semibold text-ink-2">Chapitres</span>
-                  <input
-                    value={readUrl}
-                    onChange={(e) => { setReadUrl(e.target.value); setReadUrlMsg(null); }}
-                    onKeyDown={(e) => e.key === "Enter" && saveReadUrl()}
-                    placeholder={manga.latest_chapter_url ? "Vide : lien officiel du dernier chapitre" : "https://…/chapitre-{chapitre}"}
-                    className={inputClass}
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11px] font-semibold text-ink-2">Tomes</span>
-                  <input
-                    value={readUrlVolume}
-                    onChange={(e) => { setReadUrlVolume(e.target.value); setReadUrlMsg(null); }}
-                    onKeyDown={(e) => e.key === "Enter" && saveReadUrl()}
-                    placeholder="https://…/tome-{tome}"
-                    className={inputClass}
-                  />
-                </label>
-                <button
-                  onClick={saveReadUrl}
-                  disabled={!readUrlsChanged}
-                  className="self-end rounded-xl bg-ink px-4 py-2 text-[12px] font-bold text-paper disabled:opacity-30"
-                >
-                  Enregistrer
-                </button>
-              </div>
-              {readUrlMsg && (
-                <p className={`mt-1 text-[11.5px] font-bold ${readUrlMsg.ok ? "text-success" : "text-danger"}`}>{readUrlMsg.text}</p>
-              )}
-              {/* Aperçu : où mène le bouton « Lire » avec le lien tel qu'il est enregistré */}
-              {readTarget(manga) && (
-                <p className="mt-1.5 truncate text-[11.5px] text-ink-2">
-                  <span className="font-bold">{readTarget(manga)!.label}</span> → {readTarget(manga)!.url}
-                </p>
-              )}
-              <p className="mt-1 text-[11px] text-muted">
-                Mets {"{chapitre}"} ou {"{tome}"} à la place du numéro pour ouvrir directement le prochain à lire. Si tu remplis les deux, le bouton « Lire » prend
-                celui de l&apos;unité de ta dernière session (tomes ou chapitres). Un lien sans numéro ouvre toujours la même page (ton Drive…).
-              </p>
+              <MangaRatingChart logs={logs} title="Évaluation des notes" emptyHint="Note tes chapitres quand tu les logues : l'évolution de ta note apparaîtra ici." />
             </div>
           </div>
         </section>
       )}
 
-      <MangaRatingChart logs={logs} />
+      {isOwn && <MangaCollection manga={manga} onChange={(owned_volumes) => patch({ owned_volumes })} />}
 
       {/* Planches gardées depuis les sessions */}
       {logs.some((l) => l.panel_url) && (
@@ -566,6 +495,56 @@ export default function MangaDetailPage() {
           </div>
         )}
       </section>
+
+      {isOwn && (
+        <details className="group rounded-xl border-2 border-line bg-card px-4 py-3">
+          <summary className="cursor-pointer text-[13px] font-bold text-ink">Mes liens de lecture</summary>
+          <div className="mt-3">
+              <div className="flex flex-col gap-2">
+                <label className="flex flex-col gap-1">
+                  <span className="text-[11px] font-semibold text-ink-2">Chapitres</span>
+                  <input
+                    value={readUrl}
+                    onChange={(e) => { setReadUrl(e.target.value); setReadUrlMsg(null); }}
+                    onKeyDown={(e) => e.key === "Enter" && saveReadUrl()}
+                    placeholder={manga.latest_chapter_url ? "Vide : lien officiel du dernier chapitre" : "https://…/chapitre-{chapitre}"}
+                    className={inputClass}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[11px] font-semibold text-ink-2">Tomes</span>
+                  <input
+                    value={readUrlVolume}
+                    onChange={(e) => { setReadUrlVolume(e.target.value); setReadUrlMsg(null); }}
+                    onKeyDown={(e) => e.key === "Enter" && saveReadUrl()}
+                    placeholder="https://…/tome-{tome}"
+                    className={inputClass}
+                  />
+                </label>
+                <button
+                  onClick={saveReadUrl}
+                  disabled={!readUrlsChanged}
+                  className="self-end rounded-xl bg-ink px-4 py-2 text-[12px] font-bold text-paper disabled:opacity-30"
+                >
+                  Enregistrer
+                </button>
+              </div>
+              {readUrlMsg && (
+                <p className={`mt-1 text-[11.5px] font-bold ${readUrlMsg.ok ? "text-success" : "text-danger"}`}>{readUrlMsg.text}</p>
+              )}
+              {/* Aperçu : où mène le bouton « Lire » avec le lien tel qu'il est enregistré */}
+              {readTarget(manga) && (
+                <p className="mt-1.5 truncate text-[11.5px] text-ink-2">
+                  <span className="font-bold">{readTarget(manga)!.label}</span> → {readTarget(manga)!.url}
+                </p>
+              )}
+              <p className="mt-1 text-[11px] text-muted">
+                Mets {"{chapitre}"} ou {"{tome}"} à la place du numéro pour ouvrir directement le prochain à lire. Si tu remplis les deux, le bouton « Lire » prend
+                celui de l&apos;unité de ta dernière session (tomes ou chapitres). Un lien sans numéro ouvre toujours la même page (ton Drive…).
+              </p>
+          </div>
+        </details>
+      )}
 
       {isOwn && (
         <button onClick={deleteManga} className="self-center text-[12px] font-semibold text-muted hover:text-danger">

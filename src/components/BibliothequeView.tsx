@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "../lib/supabase";
 import type { Book } from "../lib/types";
 import { pct, isCompleted, isAbandoned } from "../lib/books";
+import { isRealGenre } from "../lib/genres";
 import { Cover, ProgressBar } from "./ui";
 import AddToLibraryModal from "./AddToLibraryModal";
 
@@ -81,13 +82,17 @@ export default function BibliothequeView({
   targetUserId,
   isOwn,
   persistState = false,
+  onlyOwned = false,
 }: {
   targetUserId: string;
   isOwn: boolean;
   /** Persistance filtres/scroll en sessionStorage — réservé à sa propre bibliothèque. */
   persistState?: boolean;
+  /** Étagère : seulement les livres possédés en papier (mêmes filtres, plus l'état du prêt). */
+  onlyOwned?: boolean;
 }) {
   const currentYear = new Date().getFullYear();
+  const KEY = onlyOwned ? "papier" : "biblio"; // la bibliothèque et l'étagère gardent chacune leurs filtres et leur position
 
   const [books, setBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
@@ -110,37 +115,40 @@ export default function BibliothequeView({
       .select("*")
       .eq("user_id", targetUserId)
       .then(({ data }) => {
-        setBooks((data as Book[]) || []);
+        const all = (data as Book[]) || [];
+        setBooks(onlyOwned ? all.filter((b) => b.owned_physical) : all);
         setLoading(false);
       });
-  }, [targetUserId]);
+  }, [targetUserId, onlyOwned]);
 
   // Persistance des filtres : ils survivent à la navigation (ex. clic sur une
   // couverture puis retour). Restauration au montage, sauvegarde à chaque changement.
-  const filtersRestored = useRef(false);
+  // « restored » : tant que les filtres enregistrés ne sont pas relus, on n'écrit rien (sinon les valeurs par défaut les écrasent)
+  const [restored, setRestored] = useState(false);
   useEffect(() => {
-    if (!persistState) { filtersRestored.current = true; return; }
+    if (!persistState) { setRestored(true); return; }
     try {
-      const saved = JSON.parse(sessionStorage.getItem("biblio-filters") || "{}");
+      const saved = JSON.parse(sessionStorage.getItem(`${KEY}-filters`) || "{}");
       if (typeof saved.query === "string") setQuery(saved.query);
       if (STATUS_OPTIONS.some((o) => o.value === saved.status)) setStatus(saved.status);
       if (Array.isArray(saved.genres) && saved.genres.every((g: unknown) => typeof g === "string")) setGenres(saved.genres);
       if (typeof saved.readYear === "string") setReadYear(saved.readYear);
+      if (typeof saved.paper === "string") setPaper(saved.paper);
       if (SORT_OPTIONS.some((o) => o.value === saved.sortKey)) setSortKey(saved.sortKey);
       if (saved.sortDir === "asc" || saved.sortDir === "desc") setSortDir(saved.sortDir);
     } catch { /* ignore */ }
-    filtersRestored.current = true;
+    setRestored(true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    if (!persistState || !filtersRestored.current) return;
+    if (!persistState || !restored) return;
     try {
       sessionStorage.setItem(
-        "biblio-filters",
-        JSON.stringify({ query, status, genres, readYear, sortKey, sortDir }),
+        `${KEY}-filters`,
+        JSON.stringify({ query, status, paper, genres, readYear, sortKey, sortDir }),
       );
     } catch { /* ignore */ }
-  }, [persistState, query, status, genres, readYear, sortKey, sortDir]);
+  }, [persistState, restored, query, status, paper, genres, readYear, sortKey, sortDir]);
 
   // Position de scroll : on la mémorise en continu, et on la restaure une fois la
   // grille rendue (au retour depuis une fiche livre, on revient au même endroit).
@@ -151,26 +159,27 @@ export default function BibliothequeView({
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
-        try { sessionStorage.setItem("biblio-scroll", String(window.scrollY)); } catch { /* ignore */ }
+        if (window.location.pathname === pagePath.current) { try { sessionStorage.setItem(`${KEY}-scroll`, String(window.scrollY)); } catch { /* ignore */ } }
       });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => { window.removeEventListener("scroll", onScroll); if (raf) cancelAnimationFrame(raf); };
   }, [persistState]);
 
+  const pagePath = useRef(typeof window !== "undefined" ? window.location.pathname : "");
   const scrollRestored = useRef(false);
   useEffect(() => {
     if (!persistState || loading || scrollRestored.current) return;
     scrollRestored.current = true;
     let y = 0;
-    try { y = Number(sessionStorage.getItem("biblio-scroll") || 0); } catch { /* ignore */ }
+    try { y = Number(sessionStorage.getItem(`${KEY}-scroll`) || 0); } catch { /* ignore */ }
     if (y > 0) requestAnimationFrame(() => window.scrollTo(0, y));
   }, [persistState, loading]);
 
   // Genres individuels présents dans la bibliothèque, avec le nombre de livres pour chacun.
   const availableGenres = useMemo(() => {
     const counts = new Map<string, number>();
-    books.forEach((b) => bookGenres(b).forEach((g) => counts.set(g, (counts.get(g) || 0) + 1)));
+    books.forEach((b) => bookGenres(b).filter(isRealGenre).forEach((g) => counts.set(g, (counts.get(g) || 0) + 1)));
     return [...counts.entries()]
       .sort((a, b) => a[0].localeCompare(b[0], "fr"))
       .map(([genre, count]) => ({ genre, count }));
@@ -212,6 +221,7 @@ export default function BibliothequeView({
       if (paper === "papier" && !b.owned_physical) return false;
       if (paper === "pas-papier" && b.owned_physical) return false;
       if (paper === "prete" && !b.lent_to) return false;
+      if (paper === "pas-prete" && b.lent_to) return false;
       // Genres (multi) : le livre doit posséder au moins un des genres sélectionnés.
       if (genres.length > 0) {
         const bg = bookGenres(b);
@@ -295,7 +305,17 @@ export default function BibliothequeView({
           onPick={(v) => setStatus(v as Status)}
         />
 
-        {isOwn && (
+        {isOwn && onlyOwned && (
+          <Dropdown
+            label="Prêt"
+            display={paper === "prete" ? "Prêtés" : paper === "pas-prete" ? "Chez moi" : "Prêt"}
+            options={[{ value: "tous", label: "Tous" }, { value: "prete", label: "Prêtés en ce moment" }, { value: "pas-prete", label: "Chez moi" }]}
+            isActive={(v) => v === paper}
+            onPick={(v) => setPaper(v)}
+          />
+        )}
+
+        {isOwn && !onlyOwned && (
           <Dropdown
             label="Papier"
             display={paper === "papier" ? "En papier" : paper === "pas-papier" ? "Pas en papier" : paper === "prete" ? "Prêtés" : "Papier"}
@@ -369,7 +389,7 @@ export default function BibliothequeView({
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
           {filtered.map((book) => (
-            <GridCard key={book.id} book={book} onAdd={!isOwn ? () => setAddTarget(book) : undefined} />
+            <GridCard key={book.id} book={book} onAdd={!isOwn ? () => setAddTarget(book) : undefined} onOpen={() => { if (persistState) { try { sessionStorage.setItem(`${KEY}-scroll`, String(window.scrollY)); } catch { /* ignore */ } } }} />
           ))}
         </div>
       )}
@@ -503,7 +523,7 @@ function Dropdown({
   );
 }
 
-function GridCard({ book, onAdd }: { book: Book; onAdd?: () => void }) {
+function GridCard({ book, onAdd, onOpen }: { book: Book; onAdd?: () => void; onOpen?: () => void }) {
   const p = pct(book);
   const done = isCompleted(book);
   const abandoned = isAbandoned(book);
@@ -512,6 +532,7 @@ function GridCard({ book, onAdd }: { book: Book; onAdd?: () => void }) {
     <div className="flex flex-col gap-1.5">
       <Link
         href={`/livre/${book.id}`}
+        onClick={onOpen}
         className="flex flex-col gap-2.5 rounded-2xl border border-line bg-card p-2.5 transition-colors hover:border-violet/50"
       >
         <Cover

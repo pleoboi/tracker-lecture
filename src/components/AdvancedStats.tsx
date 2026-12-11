@@ -80,7 +80,7 @@ export function GenreBreakdown({ books, onPick }: { books: Book[]; onPick?: Pick
   const missing = completed.filter((b) => !b.genre).length;
 
   // Genres à exclure (méta-catégories utilisées pour le donut Fiction/Non-Fiction)
-  const EXCLUDED = new Set(["fiction", "non-fiction", "nonfiction"]);
+  const EXCLUDED = new Set(["fiction", "non-fiction", "nonfiction", "roman"]);
 
   const genreMap = new Map<string, number>();
   completed.forEach((b) => {

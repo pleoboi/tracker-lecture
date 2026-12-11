@@ -25,6 +25,8 @@ export interface Book {
   series_number?: number | null;
   /** Exemplaire papier dans ma bibliothèque. */
   owned_physical?: boolean;
+  /** Support de lecture : papier, liseuse, application, audio, autre. */
+  read_format?: string | null;
   /** Prêté à (nom) depuis lent_at. */
   lent_to?: string | null;
   lent_at?: string | null;

@@ -17,6 +17,7 @@ import {
   type MangaLog,
   type MangaUnit,
 } from "../../lib/manga";
+import MangaPaperStats from "./MangaPaperStats";
 import { localISO, shiftDateISO } from "../../lib/books";
 import { computeStreaks } from "../../lib/mangaBadges";
 import { MangaCover, RatingTag } from "./MangaUI";
@@ -453,6 +454,8 @@ export default function MangaStatsView({ userId, isOwn }: { userId: string; isOw
               )}
             </section>
           </div>
+
+          {isOwn && <MangaPaperStats mangas={mangas} />}
 
           {/* Meilleurs chapitres, d'après les notes données en les loggant */}
           <section className="manga-panel flex min-w-0 flex-col gap-3 p-4">

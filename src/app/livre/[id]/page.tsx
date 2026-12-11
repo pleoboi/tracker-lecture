@@ -20,6 +20,8 @@ import RichTextEditor from "../../../components/RichTextEditor";
 import Lightbox from "../../../components/Lightbox";
 import { notifyUser } from "../../../lib/push.client";
 import { stripHtml } from "../../../lib/googleBooks";
+import { type ReadFormat } from "../../../components/BookSupportFields";
+import ReadSupportRow from "../../../components/ReadSupportRow";
 import DatePicker from "../../../components/DatePicker";
 import { tomeLabel } from "../../../lib/series";
 import { tagBookSeries } from "../../../lib/seriesTag";
@@ -852,21 +854,6 @@ export default function BookDetailPage() {
             )}
             <h1 className="font-serif text-2xl font-black text-ink md:text-[34px] md:leading-tight">{book.title}</h1>
             <p className="mt-1 text-sm text-ink-2 md:text-base">{book.author}</p>
-            {book.user_id === user?.id && (
-              <button
-                type="button"
-                onClick={async () => {
-                  const next = !book.owned_physical;
-                  setBook({ ...book, owned_physical: next });
-                  const { error } = await supabase.from("books").update({ owned_physical: next }).eq("id", book.id);
-                  if (error) setBook({ ...book, owned_physical: !next });
-                }}
-                aria-pressed={!!book.owned_physical}
-                className={`mt-2 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold transition-colors ${book.owned_physical ? "border-violet bg-violet-soft text-violet-deep" : "border-line text-muted hover:border-violet hover:text-violet-deep"}`}
-              >
-                {book.owned_physical ? "Dans ma bibliothèque (papier)" : "Je le possède en papier"}
-              </button>
-            )}
             {book.user_id === user?.id && book.owned_physical && (
               <div className="mt-2 flex flex-col items-start gap-2">
                 {book.lent_to ? (
@@ -1131,6 +1118,24 @@ export default function BookDetailPage() {
                   </button>
                 ))}
               </div>
+              {book.user_id === user?.id && (
+                <ReadSupportRow
+                  format={(book.read_format as ReadFormat | null) ?? null}
+                  onFormat={async (f) => {
+                    const prev = book.read_format ?? null;
+                    setBook({ ...book, read_format: f });
+                    const { error } = await supabase.from("books").update({ read_format: f }).eq("id", book.id);
+                    if (error) setBook({ ...book, read_format: prev });
+                  }}
+                  owned={!!book.owned_physical}
+                  onOwned={async (v) => {
+                    const prev = !!book.owned_physical;
+                    setBook({ ...book, owned_physical: v });
+                    const { error } = await supabase.from("books").update({ owned_physical: v }).eq("id", book.id);
+                    if (error) setBook({ ...book, owned_physical: prev });
+                  }}
+                />
+              )}
             </div>
           ) : (
             <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4">

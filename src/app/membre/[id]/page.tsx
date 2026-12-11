@@ -214,6 +214,7 @@ export default function MembrePage() {
   const SECTIONS: { label: string; href: string; count: number | null }[] = [
     { label: "Journal",      href: isOwn ? "/journal" : `/membre/${memberId}/journal`,           count: logs.length },
     { label: "Bibliothèque", href: isOwn ? "/bibliotheque" : `/membre/${memberId}/bibliotheque`,  count: books.length },
+    ...(isOwn ? [{ label: "Mon étagère", href: "/bibliotheque/papier", count: books.filter((b) => b.owned_physical).length }] : []),
     { label: "Statistiques", href: isOwn ? "/dashboard" : `/membre/${memberId}/statistiques`,     count: null },
     { label: "Galerie",      href: `/membre/${memberId}/galerie`,    count: logs.filter((l) => !!l.session_photo_url).length },
     { label: "Citations",    href: `/membre/${memberId}/citations`,  count: quotesCount },

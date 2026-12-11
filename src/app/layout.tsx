@@ -7,6 +7,7 @@ import GlobalBadgeChecker from "../components/GlobalBadgeChecker";
 import PushPermissionPrompt from "../components/PushPermissionPrompt";
 import ServiceWorkerRegistrar from "../components/ServiceWorkerRegistrar";
 import CookieBanner from "../components/CookieBanner";
+import AccentLab from "../components/AccentLab";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -84,6 +85,7 @@ export default function RootLayout({
           <ServiceWorkerRegistrar />
         </AuthProvider>
         <CookieBanner />
+        <AccentLab />
       </body>
     </html>
   );

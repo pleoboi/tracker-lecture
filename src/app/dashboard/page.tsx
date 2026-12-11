@@ -16,6 +16,8 @@ import {
 import { DateRangePicker, buildRange, DEFAULT_RANGE, type DateRange } from "../../components/DateRangePicker";
 import PodiumModal from "../../components/PodiumModal";
 import ReadingStreak from "../../components/ReadingStreak";
+import PaperStats from "../../components/PaperStats";
+import SupportStats from "../../components/SupportStats";
 import BookSheet, { BOOK_PANEL, type SheetState } from "../../components/BookSheet";
 import WrappedStory, { IconGlyph } from "../../components/WrappedStory";
 import { getMonthlyWrapped, type WrappedStats } from "../../lib/wrapped";
@@ -464,7 +466,7 @@ export default function DashboardPage() {
             <StatCard label="Journée record" value={String(recordDay)} unit="pages" accent="var(--color-ink)" />
           </div>
 
-          <ReadingStreak dates={logs.map((l) => l.date)} />
+          <ReadingStreak dates={logs.map((l) => l.date)} logs={logs} books={books} />
 
           <div className="grid gap-4 md:grid-cols-2">
             <ObjectiveChart key={`pages-${selectedFriendId ?? "solo"}`} title="Pages lues" type="area" data={chartPagesData}
@@ -578,6 +580,7 @@ export default function DashboardPage() {
 
           <RatingsChart counts={ratingCounts} average={ratingAvg} total={ratedCount}
             onBarClick={(i) => pick(`Notés ${((i + 1) / 2).toFixed(1).replace(".", ",")} / 5`, books.filter((b) => (b.rating ?? 0) > 0 && Math.min(9, Math.max(0, Math.round((b.rating ?? 0) * 2) - 1)) === i))} />
+          <PaperStats books={books} onPick={pick} />
 
           {showDeepAnalysis ? (
             <>
@@ -591,6 +594,7 @@ export default function DashboardPage() {
               <GenreBreakdown books={booksInRange} onPick={pick} />
 
               <FictionDonut books={booksInRange} onPick={pick} />
+              <SupportStats books={booksInRange} onPick={pick} />
               <PageCountHistogram books={booksInRange} onPick={pick} />
 
               <AuthorDeepDive books={booksInRange} onPick={pick} />

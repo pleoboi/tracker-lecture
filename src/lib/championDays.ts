@@ -37,3 +37,20 @@ export function computeChampionDays(rows: ChampionLogRow[], userId: string): num
   }
   return count;
 }
+
+/** Nombre de jours « champion du jour » de chaque membre (même règle que computeChampionDays). */
+export function computeChampionRanking(rows: ChampionLogRow[]): Map<string, number> {
+  const dateMap = new Map<string, Map<string, number>>();
+  rows.forEach(({ date, user_id, pages_read }) => {
+    if (!dateMap.has(date)) dateMap.set(date, new Map());
+    const m = dateMap.get(date)!;
+    m.set(user_id, (m.get(user_id) || 0) + pages_read);
+  });
+  const wins = new Map<string, number>();
+  for (const userMap of dateMap.values()) {
+    const maxPages = Math.max(...userMap.values());
+    if (maxPages <= 0) continue;
+    for (const [uid, pages] of userMap) if (pages >= maxPages) wins.set(uid, (wins.get(uid) ?? 0) + 1);
+  }
+  return wins;
+}

@@ -6,6 +6,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth-context";
 import { championScope } from "../lib/championScope";
 import { Snowfall } from "./ChampionProposals";
+import { ChampionRankingList } from "./ChampionRankingModal";
 
 interface PodiumEntry {
   userId: string;
@@ -63,6 +64,7 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
   const [podium, setPodium] = useState<PodiumEntry[]>([]);
   const [me, setMe] = useState<{ rank: number; total: number; entry: PodiumEntry } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<"day" | "all">("day");
   const { user } = useAuth();
 
   useEffect(() => {
@@ -149,8 +151,8 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
           <div className="relative flex items-start justify-between gap-3">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#4a76b8]">Classement</p>
-              <h2 className="font-serif text-xl font-black text-[#17325c]">Podium du jour</h2>
-              <p className="text-[11px] capitalize text-[#5f7fa8]">{formattedDate}</p>
+              <h2 className="font-serif text-xl font-black text-[#17325c]">{tab === "day" ? "Podium du jour" : "Tous les temps"}</h2>
+              <p className="text-[11px] capitalize text-[#5f7fa8]">{tab === "day" ? formattedDate : "Jours de champion de chaque membre"}</p>
             </div>
             <button
               onClick={onClose}
@@ -163,6 +165,17 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
         </div>
 
         <div className="p-5 pt-3">
+          <div className="mb-4 flex gap-6 border-b border-line">
+            {(["day", "all"] as const).map((t) => (
+              <button key={t} type="button" onClick={() => setTab(t)} className={`-mb-px border-b-2 pb-2 text-[13px] font-semibold transition-colors ${tab === t ? "border-violet text-ink" : "border-transparent text-muted hover:text-ink"}`}>
+                {t === "day" ? "Du jour" : "Tous les temps"}
+              </button>
+            ))}
+          </div>
+          {tab === "all" ? (
+            <ChampionRankingList onNavigate={onClose} />
+          ) : (
+          <>
           {/* Navigation de date */}
           <div className="mb-5 flex items-center gap-2 rounded-xl border border-line bg-card px-2 py-1.5">
             <button onClick={() => setDate(shiftDate(date, -1))} className="px-2 text-base font-bold text-muted hover:text-ink">
@@ -250,6 +263,8 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
                 )}
               </div>
             </>
+          )}
+          </>
           )}
         </div>
       </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
+import MangaShelf from "../../../../../components/manga/MangaShelf";
 import Link from "next/link";
 import { useAuth } from "../../../../../lib/auth-context";
 import { supabase } from "../../../../../lib/supabase";
@@ -27,7 +28,7 @@ export default function MangaMemberLibraryPage() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<MangaStatus | "all">("all");
   const [search, setSearch] = useState("");
-  const [paper, setPaper] = useState<"all" | "some" | "none" | "missing">("all");
+  const [paper, setPaper] = useState<"all" | "some" | "complete" | "none" | "missing">("all");
 
   useEffect(() => {
     let cancelled = false;
@@ -56,6 +57,7 @@ export default function MangaMemberLibraryPage() {
     const own = m.owned_volumes?.length ?? 0;
     if (paper === "some" && own === 0) return false;
     if (paper === "none" && own > 0) return false;
+    if (paper === "complete" && !(m.total_volumes != null && own >= m.total_volumes)) return false;
     if (paper === "missing" && !(own > 0 && m.total_volumes != null && own < m.total_volumes)) return false;
     const q = search.trim().toLowerCase();
     return !q || m.title.toLowerCase().includes(q) || (m.author ?? "").toLowerCase().includes(q);
@@ -100,7 +102,7 @@ export default function MangaMemberLibraryPage() {
           </div>
           {isOwn && (
             <div className="-mx-5 flex gap-1.5 overflow-x-auto px-5 md:mx-0 md:px-0">
-              {([["all", "Papier : tout"], ["some", "J'ai des tomes"], ["none", "Aucun tome"], ["missing", "Collection incomplète"]] as const).map(([v, label]) => (
+              {([["all", "Papier : tout"], ["some", "J'ai des tomes"], ["complete", "Collection complète"], ["none", "Aucun tome"], ["missing", "Collection incomplète"]] as const).map(([v, label]) => (
                 <button
                   key={v}
                   onClick={() => setPaper(v)}
@@ -111,6 +113,9 @@ export default function MangaMemberLibraryPage() {
               ))}
             </div>
           )}
+          {isOwn && shown.length > 0 && (paper === "some" || paper === "complete" || paper === "missing") ? (
+            <MangaShelf mangas={shown} />
+          ) : (
           <div className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4 md:grid-cols-6">
             {shown.map((m) => (
               <Link key={m.id} href={`/manga/${m.id}`} className="group flex min-w-0 flex-col gap-1.5">
@@ -130,6 +135,7 @@ export default function MangaMemberLibraryPage() {
               </Link>
             ))}
           </div>
+          )}
           {shown.length === 0 && <p className="py-6 text-center text-sm text-muted">Aucune série ne correspond.</p>}
         </>
       )}

@@ -1,12 +1,16 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import type { Book } from "../lib/types";
+import ReadingCalendar from "./ReadingCalendar";
 import { computeStreaks } from "../lib/mangaBadges";
 import { localISO, shiftDateISO } from "../lib/books";
 import { BOOK_PANEL } from "./BookSheet";
 
 /** Série de jours de lecture : jours d'affilée, record et 14 derniers jours (même bloc que côté manga). */
-export default function ReadingStreak({ dates, isOwn = true }: { dates: string[]; isOwn?: boolean }) {
+export default function ReadingStreak({ dates, isOwn = true, logs, books }: { dates: string[]; isOwn?: boolean; logs?: { date: string; book_id: number }[]; books?: Book[] }) {
+  const [calOpen, setCalOpen] = useState(false);
+  const hasCal = !!logs && !!books;
   const streaks = useMemo(() => computeStreaks(dates, localISO()), [dates]);
   const lastDays = useMemo(() => {
     const read = new Set(dates);
@@ -21,7 +25,11 @@ export default function ReadingStreak({ dates, isOwn = true }: { dates: string[]
   const { current, best, readToday } = streaks;
 
   return (
-    <section className={`flex min-w-0 flex-col gap-3 p-4 ${BOOK_PANEL}`}>
+    <>
+    <section
+      className={`flex min-w-0 flex-col gap-3 p-4 ${BOOK_PANEL} ${hasCal ? "cursor-pointer transition-transform active:scale-[0.99]" : ""}`}
+      {...(hasCal ? { role: "button", tabIndex: 0, onClick: () => setCalOpen(true), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") setCalOpen(true); } } : {})}
+    >
       <div className="flex items-center gap-3.5">
         <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-ink/70 ${current > 0 ? "bg-violet text-cream" : "bg-card text-muted"}`}>
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
@@ -65,6 +73,9 @@ export default function ReadingStreak({ dates, isOwn = true }: { dates: string[]
               : "Lis quelques pages aujourd'hui pour lancer une série."}
         </p>
       )}
+      {hasCal && <p className="text-[11px] font-semibold text-violet-deep">Voir mon calendrier →</p>}
     </section>
+    {hasCal && <ReadingCalendar open={calOpen} onClose={() => setCalOpen(false)} logs={logs!} books={books!} />}
+    </>
   );
 }

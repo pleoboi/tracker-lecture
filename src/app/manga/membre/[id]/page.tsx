@@ -250,6 +250,7 @@ export default function MangaMemberPage() {
 
   const SECTIONS: { label: string; href: string; count: number | null }[] = [
     { label: isOwn ? "Toutes mes séries" : "Mangathèque", href: `/manga/membre/${memberId}/bibliotheque`, count: mangas.length },
+    ...(isOwn ? [{ label: "Mon étagère", href: "/manga/etagere", count: mangas.reduce((n, m) => n + (m.owned_volumes?.length ?? 0), 0) }] : []),
     { label: "Dernières sessions", href: `/manga/membre/${memberId}/sessions`, count: null },
     { label: "Statistiques", href: isOwn ? "/manga/stats" : `/manga/membre/${memberId}/stats`, count: null },
     { label: "Badges", href: `/manga/membre/${memberId}/badges`, count: badgeRows.length },

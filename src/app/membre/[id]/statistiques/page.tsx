@@ -17,6 +17,9 @@ import {
   PublicationTimeline,
 } from "../../../../components/AdvancedStats";
 import BookSheet, { type SheetState } from "../../../../components/BookSheet";
+import PaperStats from "../../../../components/PaperStats";
+import ChampionRankingModal from "../../../../components/ChampionRankingModal";
+import SupportStats from "../../../../components/SupportStats";
 import ReadingStreak from "../../../../components/ReadingStreak";
 import MemberSectionHeader from "../../../../components/MemberSectionHeader";
 import { fetchAllReadingLogsForChampionDays, computeChampionDays } from "../../../../lib/championDays";
@@ -36,6 +39,7 @@ export default function MemberStatistiquesPage() {
   const [books, setBooks] = useState<Book[]>([]);
   const [logs, setLogs] = useState<ReadingLog[]>([]);
   const [championDays, setChampionDays] = useState(0);
+  const [showRanking, setShowRanking] = useState(false);
   const [sessionPhotos, setSessionPhotos] = useState<{ url: string; date: string; bookTitle: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [sheet, setSheet] = useState<SheetState>(null);
@@ -110,10 +114,13 @@ export default function MemberStatistiquesPage() {
         <div className="py-24 text-center text-xs font-medium uppercase tracking-wider text-muted">Chargement…</div>
       ) : (
         <>
+          <ChampionRankingModal open={showRanking} onClose={() => setShowRanking(false)} />
           {/* Champion du jour */}
           {championDays > 0 && (
-            <div
-              className="relative overflow-hidden rounded-2xl p-4 shadow-md"
+            <button
+              type="button"
+              onClick={() => setShowRanking(true)}
+              className="relative block w-full overflow-hidden rounded-2xl p-4 text-left shadow-md transition-transform active:scale-[0.99]"
               style={{ background: "linear-gradient(135deg, #7c3aed 0%, #6d28d9 55%, #4f46e5 100%)" }}
             >
               <div className="pointer-events-none absolute -right-6 -top-6 h-28 w-28 rounded-full bg-white/10" />
@@ -140,17 +147,20 @@ export default function MemberStatistiquesPage() {
                 <div className="shrink-0 text-right">
                   <p className="font-serif text-2xl font-black text-yellow-200">{championDays}</p>
                   <p className="text-[10.5px] font-medium text-white/60">{championDays > 1 ? "jours" : "jour"}</p>
+                  <p className="mt-0.5 text-[9.5px] text-white/50">Classement →</p>
                 </div>
               </div>
-            </div>
+            </button>
           )}
 
-          <ReadingStreak dates={logs.map((l) => l.date)} isOwn={isOwn} />
+          <ReadingStreak dates={logs.map((l) => l.date)} isOwn={isOwn} logs={logs} books={books} />
 
           {/* Histogramme des notes */}
           {ratedCount > 0 && (
             <RatingsChart counts={ratingCounts} average={ratingAvg} total={ratedCount} />
           )}
+
+          {isOwn && <PaperStats books={books} onPick={pick} />}
 
           {/* Pages / mois */}
           {totalPages > 0 && (
@@ -174,6 +184,7 @@ export default function MemberStatistiquesPage() {
             <>
               <GenreBreakdown books={books} onPick={pick} />
               <FictionDonut books={books} onPick={pick} />
+              {isOwn && <SupportStats books={books} onPick={pick} />}
               <PageCountHistogram books={books} onPick={pick} />
               <AuthorDeepDive books={books} onPick={pick} />
               <CriticalDivergence books={books} onPick={pick} />

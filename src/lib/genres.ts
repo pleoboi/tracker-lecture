@@ -115,3 +115,7 @@ export function normalizeGenres(raw: string | string[] | null | undefined, opts:
   const list = [...set].sort((a, b) => (order.get(a) ?? 99) - (order.get(b) ?? 99));
   return { genre: list.join(", "), fiction, review };
 }
+
+/** « Roman », « Fiction » et « Non-Fiction » sont des étiquettes de forme, pas des genres : on ne les compte pas dans les graphiques et filtres de genres. */
+export const META_GENRES = new Set(["roman", "fiction", "non-fiction", "nonfiction"]);
+export const isRealGenre = (g: string): boolean => !META_GENRES.has(g.trim().toLowerCase());
