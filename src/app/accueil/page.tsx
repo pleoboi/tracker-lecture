@@ -163,9 +163,11 @@ export default function AccueilPage() {
     setLoading(false);
   }, [userId]);
 
+  const clubLoadedOnce = useRef(false);
   const loadClub = useCallback(async () => {
     if (!userId) return;
-    setActivityLoading(true);
+    // Écran d'attente seulement la toute première fois : ensuite l'activité reste affichée pendant la mise à jour
+    if (!clubLoadedOnce.current) setActivityLoading(true);
 
     const todayStr = todayISO();
     const yesterdayStr = shiftISO(-1);
@@ -373,6 +375,7 @@ export default function AccueilPage() {
       .slice(0, 20);
 
     setActivity(allEvents);
+    clubLoadedOnce.current = true;
     setActivityLoading(false);
 
     // Fetch likes for real logs (start events have negative ids)
@@ -755,9 +758,6 @@ export default function AccueilPage() {
   return (
     <div
       className="flex flex-col gap-7 pt-4"
-      onTouchStart={onTouchStart}
-      onTouchMove={onTouchMove}
-      onTouchEnd={onTouchEnd}
     >
       {/* Pull-to-refresh indicator */}
       <div

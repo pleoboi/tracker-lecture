@@ -465,7 +465,7 @@ html.manga .manga-account .rounded-xl.border {
    ESSAIS D'IDENTITÉ — accent bleu + neutres plus contrastés (partie Livres uniquement).
    Activés par html[data-accent] (voir AccentLab, développement seulement).
    ============================================================ */
-html[data-accent]:not(.manga) {
+html:is([data-accent="a"], [data-accent="b"]):not(.manga) {
   --color-paper: #f2f3f7;
   --color-card: #ffffff;
   --color-cream: #ffffff;
@@ -475,15 +475,16 @@ html[data-accent]:not(.manga) {
   --color-line: #d8dbe6;
   --color-input: #ffffff;
 }
-html[data-accent].dark:not(.manga) {
-  --color-paper: #090a10;
-  --color-card: #12141c;
+html.dark:is([data-accent="a"], [data-accent="b"]):not(.manga) {
+  /* Gris foncé plutôt que noir : les cartes se détachent du fond, ce qui donne de la profondeur sans trancher */
+  --color-paper: #1b1c22;
+  --color-card: #25262e;
   --color-cream: #f4f5fa;
-  --color-ink: #f3f4f9;
-  --color-ink-2: #c3c6d4;
-  --color-muted: #868a9c;
-  --color-line: #262a38;
-  --color-input: #1a1d28;
+  --color-ink: #eceef5;
+  --color-ink-2: #c1c4d1;
+  --color-muted: #8b8e9e;
+  --color-line: #35363f;
+  --color-input: #2d2e37;
 }
 html[data-accent="a"]:not(.manga) {
   --color-violet: #0000ff;
@@ -492,10 +493,10 @@ html[data-accent="a"]:not(.manga) {
   --color-violet-light: #c6c6ff;
 }
 html[data-accent="a"].dark:not(.manga) {
-  --color-violet: #3b3bff;
-  --color-violet-soft: #14153d;
-  --color-violet-deep: #8e92ff;
-  --color-violet-light: #25285f;
+  --color-violet: #3d3dff;
+  --color-violet-soft: #26274f;
+  --color-violet-deep: #9a9eff;
+  --color-violet-light: #35376b;
 }
 html[data-accent="b"]:not(.manga) {
   --color-violet: #1883ff;
@@ -509,3 +510,72 @@ html[data-accent="b"].dark:not(.manga) {
   --color-violet-deep: #6cb4ff;
   --color-violet-light: #1b3a5f;
 }
+html[data-accent="c"]:not(.manga) {
+  /* Couleurs du nouveau logo : dégradé #4f4090 (haut) > #6378b1 > #77c5e1 (bas) */
+  --logo-grad: linear-gradient(160deg, #4f4090 0%, #6378b1 52%, #77c5e1 100%);
+  --color-violet: #5b58a8;
+  --color-violet-soft: #e6e9f7;
+  --color-violet-deep: #4f4090;
+  --color-violet-light: #c9d7ef;
+}
+html[data-accent="c"].dark:not(.manga) {
+  --logo-grad: linear-gradient(160deg, #4f4090 0%, #4f6aa8 55%, #4f9bc0 100%);
+  --color-violet: #7f8fd0;
+  --color-violet-soft: #232748;
+  --color-violet-deep: #a9c4ee;
+  --color-violet-light: #31416b;
+}
+/* Les aplats violets (boutons, pastilles, barres) prennent le dégradé du logo */
+html[data-accent="c"]:not(.manga) .bg-violet,
+html[data-accent="c"]:not(.manga) .hover\:bg-violet-deep:hover {
+  background-image: var(--logo-grad);
+}
+html[data-accent="c"]:not(.manga) .text-violet-deep {
+  color: #4f4090;
+}
+html[data-accent="c"].dark:not(.manga) .text-violet-deep {
+  color: #a9c4ee;
+}
+
+/* ── Écran de lancement ─────────────────────────────────────────────────── */
+#swena-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #4d3d8a 0%, #7664b4 55%, #a99bd9 100%);
+  transition: opacity 0.5s ease, visibility 0.5s;
+  /* Sécurité : si le script ne se charge pas, l'écran s'efface quand même */
+  animation: swena-splash-fallback 0.01s 8s forwards;
+}
+#swena-splash.hide { opacity: 0; visibility: hidden; }
+html.manga #swena-splash { background: #0d0d0f; }
+html.manga #swena-splash .swena-splash-cloud { fill: #e11d2e; }
+.swena-splash-lock { display: flex; align-items: center; }
+.swena-splash-cloud { width: 118px; height: 90px; flex: none; transform-origin: center; animation: swena-cloud-in 0.7s cubic-bezier(0.2, 1.2, 0.3, 1) both; }
+/* les étincelles apparaissent l'une après l'autre au-dessus du nuage */
+.swena-splash-cloud path:not(:first-child) { transform-box: fill-box; transform-origin: center; animation: swena-spark 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.swena-splash-cloud .s1 { animation-delay: 0.35s; }
+.swena-splash-cloud .s2 { animation-delay: 0.5s; }
+.swena-splash-cloud .s3 { animation-delay: 0.65s; }
+/* le nom se déplie à droite : le nuage glisse vers la gauche pour lui faire de la place */
+.swena-splash-word {
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-weight: 700;
+  font-size: 46px;
+  letter-spacing: -0.02em;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: 0;
+  opacity: 0;
+  margin-left: 0;
+  animation: swena-word 0.8s 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+@keyframes swena-cloud-in { from { opacity: 0; transform: scale(0.55) translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes swena-spark { from { opacity: 0; transform: scale(0) rotate(-60deg); } to { opacity: 1; transform: none; } }
+@keyframes swena-word { from { max-width: 0; opacity: 0; margin-left: 0; } to { max-width: 220px; opacity: 1; margin-left: 14px; } }
+@keyframes swena-splash-fallback { to { opacity: 0; visibility: hidden; } }
+html, body { overscroll-behavior-y: contain; }

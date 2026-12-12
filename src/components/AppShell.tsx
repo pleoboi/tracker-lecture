@@ -1,11 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Activity, Fragment, useCallback, useLayoutEffect, useRef, useState, useEffect, type ComponentType } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "../lib/auth-context";
 import ChatPopup, { ChatButton } from "./ChatPopup";
-import { supabase } from "../lib/supabase";
+import { supabase, clearDataCache } from "../lib/supabase";
+import PullToRefresh from "./PullToRefresh";
 import type { Book } from "../lib/types";
 import GuidedTour from "./GuidedTour";
 import WhatsNewModal from "./WhatsNewModal";
@@ -538,9 +540,44 @@ function BottomNav({ pathname, onPlus, userId, manga }: { pathname: string; onPl
 }
 
 // ── AppShell ───────────────────────────────────────────────────────────────
+/**
+ * Écrans principaux gardés en vie : une fois ouverts, ils restent montés (cachés) quand on change d'onglet.
+ * En revenant dessus, rien ne se recharge : même contenu, même position de défilement.
+ */
+const TAB_SCREENS: Record<string, ComponentType> = {
+  "/accueil": dynamic(() => import("../app/accueil/page"), { ssr: false }),
+  "/bibliotheque": dynamic(() => import("../app/bibliotheque/page"), { ssr: false }),
+  "/communaute": dynamic(() => import("../app/communaute/page"), { ssr: false }),
+  "/dashboard": dynamic(() => import("../app/dashboard/page"), { ssr: false }),
+  "/manga": dynamic(() => import("../app/manga/page"), { ssr: false }),
+  "/manga/communaute": dynamic(() => import("../app/manga/communaute/page"), { ssr: false }),
+  "/manga/stats": dynamic(() => import("../app/manga/stats/page"), { ssr: false }),
+};
+
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  // « Tirer pour actualiser » : on vide le cache des lectures et on remonte la page, qui recharge ses données
+  const [refreshKey, setRefreshKey] = useState(0);
+  const openedTabs = useRef(new Set<string>());
+  if (TAB_SCREENS[pathname]) openedTabs.current.add(pathname);
+  // Chaque écran garde sa position de défilement
+  const scrolls = useRef(new Map<string, number>());
+  const lastPath = useRef(pathname);
+  useEffect(() => {
+    const onScroll = () => { if (TAB_SCREENS[lastPath.current] && window.location.pathname === lastPath.current) scrolls.current.set(lastPath.current, window.scrollY); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  useLayoutEffect(() => {
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    if (!TAB_SCREENS[pathname]) return;
+    const y = scrolls.current.get(pathname) ?? 0;
+    const t = setTimeout(() => window.scrollTo(0, y), 0);
+    return () => clearTimeout(t);
+  }, [pathname]);
+  const refreshAll = useCallback(() => { clearDataCache(); setRefreshKey((k) => k + 1); window.dispatchEvent(new Event("swena-refresh")); }, []);
   const { user } = useAuth();
 
   // Univers non activé sur le compte (lien partagé, notification...) : on renvoie
@@ -1078,8 +1115,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       />
 
       <main className="mx-auto w-full max-w-2xl px-5 pb-32 pt-3 md:max-w-6xl md:px-10 md:pb-12 md:pt-6">
-        {children}
+        {[...openedTabs.current].map((path) => {
+          const Screen = TAB_SCREENS[path];
+          return (
+            <Activity key={`${path}-${refreshKey}`} mode={path === pathname ? "visible" : "hidden"}>
+              <Screen />
+            </Activity>
+          );
+        })}
+        {!TAB_SCREENS[pathname] && <Fragment key={refreshKey}>{children}</Fragment>}
       </main>
+      <PullToRefresh onRefresh={refreshAll} />
 
       <ChatPopup />
 

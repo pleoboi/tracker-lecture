@@ -72,21 +72,28 @@ export async function POST(req: NextRequest) {
   const to = process.env.FEEDBACK_TO_EMAIL || "swena.contact@gmail.com";
   if (key && to) {
     const html = feedbackHtml({ kind, name, email: user.email, message, page, ua, images: links, when: new Date() });
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: process.env.FEEDBACK_FROM_EMAIL || "Swena <onboarding@resend.dev>",
-        to: [to],
-        subject: `[Swena] ${feedbackSubject(kind, name)}`,
-        text: `${KINDS[kind]} de ${name}\n\n${message}\n\n${page}`,
-        html,
-        attachments,
-        ...(user.email ? { reply_to: user.email } : {}),
-      }),
-    }).catch(() => null);
+    const send = (withReply: boolean) =>
+      fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          from: process.env.FEEDBACK_FROM_EMAIL || "Swena <onboarding@resend.dev>",
+          to: [to],
+          subject: `[Swena] ${feedbackSubject(kind, name)}`,
+          text: `${KINDS[kind]} de ${name}${user.email ? ` (${user.email})` : ""}\n\n${message}\n\n${page}`,
+          html,
+          attachments,
+          ...(withReply && user.email ? { reply_to: user.email } : {}),
+        }),
+      }).catch(() => null);
+    // Un deuxième essai sans adresse de réponse si Resend refuse le premier envoi
+    let res = await send(true);
+    if (!res?.ok) {
+      console.error("[feedback] Resend (1er essai):", res?.status, await res?.text().catch(() => ""));
+      res = await send(false);
+    }
     emailed = !!res?.ok;
-    if (res && !res.ok) console.error("[feedback] Resend:", res.status, await res.text().catch(() => ""));
+    if (res && !res.ok) console.error("[feedback] Resend (2e essai):", res.status, await res.text().catch(() => ""));
   }
 
   if (dbError && !emailed) return NextResponse.json({ error: "Impossible d'envoyer ton retour pour l'instant." }, { status: 500 });

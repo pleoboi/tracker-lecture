@@ -44,6 +44,16 @@ export default function MangaPage() {
     const synced = await syncVolumesFromLogs(ms).catch(() => ms);
     if (synced !== ms) setMangas(synced);
     setLoading(false);
+    // Séries lues au chapitre sans tome renseigné : le serveur retrouve le tome qui contient ce chapitre
+    const todo = synced.filter((m) => m.status === "reading" && m.current_chapter > 0 && !m.current_volume);
+    const stamp = todo.map((m) => `${m.id}:${m.current_chapter}`).join(",");
+    if (todo.length && sessionStorage.getItem("swena-resolve-volume") !== stamp) {
+      sessionStorage.setItem("swena-resolve-volume", stamp);
+      fetch("/api/manga/resolve-volume", { method: "POST" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then(async (res) => { if (res?.fixed) setMangas(await fetchMyMangas(user.id)); })
+        .catch(() => {});
+    }
   }, [user]);
 
   // Vérifie les nouveaux chapitres des séries en cours de parution (MangaDex,

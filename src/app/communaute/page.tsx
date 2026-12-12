@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useCallback } from "react";
 import { canonicalBook } from "@/lib/canonicalBook";
 import { titleLike } from "@/lib/bookMatch";
 import Link from "next/link";
@@ -161,9 +161,10 @@ export default function CommunautePage() {
   const [selectedNextRead, setSelectedNextRead] = useState<NextReadItem | null>(null);
   const [addNextRead, setAddNextRead] = useState<BookRef | null>(null);
 
+  const loadedOnce = useRef(false);
   const load = useCallback(async () => {
     if (!user?.id) return;
-    setLoading(true);
+    if (!loadedOnce.current) setLoading(true);
 
     const { data: memberships } = await supabase
       .from("book_club_members")
@@ -206,6 +207,7 @@ export default function CommunautePage() {
       setInvites([]);
     }
 
+    loadedOnce.current = true;
     setLoading(false);
 
     // Activité de lecture des membres suivis.

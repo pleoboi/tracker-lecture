@@ -181,6 +181,13 @@ export default function AddMangaModal({
     }
     // Descriptif Wikipédia en arrière-plan, la série est déjà ajoutée
     if (created) enrichMangaSummary(created).catch(() => {});
+    // Série ajoutée à un chapitre : le tome correspondant est retrouvé automatiquement
+    if (status === "reading" && (toInt(startChapter) ?? 0) > 0 && !(toInt(startVolume) ?? 0)) {
+      fetch("/api/manga/resolve-volume", { method: "POST" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((res) => { if (res?.fixed) window.dispatchEvent(new Event("mangas-updated")); })
+        .catch(() => {});
+    }
     onAdded(`« ${draft.title.trim()} » ajouté à ta mangathèque`);
   };
 

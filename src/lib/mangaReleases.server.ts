@@ -221,7 +221,7 @@ async function wikipediaVolumeRanges(title: string): Promise<VolRange[] | null> 
       const out: VolRange[] = [];
       for (const block of text.split(/\{\{Graphic novel list/i).slice(1)) {
         const vn = Number(block.match(/VolumeNumber\s*=\s*([\d.]+)/i)?.[1]);
-        const n = (block.match(/\{\{Nihongo/g) ?? []).length;
+        const n = (block.match(/\{\{\s*Nihongo/gi) ?? []).length;
         if (!Number.isFinite(vn) || !n) continue;
         cum += n;
         out.push({ volume: vn, last: cum });

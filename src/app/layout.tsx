@@ -7,6 +7,7 @@ import GlobalBadgeChecker from "../components/GlobalBadgeChecker";
 import PushPermissionPrompt from "../components/PushPermissionPrompt";
 import ServiceWorkerRegistrar from "../components/ServiceWorkerRegistrar";
 import CookieBanner from "../components/CookieBanner";
+import Splash from "../components/Splash";
 import AccentLab from "../components/AccentLab";
 
 const inter = Inter({
@@ -79,6 +80,7 @@ export default function RootLayout({
       </head>
       <body className="bg-paper text-ink">
         <AuthProvider>
+          <Splash />
           <AppShell>{children}</AppShell>
           <GlobalBadgeChecker />
           <PushPermissionPrompt />
