@@ -9,6 +9,14 @@ const UA = "Swena/1.0 (tracker de lecture perso)";
 const norm = (s: string) =>
   s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
 
+/** Wikipédia refuse (429) les requêtes trop rapprochées : on réessaie une fois après une pause. */
+async function wfetch(url: string, init: RequestInit): Promise<Response> {
+  const r = await fetch(url, init);
+  if (r.status !== 429) return r;
+  await new Promise((ok) => setTimeout(ok, 1500));
+  return fetch(url, init);
+}
+
 const MANGA_RE = /\b(manga|manhwa|manhua|webtoon|s[eé]rie de romans web|bande dessin[eé]e)\b/i;
 const SYNOPSIS_RE = /^(synopsis|r[eé]sum[eé]|histoire|intrigue|sc[eé]nario)$/i;
 
@@ -38,7 +46,7 @@ async function fromWikipedia(title: string): Promise<{ summary: string; url: str
     format: "json",
     utf8: "1",
   });
-  const res = await fetch(`https://fr.wikipedia.org/w/api.php?${search}`, { headers: { "User-Agent": UA }, cache: "no-store" });
+  const res = await wfetch(`https://fr.wikipedia.org/w/api.php?${search}`, { headers: { "User-Agent": UA }, cache: "no-store" });
   if (!res.ok) return null;
   const json = await res.json();
   const pages = Object.values(json?.query?.pages ?? {}) as { title: string; index: number; extract?: string }[];
@@ -53,7 +61,26 @@ async function fromWikipedia(title: string): Promise<{ summary: string; url: str
   });
   const page = candidates.find((p) => /\(manga\)/i.test(p.title)) ?? candidates[0];
   if (!page?.extract) return null;
+  return fromPage(page as { title: string; extract: string });
+}
 
+/** Page Wikipédia FR de la série d'après Wikidata, qui relie l'identifiant de la série à sa page (titres romaji, anglais...). */
+async function fromWikidata(anilistId: number): Promise<{ summary: string; url: string } | null> {
+  const q = `SELECT ?t WHERE { ?i wdt:P8731 "${anilistId}" . ?a schema:about ?i ; schema:isPartOf <https://fr.wikipedia.org/> ; schema:name ?t . }`;
+  const r = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(q)}`, { headers: { "User-Agent": UA, Accept: "application/sparql-results+json" }, cache: "no-store", signal: AbortSignal.timeout(10000) });
+  if (!r.ok) return null;
+  const title = ((await r.json())?.results?.bindings ?? [])[0]?.t?.value as string | undefined;
+  if (!title) return null;
+  const p = new URLSearchParams({ action: "query", titles: title, prop: "extracts", exintro: "1", explaintext: "1", format: "json", utf8: "1", redirects: "1" });
+  const res = await wfetch(`https://fr.wikipedia.org/w/api.php?${p}`, { headers: { "User-Agent": UA }, cache: "no-store" });
+  if (!res.ok) return null;
+  const page = Object.values((await res.json())?.query?.pages ?? {})[0] as { title: string; extract?: string } | undefined;
+  if (!page?.extract) return null;
+  return fromPage(page as { title: string; extract: string });
+}
+
+/** Intro + début du synopsis d'une page Wikipédia FR. */
+async function fromPage(page: { title: string; extract: string }): Promise<{ summary: string; url: string }> {
   const intro = clip(cleanIntro(page.extract.split("\n")[0]), 420);
 
   // Début de la section Synopsis (l'histoire), quand elle existe
@@ -67,7 +94,7 @@ async function fromWikipedia(title: string): Promise<{ summary: string; url: str
     format: "json",
     utf8: "1",
   });
-  const res2 = await fetch(`https://fr.wikipedia.org/w/api.php?${full}`, { headers: { "User-Agent": UA }, cache: "no-store" });
+  const res2 = await wfetch(`https://fr.wikipedia.org/w/api.php?${full}`, { headers: { "User-Agent": UA }, cache: "no-store" });
   if (res2.ok) {
     const j2 = await res2.json();
     const text = (Object.values(j2?.query?.pages ?? {})[0] as { extract?: string } | undefined)?.extract ?? "";
@@ -111,7 +138,12 @@ export async function GET(req: Request) {
   if (!title) return NextResponse.json({ error: "Titre manquant" }, { status: 400 });
 
   try {
-    const wiki = await fromWikipedia(title);
+    // Romaji à voyelles doublées (« Haikyuu!! ») : Wikipédia écrit les voyelles longues avec un macron (« Haikyū!! »)
+    const macron = title.replace(/uu/gi, "ū").replace(/o[ou]/gi, "ō");
+    const wiki =
+      (await fromWikipedia(title)) ??
+      (macron !== title ? await fromWikipedia(macron) : null) ??
+      (anilistId ? await fromWikidata(anilistId).catch(() => null) : null);
     if (wiki) return NextResponse.json({ ...wiki, source: "Wikipédia" });
     if (anilistId) {
       const al = await fromAniList(anilistId);

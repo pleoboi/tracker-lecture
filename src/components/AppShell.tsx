@@ -1086,7 +1086,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // Le bouton + agit sur l'univers affiché
   const actionItems = manga
     ? [
-        { onClick: () => { setShowActionMenu(false); setShowAddManga(true); }, title: "Ajouter un manga", sub: "Rechercher sur AniList ou saisir", icon: "M12 5v14M5 12h14" },
+        { onClick: () => { setShowActionMenu(false); setShowAddManga(true); }, title: "Ajouter un manga", sub: "Rechercher une série ou la saisir", icon: "M12 5v14M5 12h14" },
         { onClick: () => { setShowActionMenu(false); setShowLogManga(true); }, title: "Noter ma lecture", sub: "Chapitres ou tomes", icon: "M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z" },
       ]
     : [

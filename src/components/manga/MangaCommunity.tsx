@@ -95,13 +95,12 @@ export default function MangaCommunity({ mangaId, title, anilistId }: { mangaId:
   const avg = rated.length ? rated.reduce((n, e) => n + e.rating!, 0) / rated.length : 0;
   const count = (s: string) => entries.filter((e) => e.status === s).length;
   const withNotes = useMemo(() => entries.filter((e) => e.notes && plain(e.notes).length > 0), [entries]);
-  const nothingExternal = !ext?.anilist && !ext?.mal;
+  const nothingExternal = !ext?.mal;
 
   if (entries.length === 0 && nothingExternal) return null;
 
   const tiles: { label: string; value: string; sub: string }[] = [];
   if (rated.length) tiles.push({ label: "Swena", value: fmt(avg), sub: `${rated.length} lecteur${rated.length > 1 ? "s" : ""}` });
-  if (ext?.anilist) tiles.push({ label: "AniList", value: fmt(ext.anilist.score / 20), sub: `${ext.anilist.score} %` });
   if (ext?.mal) tiles.push({ label: "MyAnimeList", value: fmt(ext.mal.score / 2), sub: `${fmt(ext.mal.score)} / 10${ext.mal.votes ? ` · ${ext.mal.votes >= 1000 ? `${Math.round(ext.mal.votes / 1000)} k` : ext.mal.votes} votes` : ""}` });
 
   const progress = (e: Entry) => {

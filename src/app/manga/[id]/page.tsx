@@ -96,7 +96,7 @@ export default function MangaDetailPage() {
     const res = await enrichMangaSummary(target);
     setEnriching(false);
     if (res) setManga((m) => (m ? { ...m, ...res } : m));
-    else setEnrichMsg("Aucun descriptif trouvé sur Wikipédia ni AniList. Tu peux l'écrire toi-même.");
+    else setEnrichMsg("Aucun descriptif trouvé. Tu peux l'écrire toi-même.");
   }, []);
 
   useEffect(() => {
@@ -361,7 +361,7 @@ export default function MangaDetailPage() {
                     {summaryExpanded ? "Réduire" : "Lire la suite"}
                   </button>
                 ) : <span />}
-                {manga.summary_source && (
+                {manga.summary_source && !/anilist/i.test(manga.summary_source) && (
                   <span className="text-[11px] text-muted">
                     Source :{" "}
                     {manga.summary_url ? (

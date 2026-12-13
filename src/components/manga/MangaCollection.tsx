@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { Manga } from "../../lib/manga";
+import { releasedVolumes, type Manga } from "../../lib/manga";
 
 /**
  * Ma collection papier d'une série : une couverture par tome (celle de l'édition, quand elle est connue),
@@ -13,9 +13,9 @@ export default function MangaCollection({ manga, onChange }: { manga: Manga; onC
   // Série en cours sans nombre de tomes connu : on propose jusqu'au tome suivant celui qu'on possède ou lit
   const base = Math.max(known ?? 0, manga.current_volume ?? 0, ...owned, 1);
   // Nombre de tomes inconnu : on affiche jusqu'au dernier tome paru d'après MangaDex (gardé en mémoire sur l'appareil)
-  const cacheKey = `swena-vcovers-${manga.id}`;
+  const cacheKey = `swena-vcovers2-${manga.id}`;
   const [apiMax, setApiMax] = useState(0);
-  const max = known ?? Math.max(base + 1, apiMax);
+  const max = known ?? Math.max(base + 1, apiMax, releasedVolumes(manga) ?? 0);
   const volumes = useMemo(() => Array.from({ length: max }, (_, i) => i + 1), [max]);
   const [covers, setCovers] = useState<Record<string, string>>({});
   const [loadingCovers, setLoadingCovers] = useState(true);
@@ -42,7 +42,7 @@ export default function MangaCollection({ manga, onChange }: { manga: Manga; onC
         const raw = localStorage.getItem(cacheKey);
         const c = raw ? (JSON.parse(raw) as { t: number; covers: Record<string, string>; max: number; done?: number }) : null;
         // Cache récent et qui couvre la liste affichée : pas besoin de redemander
-        if (c && Date.now() - c.t < 3 * 24 * 3600 * 1000 && (c.done ?? 0) >= max) {
+        if (c && Date.now() - c.t < 3 * 24 * 3600 * 1000 && (c.done ?? 0) >= max && Object.keys(c.covers ?? {}).length > 0) {
           setLoadingCovers(false);
           return;
         }

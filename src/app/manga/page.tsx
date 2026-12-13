@@ -35,6 +35,7 @@ export default function MangaPage() {
   const [showAdd, setShowAdd] = useState(false);
   const [logFor, setLogFor] = useState<number | null | undefined>(undefined);
   const [toast, setToast] = useState<string | null>(null);
+  const [tomeCovers, setTomeCovers] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -88,6 +89,34 @@ export default function MangaPage() {
   };
 
   const reading = mangas.filter((m) => m.status === "reading");
+  // Couverture du tome en cours (celle de la série en attendant ou si elle n'existe pas)
+  const tomeOf = (m: Manga) => Math.max(1, m.current_volume ?? 0);
+  const coverOf = (m: Manga) => tomeCovers[`${m.id}-${tomeOf(m)}`] ?? m.cover_url;
+  const tomeKey = reading.map((m) => `${m.id}-${tomeOf(m)}`).join(",");
+  useEffect(() => {
+    if (!tomeKey) return;
+    const CACHE = "swena-home-tomes";
+    let cached: Record<string, string> = {};
+    try { cached = JSON.parse(localStorage.getItem(CACHE) ?? "{}"); } catch { /* pas de cache */ }
+    setTomeCovers(cached);
+    const missing = tomeKey.split(",").filter((k) => !cached[k]);
+    if (!missing.length) return;
+    let alive = true;
+    fetch("/api/manga/volume-covers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: missing.map((k) => { const [mangaId, volume] = k.split("-").map(Number); return { mangaId, volume }; }) }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { covers?: Record<string, string> } | null) => {
+        if (!alive || !d?.covers) return;
+        const merged = { ...cached, ...d.covers };
+        setTomeCovers(merged);
+        try { localStorage.setItem(CACHE, JSON.stringify(merged)); } catch { /* stockage plein */ }
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [tomeKey]);
   // Séries en cours de lecture avec des chapitres sortis pas encore lus
   const newChapters = reading
     .filter((m) => { const rs = releaseState(m); return rs && rs.behind > 0 && m.current_chapter > 0; })
@@ -148,7 +177,7 @@ export default function MangaPage() {
                   const target = readTarget(m);
                   return (
                     <div key={m.id} className="manga-panel flex min-w-0 items-center gap-3 p-3">
-                      <MangaCover id={m.id} title={m.title} coverUrl={m.cover_url} className="h-20 w-14" />
+                      <MangaCover id={m.id} title={m.title} coverUrl={coverOf(m)} className="h-20 w-14" />
                       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <p className="truncate text-[14px] font-bold text-ink">{m.title}</p>
                         <p className="text-[12.5px] font-bold text-violet-deep">
@@ -186,7 +215,7 @@ export default function MangaPage() {
                   return (
                     <div key={m.id} className="manga-panel flex min-w-0 gap-2.5 p-2.5">
                       <Link href={`/manga/${m.id}`}>
-                        <MangaCover id={m.id} title={m.title} coverUrl={m.cover_url} className="h-[84px] w-14" />
+                        <MangaCover id={m.id} title={m.title} coverUrl={coverOf(m)} className="h-[84px] w-14" />
                       </Link>
                       <div className="flex min-w-0 flex-1 flex-col gap-1">
                         <Link href={`/manga/${m.id}`} className="truncate text-[13.5px] font-bold text-ink hover:underline">

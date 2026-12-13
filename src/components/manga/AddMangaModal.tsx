@@ -120,7 +120,7 @@ export default function AddMangaModal({
       try {
         setResults(await searchAniList(q, ctrl.signal));
       } catch (e) {
-        if ((e as Error).name !== "AbortError") setSearchError("Recherche AniList indisponible. Tu peux saisir la série à la main.");
+        if ((e as Error).name !== "AbortError") setSearchError("Recherche indisponible. Tu peux saisir la série à la main.");
       } finally {
         if (!ctrl.signal.aborted) setSearching(false);
       }
@@ -214,7 +214,7 @@ export default function AddMangaModal({
             placeholder="One Piece, Vagabond, Solo Leveling…"
             className={inputClass}
           />
-          <p className="text-[11px] text-muted">Recherche sur AniList (titres en romaji ou en anglais).</p>
+          <p className="text-[11px] text-muted">Recherche par titre (en romaji ou en anglais).</p>
 
           {searching && <p className="py-4 text-center text-xs text-muted">Recherche…</p>}
           {searchError && <p className="text-xs text-danger">{searchError}</p>}

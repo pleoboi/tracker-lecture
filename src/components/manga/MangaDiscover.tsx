@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../lib/auth-context";
 import { MangaCover } from "./MangaUI";
@@ -12,11 +13,33 @@ const FORMAT: Record<string, string> = { MANGA: "Manga", ONE_SHOT: "One-shot" };
 
 type Card = { id: number; title: string; cover: string | null; score: number | null; note?: string; chapters?: number | null; volumes?: number | null; genres?: string[]; format?: string | null; year?: number | null };
 
-/** Carte d'un manga à découvrir : note AniList, lien vers la fiche, ajout direct en « à lire ». */
-function DiscoverCard({ c, added, onAdd, rank }: { c: Card; added: boolean; onAdd: (c: Card) => void; rank?: number }) {
+/** Les fiches Swena des séries affichées : la sienne si on l'a, sinon celle d'un autre membre. */
+function useSwenaPages(ids: number[]) {
+  const { user } = useAuth();
+  const [pages, setPages] = useState<Map<number, number>>(new Map());
+  const key = ids.join(",");
+  useEffect(() => {
+    if (!ids.length) return;
+    let alive = true;
+    supabase.from("mangas").select("id, anilist_id, user_id").in("anilist_id", ids).limit(3000).then(({ data }) => {
+      const m = new Map<number, number>();
+      ((data ?? []) as { id: number; anilist_id: number; user_id: string }[]).forEach((r) => {
+        if (!m.has(r.anilist_id) || r.user_id === user?.id) m.set(r.anilist_id, r.id);
+      });
+      if (alive) setPages(m);
+    });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, user?.id]);
+  return pages;
+}
+
+/** Carte d'un manga à découvrir : note, lien vers sa fiche Swena, ajout direct en « à lire ». */
+function DiscoverCard({ c, added, onAdd, rank, href }: { c: Card; added: boolean; onAdd: (c: Card) => void; rank?: number; href?: string }) {
   return (
     <div className="flex w-[112px] shrink-0 flex-col gap-1.5">
-      <a href={`https://anilist.co/manga/${c.id}`} target="_blank" rel="noopener noreferrer" className="group relative block">
+      {href ? (
+        <Link href={href} className="group relative block">
         <MangaCover id={c.id} title={c.title} coverUrl={c.cover} className="aspect-[2/3] h-auto w-full transition-transform group-hover:-translate-y-0.5" />
         {rank != null && (
           <span className="nums absolute left-1 top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-ink bg-card px-1 text-[10px] font-bold leading-none text-ink">{rank}</span>
@@ -24,7 +47,18 @@ function DiscoverCard({ c, added, onAdd, rank }: { c: Card; added: boolean; onAd
         {c.score != null && (
           <span className="nums absolute bottom-1 right-1 rounded-[4px] border-2 border-ink bg-card px-1 py-0.5 text-[10.5px] font-bold leading-none text-ink">{fmt(c.score / 20)}</span>
         )}
-      </a>
+        </Link>
+      ) : (
+        <div className="group relative block">
+        <MangaCover id={c.id} title={c.title} coverUrl={c.cover} className="aspect-[2/3] h-auto w-full transition-transform group-hover:-translate-y-0.5" />
+        {rank != null && (
+          <span className="nums absolute left-1 top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-ink bg-card px-1 text-[10px] font-bold leading-none text-ink">{rank}</span>
+        )}
+        {c.score != null && (
+          <span className="nums absolute bottom-1 right-1 rounded-[4px] border-2 border-ink bg-card px-1 py-0.5 text-[10.5px] font-bold leading-none text-ink">{fmt(c.score / 20)}</span>
+        )}
+        </div>
+      )}
       <p className="line-clamp-2 text-[11.5px] font-bold leading-tight text-ink">{c.title}</p>
       <p className="line-clamp-2 min-h-[22px] text-[10px] leading-tight text-muted">
         {c.note ?? [c.format ? FORMAT[c.format] ?? c.format : null, c.year, c.volumes ? `${c.volumes} tomes` : c.chapters ? `${c.chapters} ch.` : null].filter(Boolean).join(" · ")}
@@ -103,6 +137,7 @@ export function TopMangas() {
     return all ? list : list.slice(0, 12);
   }, [items, owned, genre, all]);
 
+  const pages = useSwenaPages(shown.map((m) => m.id));
   if (items && items.length === 0) return null;
 
   const toCard = (m: TopManga): Card => ({ id: m.id, title: m.title, cover: m.cover, score: m.score, chapters: m.chapters, volumes: m.volumes, genres: m.genres, format: m.format, year: m.year });
@@ -111,7 +146,7 @@ export function TopMangas() {
     <section className="flex flex-col gap-3">
       <div>
         <h2 className="font-serif text-xl text-ink">Les tops mangas à lire</h2>
-        <p className="text-[11.5px] text-muted">Les mieux notés sur AniList, sans ceux que tu as déjà dans ta mangathèque</p>
+        <p className="text-[11.5px] text-muted">Les mieux notés par les lecteurs de manga, sans ceux que tu as déjà dans ta mangathèque</p>
       </div>
       <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {genres.map((g) => (
@@ -125,7 +160,7 @@ export function TopMangas() {
       ) : (
         <div className={all ? "grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4 md:grid-cols-6" : "-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"}>
           {shown.map((m, i) => (
-            <TopCard key={m.id} c={toCard(m)} rank={i + 1} owned={owned.has(m.id)} add={add} />
+            <TopCard key={m.id} c={toCard(m)} rank={i + 1} owned={owned.has(m.id)} add={add} page={pages.get(m.id)} />
           ))}
         </div>
       )}
@@ -136,9 +171,9 @@ export function TopMangas() {
   );
 }
 
-function TopCard({ c, rank, owned, add }: { c: Card; rank?: number; owned: boolean; add: (c: Card) => Promise<boolean> }) {
+function TopCard({ c, rank, owned, add, page }: { c: Card; rank?: number; owned: boolean; add: (c: Card) => Promise<boolean>; page?: number }) {
   const [done, setDone] = useState(false);
-  return <DiscoverCard c={c} rank={rank} added={owned || done} onAdd={async (x) => { if (await add(x)) setDone(true); }} />;
+  return <DiscoverCard c={c} rank={rank} href={page ? `/manga/${page}` : undefined} added={owned || done} onAdd={async (x) => { if (await add(x)) setDone(true); }} />;
 }
 
 /** « Si tu as aimé X, tu aimeras Y » : ce qu'ont aussi aimé les membres de Swena qui ont aimé la même série, complété par les recommandations d'AniList. */
@@ -146,6 +181,7 @@ export function LikedBecause() {
   const { userId, owned, liked, add } = useLibrary();
   const [sel, setSel] = useState<number | null>(null);
   const [cards, setCards] = useState<Card[] | null>(null);
+  const likedPages = useSwenaPages((cards ?? []).map((c) => c.id));
 
   useEffect(() => { if (sel == null && liked.length) setSel(liked[0].anilist_id); }, [liked, sel]);
 
@@ -175,7 +211,7 @@ export function LikedBecause() {
       al.forEach((a) => {
         const e = out.get(a.id);
         if (e) { e.score = a.score; e.rank += 5; return; }
-        out.set(a.id, { id: a.id, title: a.title, cover: a.cover, score: a.score, note: "Recommandé par les lecteurs d'AniList", rank: Math.min(a.votes, 900) });
+        out.set(a.id, { id: a.id, title: a.title, cover: a.cover, score: a.score, note: "Recommandé par les lecteurs de manga", rank: Math.min(a.votes, 900) });
       });
       const list = [...out.values()].filter((c) => !owned.has(c.id)).sort((a, b) => b.rank - a.rank).slice(0, 10);
       if (alive) setCards(list);
@@ -205,7 +241,7 @@ export function LikedBecause() {
         <>
           <p className="text-[12.5px] font-semibold text-ink-2">Parce que tu as aimé <span className="text-ink">{selTitle}</span></p>
           <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {cards.map((c) => <TopCard key={c.id} c={c} owned={owned.has(c.id)} add={add} />)}
+            {cards.map((c) => <TopCard key={c.id} c={c} owned={owned.has(c.id)} add={add} page={likedPages.get(c.id)} />)}
           </div>
         </>
       )}
