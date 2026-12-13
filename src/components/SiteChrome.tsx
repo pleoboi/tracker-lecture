@@ -22,10 +22,10 @@ const navLink =
 /** En-tête des pages publiques (hors connexion) : logo, menu, connexion / inscription. */
 export function SiteHeader({ current }: { current?: "login" | "register" | "faq" | "home" }) {
   return (
-    <header className="sticky top-0 z-50 border-b border-line bg-paper">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3 md:px-10">
+    <header className="sticky top-0 z-50 border-b border-line bg-paper" style={{ paddingTop: "var(--sat)" }}>
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 min-[420px]:px-5 md:gap-4 md:px-10">
         <Link href="/" aria-label="Swena, accueil" className="shrink-0">
-          <SwenaWordmark className="h-7 w-auto md:h-8" />
+          <SwenaWordmark className="h-[22px] w-auto min-[380px]:h-6 min-[420px]:h-7 md:h-8" />
         </Link>
 
         <nav aria-label="Menu principal" className="hidden items-center gap-1 md:flex">
@@ -37,7 +37,7 @@ export function SiteHeader({ current }: { current?: "login" | "register" | "faq"
         <div className="flex items-center gap-1.5 md:gap-2">
           <Link
             href="/login"
-            className={`whitespace-nowrap rounded-xl px-2.5 py-2 text-[12.5px] font-medium md:px-3.5 md:text-[13px] transition-colors duration-[140ms] hover:bg-card hover:text-ink ${
+            className={`whitespace-nowrap rounded-xl px-2 py-2 text-[12.5px] font-medium min-[380px]:px-2.5 md:px-3.5 md:text-[13px] transition-colors duration-[140ms] hover:bg-card hover:text-ink ${
               current === "login" ? "bg-card text-ink" : "text-ink-2"
             }`}
           >
@@ -45,7 +45,7 @@ export function SiteHeader({ current }: { current?: "login" | "register" | "faq"
           </Link>
           <Link
             href="/register"
-            className={`whitespace-nowrap rounded-xl px-3 py-2 text-[12.5px] font-semibold md:px-3.5 md:text-[13px] transition-[opacity,transform] duration-[140ms] hover:opacity-85 active:scale-[0.97] ${
+            className={`whitespace-nowrap rounded-xl px-2.5 py-2 text-[12.5px] font-semibold min-[380px]:px-3 md:px-3.5 md:text-[13px] transition-[opacity,transform] duration-[140ms] hover:opacity-85 active:scale-[0.97] ${
               current === "register" ? "bg-violet-deep text-cream" : "bg-violet text-cream"
             }`}
           >

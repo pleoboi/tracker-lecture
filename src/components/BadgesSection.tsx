@@ -626,7 +626,7 @@ export function BadgesHub({ memberId, currentUserId, onClose, embedded }: {
       {!embedded && (
         <div
           className="flex items-center justify-between border-b border-line px-5 pb-4"
-          style={{ paddingTop: "max(env(safe-area-inset-top), 1rem)" }}
+          style={{ paddingTop: "max(var(--sat), 1rem)" }}
         >
           <button onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-full bg-input text-muted transition-colors hover:text-ink">

@@ -1142,7 +1142,7 @@ export default function WrappedStory({
         {/* ── Chrome interactif de la story — jamais capturé dans l'export ── */}
 
         {/* Barres de progression */}
-        <div className="absolute inset-x-0 top-0 z-20 flex gap-1.5 px-3 pt-3" style={{ paddingTop: "max(env(safe-area-inset-top), 0.75rem)" }}>
+        <div className="absolute inset-x-0 top-0 z-20 flex gap-1.5 px-3 pt-3" style={{ paddingTop: "max(var(--sat), 0.75rem)" }}>
           {slides.map((_, i) => (
             <div key={i} className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/25">
               <div
@@ -1162,7 +1162,7 @@ export default function WrappedStory({
           onClick={onClose}
           aria-label="Fermer"
           className="absolute right-3 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-white/10 text-sm text-white backdrop-blur-sm"
-          style={{ top: "max(env(safe-area-inset-top), 0.75rem)", marginTop: "1.1rem" }}
+          style={{ top: "max(var(--sat), 0.75rem)", marginTop: "1.1rem" }}
         >
           ✕
         </button>

@@ -39,7 +39,7 @@ export default function Lightbox({
       <button
         onClick={onClose}
         aria-label="Fermer"
-        className="absolute right-4 top-[calc(1rem+env(safe-area-inset-top))] flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-lg text-white backdrop-blur-sm transition-colors hover:bg-white/20"
+        className="absolute right-4 top-[calc(1rem+var(--sat))] flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-lg text-white backdrop-blur-sm transition-colors hover:bg-white/20"
       >
         ✕
       </button>

@@ -76,7 +76,7 @@ export default function ReadingCalendar({ open, onClose, logs, books }: { open: 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex justify-center bg-paper">
       <div className="animate-fadeIn flex h-full w-full max-w-2xl flex-col">
-        <div className="flex shrink-0 items-center justify-between px-3 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+        <div className="flex shrink-0 items-center justify-between px-3 pb-2 pt-[calc(0.75rem+var(--sat))]">
           <h2 className="font-serif text-2xl font-black text-ink">Mes lectures</h2>
           <button onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-card text-ink-2 hover:text-ink" aria-label="Fermer">✕</button>
         </div>

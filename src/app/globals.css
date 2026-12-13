@@ -577,15 +577,7 @@ html.manga #swena-splash .swena-splash-cloud { fill: #e11d2e; }
 @keyframes swena-word { from { max-width: 0; opacity: 0; margin-left: 0; } to { max-width: 220px; opacity: 1; margin-left: 14px; } }
 @keyframes swena-splash-fallback { to { opacity: 0; visibility: hidden; } }
 html, body { overscroll-behavior-y: contain; }
-/* Bande pleine sous la barre d'état (iPhone installé) : rien ne peut y apparaître flou ni bloquer les boutons du haut */
-body::before {
-  content: "";
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: env(safe-area-inset-top, 0px);
-  background: var(--color-paper);
-  z-index: 55;
-  pointer-events: none;
-}
+/* Hauteur de la barre d'état (heure, batterie). Depuis iOS 26, Safari affiche aussi la page
+   dessous : chaque en-tête réserve lui-même cette place (padding), au lieu d'un bandeau posé
+   par-dessus qui cachait l'en-tête de la page publique. Variable unique : simulable en test. */
+:root { --sat: env(safe-area-inset-top, 0px); }

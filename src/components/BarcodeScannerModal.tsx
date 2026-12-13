@@ -83,7 +83,7 @@ export default function BarcodeScannerModal({
 
   return createPortal(
     <div className="fixed inset-0 z-[70] flex flex-col bg-black [touch-action:none]">
-      <div className="flex items-center justify-between px-4 pb-3 pt-[max(env(safe-area-inset-top),1rem)]">
+      <div className="flex items-center justify-between px-4 pb-3 pt-[max(var(--sat),1rem)]">
         <p className="text-[13px] font-semibold text-white/90">Scanner un livre</p>
         <button
           onClick={onClose}

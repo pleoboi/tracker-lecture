@@ -68,7 +68,7 @@ export default function PullToRefresh({ onRefresh }: { onRefresh: () => void | P
   if (y <= 0 && !busy) return null;
   const ready = pull >= THRESHOLD;
   return (
-    <div className="pointer-events-none fixed inset-x-0 z-[60] flex justify-center md:hidden" style={{ top: "calc(env(safe-area-inset-top) + 8px)", transform: `translateY(${Math.min(y, 64) - 40}px)`, transition: pull ? "none" : "transform 0.25s ease" }}>
+    <div className="pointer-events-none fixed inset-x-0 z-[60] flex justify-center md:hidden" style={{ top: "calc(var(--sat) + 8px)", transform: `translateY(${Math.min(y, 64) - 40}px)`, transition: pull ? "none" : "transform 0.25s ease" }}>
       <div className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-card shadow-lg">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={`text-violet ${busy ? "animate-spin" : ""}`} style={busy ? undefined : { transform: `rotate(${Math.min(pull / THRESHOLD, 1) * 270}deg)`, opacity: ready ? 1 : 0.5 + Math.min(pull / THRESHOLD, 1) * 0.5 }}>
           <path d="M21 12a9 9 0 1 1-3-6.7" />
