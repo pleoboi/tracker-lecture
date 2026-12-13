@@ -311,7 +311,7 @@ export function ObjectiveChart({
                 tickCount={4}
                 tickFormatter={(v: number) => v === 0 ? "" : String(Math.round(v))}
               />
-              <Tooltip cursor={{ stroke: "#d8cfe6" }} content={(p) => <ChartTooltip {...p} unit={unit} />} />
+              <Tooltip cursor={{ stroke: "var(--color-violet-light)" }} content={(p) => <ChartTooltip {...p} unit={unit} />} />
               {objective !== null && <ReferenceLine y={objective} stroke={color} strokeDasharray="4 4" strokeOpacity={0.65} />}
               <Area
                 type="monotone"
@@ -378,7 +378,7 @@ export function ObjectiveChart({
               tickCount={4}
               tickFormatter={(v: number) => v === 0 ? "" : String(Math.round(v))}
             />
-            <Tooltip cursor={{ fill: "rgba(139,121,190,0.08)" }} content={(p) => <ChartTooltip {...p} unit={unit} />} />
+            <Tooltip cursor={{ fill: "rgba(114,63,209,0.08)" }} content={(p) => <ChartTooltip {...p} unit={unit} />} />
             {objective !== null && <ReferenceLine y={objective} stroke={color} strokeDasharray="4 4" strokeOpacity={0.65} />}
             <Bar dataKey="value" radius={[5, 5, 0, 0]} maxBarSize={20}>
               {data.map((_, i) => (

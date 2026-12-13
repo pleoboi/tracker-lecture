@@ -570,7 +570,7 @@ export default function CommunautePage() {
       <header className="flex items-center justify-between gap-3">
         <div>
           <h1 className="font-serif text-3xl font-black text-ink">Communauté</h1>
-          <p className="mt-0.5 text-[12.5px] text-muted">Book clubs et lectures partagées</p>
+          <p className="mt-0.5 font-serif text-[14px] italic text-ink-2">Des histoires à vivre ensemble.</p>
           {/* Raccourci vers la Communauté manga (habillage manga fixe, hors thème) */}
           <Link
             href="/manga/communaute"

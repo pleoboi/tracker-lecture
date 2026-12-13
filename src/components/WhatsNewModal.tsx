@@ -34,7 +34,7 @@ export default function WhatsNewModal({
 
   return createPortal(
     <div className="fixed inset-0 z-[95] flex items-end justify-center sm:items-center">
-      <div className="absolute inset-0 bg-ink/50 backdrop-blur-sm" onClick={handleClose} />
+      <div className="absolute inset-0 bg-ink/50" onClick={handleClose} />
 
       <div className="relative z-10 flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] bg-paper shadow-2xl sm:rounded-3xl">
         <div className="flex shrink-0 items-center justify-between px-6 pb-2 pt-4">

@@ -5,8 +5,8 @@
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#7c5bbf",
-  "theme_color": "#8b79be",
+  "background_color": "#723fd1",
+  "theme_color": "#723fd1",
   "icons": [
     {
       "src": "/apple-icon",

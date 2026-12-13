@@ -54,7 +54,7 @@ export default function CoverPickerModal({ title, author, currentCover, onPick, 
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/50 px-0 backdrop-blur-sm sm:items-center sm:px-4 [touch-action:none]"
+      className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/50 px-0 sm:items-center sm:px-4 [touch-action:none]"
       onClick={onClose}
     >
       <div

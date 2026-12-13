@@ -45,7 +45,7 @@ export function ChampionLamp({ champion, yesterday, onOpen }: Props) {
         <path d="M54 32 Q70 6 86 32 Z" fill="#f4c95d" />
         <ellipse cx="70" cy="32" rx="16" ry="3" fill="#ffe9a8" />
         <path d="M30 116 L70 106 L110 116 L110 122 L70 114 L30 122 Z" fill="#f7f2ea" />
-        <path d="M70 106 L70 114" stroke="#9b89cf" strokeWidth="1.2" />
+        <path d="M70 106 L70 114" stroke="#aa8ce2" strokeWidth="1.2" />
         <rect x="20" y="122" width="100" height="8" rx="2" fill="#17142e" />
       </svg>
       <div className="relative flex min-h-[132px] flex-col justify-between gap-2 p-4 pr-[140px]">
@@ -125,14 +125,14 @@ export function ChampionMedal({ champion, yesterday, onOpen }: Props) {
 /* Proposition C : "Pile de livres" - la hauteur de la pile = les pages */
 /* ------------------------------------------------------------------ */
 
-const SPINES = ["#8b79be", "#5b6ba8", "#9b5c8f", "#4e8c8a", "#c15f88", "#d7a33f"];
+const SPINES = ["#723fd1", "#5b6ba8", "#9b5c8f", "#4e8c8a", "#c15f88", "#d7a33f"];
 const PAGES_PER_BOOK = 50;
 
 export function ChampionStack({ champion, yesterday, onOpen }: Props) {
   const books = Math.max(1, Math.min(6, Math.round(champion.pages / PAGES_PER_BOOK)));
   const h = 15;
   return (
-    <Shell onOpen={onOpen} className="rounded-2xl shadow-md" style={{ background: "linear-gradient(135deg, #7c3aed 0%, #6d28d9 55%, #4f46e5 100%)" }}>
+    <Shell onOpen={onOpen} className="rounded-2xl shadow-md" style={{ background: "linear-gradient(135deg, #723fd1 0%, #6d28d9 55%, #5a1dca 100%)" }}>
       <div className="pointer-events-none absolute -right-6 -top-6 h-28 w-28 rounded-full bg-white/10" />
       <svg viewBox="0 0 130 140" className="pointer-events-none absolute bottom-0 right-2 h-[140px] w-[130px]" aria-hidden>
         <rect x="10" y="130" width="110" height="6" rx="3" fill="#000" opacity="0.25" />

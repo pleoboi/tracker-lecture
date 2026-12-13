@@ -26,7 +26,7 @@ import { fetchAllReadingLogsForChampionDays, computeChampionDays } from "../../.
 
 const MONTHS = ["Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Aoû", "Sep", "Oct", "Nov", "Déc"];
 const VIOLET = "var(--color-violet)";
-const VIOLET_LT = "#d8cfe6";
+const VIOLET_LT = "var(--color-violet-light)";
 
 export default function MemberStatistiquesPage() {
   const params = useParams();
@@ -121,7 +121,7 @@ export default function MemberStatistiquesPage() {
               type="button"
               onClick={() => setShowRanking(true)}
               className="relative block w-full overflow-hidden rounded-2xl p-4 text-left shadow-md transition-transform active:scale-[0.99]"
-              style={{ background: "linear-gradient(135deg, #7c3aed 0%, #6d28d9 55%, #4f46e5 100%)" }}
+              style={{ background: "linear-gradient(135deg, #723fd1 0%, #6d28d9 55%, #5a1dca 100%)" }}
             >
               <div className="pointer-events-none absolute -right-6 -top-6 h-28 w-28 rounded-full bg-white/10" />
               <div className="pointer-events-none absolute -bottom-5 right-10 h-20 w-20 rounded-full bg-white/5" />

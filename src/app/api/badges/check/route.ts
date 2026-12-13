@@ -599,7 +599,7 @@ export async function POST(req: NextRequest) {
     const inWindow = def?.startDate && def?.endDate && todayStr >= def.startDate && todayStr <= def.endDate;
     if (def && inWindow) {
       const { data: monthAllLogs } = await db.from("reading_logs")
-        .select("user_id, pages_read, date").gte("date", firstOfMonth).lte("date", lastOfMonth);
+        .select("user_id, pages_read, date").eq("estimated", false).gte("date", firstOfMonth).lte("date", lastOfMonth);
       const perDayPerUser = new Map<string, Map<string, number>>();
       for (const r of (monthAllLogs ?? []) as { user_id: string; pages_read: number; date: string }[]) {
         if (!perDayPerUser.has(r.date)) perDayPerUser.set(r.date, new Map());

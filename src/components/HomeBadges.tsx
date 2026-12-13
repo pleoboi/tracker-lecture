@@ -47,7 +47,7 @@ function BadgeInfoModal({ detail, onClose }: { detail: Detail; onClose: () => vo
 
   return createPortal(
     <div className="fixed inset-0 z-[95] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={def.name}>
-      <div className="absolute inset-0 bg-ink/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-ink/50" onClick={onClose} />
       <div className="animate-fadeUp relative z-10 w-full max-w-sm overflow-hidden rounded-t-[28px] bg-paper shadow-2xl sm:rounded-3xl">
         <div className={`flex flex-col items-center gap-3 px-6 pb-5 pt-7 ${meta.bgClass}`}>
           <BookmarkBadge def={def} unlocked={detail.kind === "friend"} progress={detail.kind === "next" ? detail.value / def.targetValue : undefined} size={190} />

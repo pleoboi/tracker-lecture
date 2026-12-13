@@ -14,6 +14,7 @@ export async function fetchAllReadingLogsForChampionDays(): Promise<ChampionLogR
     const { data, error } = await supabase
       .from("reading_logs")
       .select("user_id, pages_read, date")
+      .eq("estimated", false) // les jours estimés (pages étalées) ne comptent pas pour le champion
       .range(from, from + PAGE_SIZE - 1);
     if (error || !data) break;
     rows.push(...(data as ChampionLogRow[]));

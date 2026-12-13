@@ -558,7 +558,7 @@ export default function MembrePage() {
       {/* Abonnés / abonnements */}
       {followListType !== null && (
         <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-ink/30 px-4 pt-4 pb-24 backdrop-blur-sm [touch-action:none]"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-ink/30 px-4 pt-4 pb-24 [touch-action:none]"
           onClick={() => setFollowListType(null)}
         >
           <div

@@ -314,7 +314,7 @@ export default function BookReviewsQuotes({ bookId, title, members, ownBook, emb
       )}
 
       {sheet && (
-        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 backdrop-blur-sm md:items-center" onClick={() => setSheet(null)}>
+        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 md:items-center" onClick={() => setSheet(null)}>
           <div className="animate-slideUp flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-3xl bg-paper shadow-2xl md:rounded-3xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
               <h3 className="font-serif text-lg font-black text-ink">

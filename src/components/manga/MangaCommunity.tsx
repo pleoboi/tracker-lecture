@@ -185,7 +185,7 @@ export default function MangaCommunity({ mangaId, title, anilistId }: { mangaId:
       )}
 
       {sheet && (
-        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 backdrop-blur-sm md:items-center" onClick={() => setSheet(null)}>
+        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 md:items-center" onClick={() => setSheet(null)}>
           <div className="animate-slideUp flex max-h-[88dvh] w-full max-w-lg flex-col rounded-t-3xl border-2 border-ink bg-paper md:rounded-3xl" onClick={(ev) => ev.stopPropagation()}>
             <div className="flex items-center justify-between gap-3 px-5 pt-4">
               <h3 className="font-serif text-lg font-black text-ink">{title}</h3>

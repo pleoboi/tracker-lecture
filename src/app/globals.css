@@ -10,18 +10,18 @@
 
 @theme {
   /* Couleurs */
-  --color-paper: #f4efe6; /* fond général */
-  --color-card: #fcf8f2; /* surfaces / cartes */
-  --color-cream: #f7f2ea; /* texte sur couvertures */
-  --color-ink: #2b2733; /* texte principal */
-  --color-ink-2: #574f63; /* texte secondaire */
-  --color-muted: #968da1; /* texte tertiaire / labels */
-  --color-line: #e7dfcf; /* bordures */
+  --color-paper: #e9ecef; /* fond général */
+  --color-card: #f6f5fa; /* surfaces / cartes */
+  --color-cream: #f6f5fa; /* texte sur couvertures */
+  --color-ink: #1c1720; /* texte principal */
+  --color-ink-2: #4a4352; /* texte secondaire */
+  --color-muted: #7f788a; /* texte tertiaire / labels */
+  --color-line: #d5d3de; /* bordures */
 
-  --color-violet: #8b79be; /* accent principal */
-  --color-violet-soft: #e9e2f4; /* fond accent doux */
-  --color-violet-deep: #6f5da6; /* accent foncé (texte) */
-  --color-violet-light: #d8cfe6; /* barres inactives */
+  --color-violet: #723fd1; /* accent principal */
+  --color-violet-soft: #e6dff6; /* fond accent doux */
+  --color-violet-deep: #5a1dca; /* accent foncé (texte) */
+  --color-violet-light: #cabce9; /* barres inactives */
 
   --color-input: #ffffff; /* fond des champs input/select */
 
@@ -32,7 +32,7 @@
   --color-rose: #c15f88;
 
   /* Couleurs de couvertures (placeholder par défaut) */
-  --color-spine-1: #8b79be;
+  --color-spine-1: #723fd1;
   --color-spine-2: #5b6ba8;
   --color-spine-3: #9b5c8f;
   --color-spine-4: #6e7a5a;
@@ -282,18 +282,18 @@ html.dark .tier-bg-4 { background-color: var(--color-violet-soft); }
 
 /* ── Mode sombre ─────────────────────────────────────────────────────────── */
 html.dark {
-  --color-paper: #1a1720;
-  --color-card: #231f2e;
-  --color-input: #2c2840; /* fond des champs input/select en mode sombre — nettement distinct du card */
-  --color-cream: #f0eae0;
-  --color-ink: #e6e0d8;
-  --color-ink-2: #bfb7cc;
-  --color-muted: #8a8296;
-  --color-line: #342e40;
-  --color-violet: #9b89cf;
-  --color-violet-soft: #2c2542;
-  --color-violet-deep: #c0aff0;
-  --color-violet-light: #3d3558;
+  --color-paper: #1c1720;
+  --color-card: #272130;
+  --color-input: #30283b; /* fond des champs input/select en mode sombre — nettement distinct du card */
+  --color-cream: #e9ecef;
+  --color-ink: #e9ecef;
+  --color-ink-2: #c6c0d0;
+  --color-muted: #8f8899;
+  --color-line: #382f45;
+  --color-violet: #723fd1;
+  --color-violet-soft: #2f2444;
+  --color-violet-deep: #9d73f5;
+  --color-violet-light: #45346a;
   --color-sage: #8fa87a;
   --color-gold: #e8b84b;
   --color-success: #6fa872;
@@ -545,7 +545,7 @@ html[data-accent="c"].dark:not(.manga) .text-violet-deep {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(180deg, #4d3d8a 0%, #7664b4 55%, #a99bd9 100%);
+  background: #723fd1;
   transition: opacity 0.5s ease, visibility 0.5s;
   /* Sécurité : si le script ne se charge pas, l'écran s'efface quand même */
   animation: swena-splash-fallback 0.01s 8s forwards;
@@ -554,12 +554,10 @@ html[data-accent="c"].dark:not(.manga) .text-violet-deep {
 html.manga #swena-splash { background: #0d0d0f; }
 html.manga #swena-splash .swena-splash-cloud { fill: #e11d2e; }
 .swena-splash-lock { display: flex; align-items: center; }
-.swena-splash-cloud { width: 118px; height: 90px; flex: none; transform-origin: center; animation: swena-cloud-in 0.7s cubic-bezier(0.2, 1.2, 0.3, 1) both; }
+.swena-splash-cloud { width: 134px; height: 67px; flex: none; transform-origin: center; animation: swena-cloud-in 0.7s cubic-bezier(0.2, 1.2, 0.3, 1) both; }
 /* les étincelles apparaissent l'une après l'autre au-dessus du nuage */
-.swena-splash-cloud path:not(:first-child) { transform-box: fill-box; transform-origin: center; animation: swena-spark 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
-.swena-splash-cloud .s1 { animation-delay: 0.35s; }
-.swena-splash-cloud .s2 { animation-delay: 0.5s; }
-.swena-splash-cloud .s3 { animation-delay: 0.65s; }
+.swena-splash-cloud .s1 { transform-box: fill-box; transform-origin: center; animation: swena-spark 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.swena-splash-cloud .s1 { animation-delay: 0.45s; }
 /* le nom se déplie à droite : le nuage glisse vers la gauche pour lui faire de la place */
 .swena-splash-word {
   font-family: var(--font-fraunces), Georgia, serif;
@@ -579,3 +577,15 @@ html.manga #swena-splash .swena-splash-cloud { fill: #e11d2e; }
 @keyframes swena-word { from { max-width: 0; opacity: 0; margin-left: 0; } to { max-width: 220px; opacity: 1; margin-left: 14px; } }
 @keyframes swena-splash-fallback { to { opacity: 0; visibility: hidden; } }
 html, body { overscroll-behavior-y: contain; }
+/* Bande pleine sous la barre d'état (iPhone installé) : rien ne peut y apparaître flou ni bloquer les boutons du haut */
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--color-paper);
+  z-index: 55;
+  pointer-events: none;
+}

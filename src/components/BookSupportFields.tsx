@@ -30,13 +30,13 @@ export default function BookSupportFields({
   onOwned: (v: boolean) => void;
 }) {
   const chip = (on: boolean) =>
-    `rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${on ? "border-violet bg-violet-soft text-violet-deep" : "border-line bg-card text-muted hover:border-violet/40"}`;
+    `rounded-full border px-2 py-2 text-center text-xs font-semibold transition-colors ${on ? "border-violet bg-violet-soft text-violet-deep" : "border-line bg-card text-muted hover:border-violet/40"}`;
   const current = READ_FORMATS.find((f) => f.value === format);
   return (
     <>
       <div>
         <FieldLabel>Support de lecture (optionnel)</FieldLabel>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
           {READ_FORMATS.map((f) => (
             <button key={f.value} type="button" onClick={() => onFormat(format === f.value ? null : f.value)} className={chip(format === f.value)}>
               {f.label}
@@ -47,7 +47,7 @@ export default function BookSupportFields({
       </div>
       <div>
         <FieldLabel>Je l&apos;ai en papier</FieldLabel>
-        <div className="flex gap-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
           <button type="button" onClick={() => onOwned(true)} className={chip(owned)}>Oui</button>
           <button type="button" onClick={() => onOwned(false)} className={chip(!owned)}>Non</button>
         </div>

@@ -7,13 +7,26 @@ export const maxDuration = 30;
 const MAX_BOOKS = 800;
 
 // ── Extraction depuis XML (CDATA ou texte brut) ───────────────────────────────
+// Entités XML/HTML → caractères (sinon « L&apos;appel de l&apos;ange » finit tel quel en base)
+function decodeEntities(s: string): string {
+  return s
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&");
+}
+
 function extractTag(xml: string, tag: string): string {
   const cdataRe = new RegExp(`<${tag}[^>]*><!\\[CDATA\\[([\\s\\S]*?)\\]\\]>`, "i");
   const cdataM  = xml.match(cdataRe);
-  if (cdataM) return cdataM[1].trim();
+  if (cdataM) return decodeEntities(cdataM[1].trim());
   const plainRe = new RegExp(`<${tag}[^>]*>([^<]*)</${tag}>`, "i");
   const plainM  = xml.match(plainRe);
-  return plainM?.[1]?.trim() ?? "";
+  return decodeEntities(plainM?.[1]?.trim() ?? "");
 }
 
 // ── Parsing date RSS (RFC 2822) → YYYY-MM-DD ─────────────────────────────────

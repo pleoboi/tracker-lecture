@@ -4,7 +4,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 const KIND: Record<string, { label: string; color: string; soft: string; sentence: string }> = {
   bug: { label: "Bug", color: "#c2410c", soft: "#ffedd5", sentence: "signale un bug" },
-  idee: { label: "Idée", color: "#6f5da6", soft: "#e9e2f4", sentence: "propose une idée" },
+  idee: { label: "Idée", color: "#5a1dca", soft: "#e6dff6", sentence: "propose une idée" },
   retour: { label: "Remarque", color: "#0f766e", soft: "#ccfbf1", sentence: "donne son avis" },
 };
 
@@ -32,21 +32,21 @@ export function feedbackHtml(p: { kind: string; name: string; email?: string | n
       </td></tr>`
     : "";
   const reply = p.email
-    ? `<tr><td style="padding:40px 0 0"><a href="mailto:${esc(p.email)}?subject=${encodeURIComponent("Re: " + k.label + " sur Swena")}" style="font-size:14px;font-weight:600;color:#6f5da6;text-decoration:none">Répondre à ${esc(p.name.split(" ")[0])} &rarr;</a></td></tr>`
+    ? `<tr><td style="padding:40px 0 0"><a href="mailto:${esc(p.email)}?subject=${encodeURIComponent("Re: " + k.label + " sur Swena")}" style="font-size:14px;font-weight:600;color:#5a1dca;text-decoration:none">Répondre à ${esc(p.name.split(" ")[0])} &rarr;</a></td></tr>`
     : "";
 
   return `<!doctype html><html><body style="margin:0;padding:0;background:#ffffff">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff"><tr><td align="center" style="padding:48px 24px 56px">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#2b2733">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1c1720">
     <tr><td style="padding-bottom:44px">
       <table role="presentation" cellpadding="0" cellspacing="0"><tr>
         <td><img src="${SITE}/icon" width="34" height="34" alt="Swena" style="display:block;width:34px;height:34px;border-radius:9px"></td>
-        <td style="padding-left:11px;font-family:Georgia,'Times New Roman',serif;font-size:20px;font-weight:700;color:#2b2733">Swena</td>
+        <td style="padding-left:11px;font-family:Georgia,'Times New Roman',serif;font-size:20px;font-weight:700;color:#1c1720">Swena</td>
       </tr></table>
     </td></tr>
     <tr><td>
       <div style="font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:${k.color}">${k.label}</div>
-      <div style="padding-top:14px;font-size:22px;line-height:1.3;font-weight:600;color:#2b2733">${esc(p.name)} <span style="font-weight:400;color:#8a8296">${k.sentence}</span></div>
+      <div style="padding-top:14px;font-size:22px;line-height:1.3;font-weight:600;color:#1c1720">${esc(p.name)} <span style="font-weight:400;color:#8a8296">${k.sentence}</span></div>
       <div style="padding-top:6px;font-size:13px;color:#a39bad">${esc(date)}</div>
     </td></tr>
     <tr><td style="padding-top:36px;font-size:16px;line-height:1.75;color:#3a3544;white-space:pre-wrap">${esc(p.message)}</td></tr>

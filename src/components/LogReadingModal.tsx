@@ -7,6 +7,7 @@ import type { Book } from "../lib/types";
 import { todayISO, pct, shiftDateISO } from "../lib/books";
 import { Modal, Button, FieldLabel, inputClass, Cover } from "./ui";
 import { compressImage } from "../lib/image";
+import { SPREAD_THRESHOLD, daysBetween, spreadPages } from "../lib/spreadPages";
 import QuizModal from "./QuizModal";
 import VisibilityToggle from "./VisibilityToggle";
 import QuoteComposer from "./QuoteComposer";
@@ -200,6 +201,9 @@ export default function LogReadingModal({
   const [photoUploading, setPhotoUploading] = useState(false);
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [quotesAdded, setQuotesAdded] = useState(0);
+  // Gros saut de pages d'un coup : on demande sur combien de jours elles ont été lues
+  const [spreadAsk, setSpreadAsk] = useState(false);
+  const [spreadFrom, setSpreadFrom] = useState("");
 
   // ── Step "complete" ──
   const [completionStats, setCompletionStats] = useState<CompletionStats | null>(null);
@@ -219,6 +223,7 @@ export default function LogReadingModal({
       setPhotoUploading(false);
       setQuoteOpen(false);
       setQuotesAdded(0);
+      setSpreadAsk(false);
       setCompletionStats(null);
       setReviewText("");
       setReviewRating(0);
@@ -283,10 +288,28 @@ export default function LogReadingModal({
     setPhotoUploading(false);
   };
 
-  const handleSave = async () => {
+  const handleSave = async (mode?: "single" | "spread") => {
     if (!book || !validNumber || !user) return;
     if (target < 0 || target > book.pages) {
       setError(`Page d'arrêt invalide (0 à ${book.pages}).`);
+      return;
+    }
+    // Beaucoup de pages d'un coup : on propose de les étaler sur les jours de lecture (sinon le champion du jour est faussé)
+    if (!mode && diff >= SPREAD_THRESHOLD) {
+      const { data: last } = await supabase
+        .from("reading_logs")
+        .select("date")
+        .eq("book_id", book.id)
+        .eq("user_id", user.id)
+        .order("date", { ascending: false })
+        .limit(1);
+      const lastDate = last?.[0]?.date as string | undefined;
+      const def = lastDate
+        ? shiftDateISO(lastDate, 1)
+        : book.date_started ?? shiftDateISO(date, -6);
+      // Dernier ajout hier ou aujourd'hui : on propose quand même, avec quelques jours en arrière
+      setSpreadFrom(def < date ? def : shiftDateISO(date, -6));
+      setSpreadAsk(true);
       return;
     }
     setSaving(true);
@@ -296,7 +319,28 @@ export default function LogReadingModal({
     // On enregistre un log dès qu'il y a une progression OU une note / photo de session,
     // sinon une note prise sans avancer dans les pages (diff === 0) serait perdue.
     const hasSessionExtras = !!sessionNotes.trim() || !!sessionPhotoUrl.trim();
-    if (diff > 0 || hasSessionExtras) {
+    if (mode === "spread" && diff > 0 && spreadFrom && spreadFrom < date) {
+      const days = daysBetween(spreadFrom, date);
+      const parts = spreadPages(diff, days.length);
+      let cum = book.progress;
+      const rows = days.map((d, i) => {
+        cum += parts[i];
+        const isLast = i === days.length - 1;
+        return {
+          book_id: book.id,
+          date: d,
+          pages_read: parts[i],
+          end_page: isLast ? target : cum,
+          user_id: user.id,
+          estimated: true,
+          // notes et photo de la session restent sur le dernier jour
+          session_notes: isLast ? sessionNotes.trim() || null : null,
+          session_photo_url: isLast ? sessionPhotoUrl.trim() || null : null,
+          ...(sessionPublic ? {} : { session_private: true }),
+        };
+      }).filter((r) => r.pages_read > 0 || r.session_notes || r.session_photo_url);
+      await supabase.from("reading_logs").insert(rows);
+    } else if (diff > 0 || hasSessionExtras) {
       await supabase.from("reading_logs").insert({
         book_id: book.id,
         date,
@@ -422,6 +466,51 @@ export default function LogReadingModal({
     onSaved(`« ${book?.title} » terminé, bravo !`);
     onClose();
   };
+
+  // ── Render : sur combien de jours ces pages ont-elles été lues ? ─────────
+  if (spreadAsk && book) {
+    const nDays = spreadFrom && spreadFrom < date ? daysBetween(spreadFrom, date).length : 1;
+    return (
+      <Modal
+        open={open}
+        onClose={() => setSpreadAsk(false)}
+        title="Noter ma lecture"
+        footer={
+          <div className="flex flex-col gap-2">
+            <Button onClick={() => { setSpreadAsk(false); void handleSave("spread"); }} disabled={saving || nDays < 2} className="w-full">
+              Répartir sur {nDays} jours
+            </Button>
+            <Button variant="ghost" onClick={() => { setSpreadAsk(false); void handleSave("single"); }} disabled={saving} className="w-full">
+              Tout lu aujourd&apos;hui
+            </Button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <div>
+            <p className="font-serif text-lg font-medium text-ink">+{diff} pages d&apos;un coup</p>
+            <p className="mt-1 text-sm leading-relaxed text-ink-2">
+              Tu les as lues en une seule journée, ou sur plusieurs jours ? Si c&apos;est sur plusieurs, on les répartit
+              pour que tes statistiques restent justes.
+            </p>
+          </div>
+          <div>
+            <FieldLabel>Lu depuis le</FieldLabel>
+            <input
+              type="date"
+              value={spreadFrom}
+              max={shiftDateISO(date, -1)}
+              onChange={(e) => setSpreadFrom(e.target.value)}
+              className={`${inputClass} block w-full min-w-0 max-w-full appearance-none`}
+            />
+            <p className="mt-1.5 text-[11px] text-muted">
+              Les jours répartis comptent dans tes statistiques et ton calendrier, mais pas dans le champion du jour.
+            </p>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
 
   // ── Render : question de palier ─────────────────────────────────────────
   if (quizFlow && book) {
@@ -580,7 +669,7 @@ export default function LogReadingModal({
         books.length === 0 ? undefined : (
           <div className="flex flex-col gap-2">
             {error && <p className="text-xs font-medium text-danger">{error}</p>}
-            <Button onClick={handleSave} disabled={saving || !validNumber} className="w-full">
+            <Button onClick={() => handleSave()} disabled={saving || !validNumber} className="w-full">
               {saving
                 ? "Enregistrement…"
                 : book && validNumber && target === book.pages

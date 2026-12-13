@@ -1,5 +1,6 @@
 "use client";
 
+import { completedBookLogs } from "../lib/spreadPages";
 import { useState, useEffect, useRef } from "react";
 import { canonicalBook } from "@/lib/canonicalBook";
 import { titleLike } from "@/lib/bookMatch";
@@ -8,11 +9,13 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth-context";
 import { searchBooks, type BookSuggestion } from "../lib/googleBooks";
 import type { Book } from "../lib/types";
-import { Modal, Button, FieldLabel, inputClass, Cover } from "./ui";
+import { Modal, Button, FieldLabel, inputClass, Cover, HalfStarPicker } from "./ui";
 import CoverPickerModal from "./CoverPickerModal";
 import BarcodeScannerModal from "./BarcodeScannerModal";
 import { tagBookSeries } from "../lib/seriesTag";
 import BookSupportFields, { type ReadFormat } from "./BookSupportFields";
+import { fetchAuthorBooks, loadAuthorInfo, normName, splitAuthors, titleKey, type AuthorBook } from "../lib/authors";
+import type { AuthorWork } from "../lib/authorTypes";
 
 type Status = "to-read" | "reading" | "completed" | "paused";
 
@@ -79,9 +82,15 @@ export default function AddBookModal({
   const [results, setResults] = useState<BookSuggestion[]>([]);
   const [clubResults, setClubResults] = useState<ClubSuggestion[]>([]);
   const [ownResults, setOwnResults] = useState<{ id: number; title: string; author: string }[]>([]);
+  // Recherche par auteur : la saisie correspond à un auteur → on propose toute sa bibliographie
+  const [authorHit, setAuthorHit] = useState<string | null>(null);
+  const [authorView, setAuthorView] = useState<{ name: string; swena: AuthorBook[] | null; works: AuthorWork[] | null } | null>(null);
+  const [authorFilter, setAuthorFilter] = useState("");
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<ClubSuggestion | null>(null);
   const [manual, setManual] = useState(false);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  useEffect(() => { setStep(1); }, [selected, manual]);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
 
   // Champs communs
@@ -121,6 +130,9 @@ export default function AddBookModal({
       setResults([]);
       setClubResults([]);
       setOwnResults([]);
+      setAuthorHit(null);
+      setAuthorView(null);
+      setAuthorFilter("");
       setSelected(null);
       setManual(false);
       setDraft(emptyDraft);
@@ -147,12 +159,13 @@ export default function AddBookModal({
   }, [open]);
 
   useEffect(() => {
-    if (!open || selected || manual) return;
+    if (!open || selected || manual || authorView) return;
     clearTimeout(debounce.current);
     if (query.trim().length < 3) {
       setResults([]);
       setClubResults([]);
       setOwnResults([]);
+      setAuthorHit(null);
       return;
     }
     setLoading(true);
@@ -160,7 +173,7 @@ export default function AddBookModal({
     debounce.current = setTimeout(async () => {
       try {
         const q = query.trim();
-        const [googleData, { data: clubData }, { data: ownData }] = await Promise.all([
+        const [googleData, { data: clubData }, { data: ownData }, { data: authorData }] = await Promise.all([
           searchBooks(query).catch((e: unknown): BookSuggestion[] => {
             const msg = e instanceof Error ? e.message : "";
             if (/quota|429|indisponible/i.test(msg)) {
@@ -180,7 +193,25 @@ export default function AddBookModal({
             .ilike("title", titleLike(q, true))
             .eq("user_id", user?.id ?? "")
             .limit(3),
+          supabase.from("books").select("author").ilike("author", `%${q}%`).limit(20),
         ]);
+
+        // La saisie désigne-t-elle un auteur ? Tous ses mots doivent être dans le nom.
+        const qWords = normName(q).split(" ").filter((w) => w.length > 1);
+        const counts = new Map<string, number>();
+        const names = [
+          ...((authorData as { author: string }[] | null) ?? []).map((b) => b.author),
+          ...googleData.map((r) => r.author),
+        ];
+        for (const full of names) {
+          for (const a of splitAuthors(full)) {
+            const words = normName(a).split(" ");
+            if (qWords.length && qWords.every((w) => words.some((x) => x.startsWith(w))) && qWords.some((w) => w.length >= 3)) {
+              counts.set(a, (counts.get(a) ?? 0) + 1);
+            }
+          }
+        }
+        setAuthorHit([...counts.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null);
 
         setOwnResults(
           ((ownData as Pick<Book, "id" | "title" | "author">[]) || []).slice(0, 3)
@@ -226,7 +257,25 @@ export default function AddBookModal({
       }
     }, 350);
     return () => clearTimeout(debounce.current);
-  }, [query, open, selected, manual, user?.id]);
+  }, [query, open, selected, manual, authorView, user?.id]);
+
+  const openAuthor = (name: string) => {
+    setAuthorView({ name, swena: null, works: null });
+    setAuthorFilter("");
+    fetchAuthorBooks(name, user?.id).then((swena) => setAuthorView((v) => (v && v.name === name ? { ...v, swena } : v)));
+    loadAuthorInfo(name).then((d) => setAuthorView((v) => (v && v.name === name ? { ...v, works: d?.works ?? [] } : v)));
+  };
+
+  const pickSuggestion = (r: ClubSuggestion) => {
+    setSelected(r);
+    setError(null);
+    setPages(r.pages ? String(r.pages) : "");
+    setCurrentPage("");
+    setStatus("reading");
+    setStartDate("");
+    setEndDate("");
+    setRating(0);
+  };
 
   // Suggestions de couvertures en mode manuel (au fil de la frappe).
   // On n'écrase pas si une couverture a déjà été choisie (ex. via l'enrichissement web).
@@ -332,20 +381,9 @@ export default function AddBookModal({
     void tagBookSeries(inserted.id, b.title, b.author);
 
     if (status === "completed" && endDate && b.pages > 0) {
-      if (startDate && startDate !== endDate && b.pages > 1) {
-        await supabase.from("reading_logs").insert([
-          { book_id: inserted.id, date: startDate, pages_read: 1, end_page: 1, user_id: user.id },
-          { book_id: inserted.id, date: endDate, pages_read: b.pages - 1, end_page: b.pages, user_id: user.id },
-        ]);
-      } else {
-        await supabase.from("reading_logs").insert({
-          book_id: inserted.id,
-          date: endDate,
-          pages_read: b.pages,
-          end_page: b.pages,
-          user_id: user.id,
-        });
-      }
+      await supabase.from("reading_logs").insert(
+        completedBookLogs({ bookId: inserted.id, userId: user.id, startDate, endDate, pages: b.pages })
+      );
     }
 
     setSaving(false);
@@ -604,18 +642,19 @@ export default function AddBookModal({
   const effectivePages = pages.trim() ? Number(pages) : (selected?.pages ?? 0);
 
   // Champs conditionnels partagés entre "selected" et "manual"
-  const renderStatusFields = (autoFocusPages = false) => (
+  const renderStatusFields = (autoFocusPages = false, part: "all" | "status" | "details" = "all") => (
     <>
+      {part !== "details" && (<>
       {/* Statut */}
       <div>
         <FieldLabel>Où en es-tu ?</FieldLabel>
-        <div className="flex gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {STATUS_OPTIONS.map((s) => (
             <button
               key={s.value}
               type="button"
               onClick={() => setStatus(s.value)}
-              className={`flex-1 rounded-xl border py-2.5 text-xs font-semibold transition-colors ${
+              className={`rounded-xl border py-3 text-[13px] font-semibold transition-colors ${
                 status === s.value
                   ? "border-violet bg-violet-soft text-violet-deep"
                   : "border-line bg-card text-muted hover:border-violet/40"
@@ -628,24 +667,15 @@ export default function AddBookModal({
       </div>
 
       <BookSupportFields format={readFormat} onFormat={setReadFormat} owned={ownedPaper} onOwned={setOwnedPaper} />
+      </>)}
+
+      {part !== "status" && (<>
 
       {/* Note — Terminé seulement */}
       {status === "completed" && (
         <div>
           <FieldLabel>Note (optionnel)</FieldLabel>
-          <div className="flex items-center gap-0.5">
-            {[1, 2, 3, 4, 5].map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => setRating(rating === s ? 0 : s)}
-                className="p-1 text-2xl leading-none"
-              >
-                <span style={{ color: s <= rating ? "#c9a227" : "#dad2c2" }}>★</span>
-              </button>
-            ))}
-            {rating > 0 && <span className="ml-1 text-xs text-muted">{rating}/5</span>}
-          </div>
+          <HalfStarPicker value={rating} onChange={setRating} />
         </div>
       )}
 
@@ -718,7 +748,7 @@ export default function AddBookModal({
             value={startDate}
             max={endDate || undefined}
             onChange={(e) => setStartDate(e.target.value)}
-            className={inputClass}
+            className={`${inputClass} block w-full min-w-0 max-w-full appearance-none`}
           />
         </div>
       )}
@@ -732,10 +762,11 @@ export default function AddBookModal({
             value={endDate}
             min={startDate || undefined}
             onChange={(e) => setEndDate(e.target.value)}
-            className={inputClass}
+            className={`${inputClass} block w-full min-w-0 max-w-full appearance-none`}
           />
         </div>
       )}
+      </>)}
     </>
   );
 
@@ -783,18 +814,27 @@ export default function AddBookModal({
               </div>
             </div>
 
-            {renderStatusFields(status !== "to-read")}
+            {step === 1 ? renderStatusFields(false, "status") : renderStatusFields(true, "details")}
 
             {error && <p className="text-xs font-medium text-danger">{error}</p>}
 
             <div className="flex gap-3">
-              <Button variant="ghost" onClick={() => setSelected(null)} className="flex-1">
+              <Button variant="ghost" onClick={() => (step === 2 ? setStep(1) : setSelected(null))} className="flex-1">
                 ‹ Retour
               </Button>
-              <Button onClick={handleAddSelected} disabled={saving} className="flex-1">
-                {btnLabel}
-              </Button>
+              {step === 1 && status !== "to-read" ? (
+                <Button onClick={() => setStep(2)} className="flex-1">
+                  Suivant
+                </Button>
+              ) : (
+                <Button onClick={handleAddSelected} disabled={saving} className="flex-1">
+                  {btnLabel}
+                </Button>
+              )}
             </div>
+            {status !== "to-read" && (
+              <p className="-mt-2 text-center text-[11px] font-medium text-muted">Étape {step} sur 2</p>
+            )}
           </div>
         </Modal>
 
@@ -826,6 +866,7 @@ export default function AddBookModal({
     return (
       <Modal open={open} onClose={onClose} title="Ajouter un livre">
         <div className="flex flex-col gap-3">
+          {step === 1 && (<>
           <div>
             <FieldLabel>Titre *</FieldLabel>
             <input
@@ -925,17 +966,6 @@ export default function AddBookModal({
             </div>
           </div>
 
-          <div>
-            <FieldLabel>ISBN (optionnel)</FieldLabel>
-            <input
-              value={draft.isbn}
-              onChange={(e) => setDraft({ ...draft, isbn: e.target.value })}
-              placeholder="ex. 9782253006329"
-              inputMode="numeric"
-              className={inputClass}
-            />
-          </div>
-
           {/* Suggestions de couverture */}
           {coverSuggestions.length > 0 && (
             <div>
@@ -956,6 +986,22 @@ export default function AddBookModal({
             </div>
           )}
 
+          <details className="group rounded-xl border border-line bg-card px-3 py-2.5">
+            <summary className="cursor-pointer list-none text-[12.5px] font-semibold text-ink-2">
+              Plus d&apos;infos <span className="font-normal text-muted">(ISBN, résumé)</span>
+            </summary>
+            <div className="mt-3 flex flex-col gap-3">
+          <div>
+            <FieldLabel>ISBN (optionnel)</FieldLabel>
+            <input
+              value={draft.isbn}
+              onChange={(e) => setDraft({ ...draft, isbn: e.target.value })}
+              placeholder="ex. 9782253006329"
+              inputMode="numeric"
+              className={inputClass}
+            />
+          </div>
+
           {/* Résumé (rempli par l'enrichissement, éditable) */}
           <div>
             <FieldLabel>Résumé (optionnel)</FieldLabel>
@@ -967,18 +1013,38 @@ export default function AddBookModal({
               className={`${inputClass} resize-y leading-relaxed`}
             />
           </div>
+          </div>
+          </details>
+          </>)}
 
-          {renderStatusFields()}
+          {step === 2 && renderStatusFields(false, "status")}
+          {step === 3 && renderStatusFields(true, "details")}
 
           {error && <p className="text-xs font-medium text-danger">{error}</p>}
           <div className="flex gap-3">
-            <Button variant="ghost" onClick={() => setManual(false)} className="flex-1">
-              ‹ Recherche
+            <Button variant="ghost" onClick={() => (step === 1 ? setManual(false) : setStep((step - 1) as 1 | 2))} className="flex-1">
+              {step === 1 ? "‹ Recherche" : "‹ Retour"}
             </Button>
-            <Button onClick={handleAddManual} disabled={saving} className="flex-1">
-              {btnLabel}
-            </Button>
+            {step === 1 || (step === 2 && status !== "to-read") ? (
+              <Button
+                onClick={() => {
+                  if (step === 1 && !draft.title.trim()) { setError("Renseigne le titre."); return; }
+                  setError(null);
+                  setStep((step + 1) as 2 | 3);
+                }}
+                className="flex-1"
+              >
+                Suivant
+              </Button>
+            ) : (
+              <Button onClick={handleAddManual} disabled={saving} className="flex-1">
+                {btnLabel}
+              </Button>
+            )}
           </div>
+          <p className="-mt-1 text-center text-[11px] font-medium text-muted">
+            Étape {step} sur {status === "to-read" ? 2 : 3}
+          </p>
         </div>
       </Modal>
     );
@@ -988,6 +1054,112 @@ export default function AddBookModal({
   const hasOwn = ownResults.length > 0;
   const hasClub = clubResults.length > 0;
   const hasGoogle = results.length > 0;
+
+  if (authorView) {
+    const f = normName(authorFilter);
+    const swena = (authorView.swena ?? []).filter((b) => !f || normName(b.title).includes(f) || normName(b.series ?? "").includes(f));
+    const swenaTitles = new Set((authorView.swena ?? []).map((b) => titleKey(b.title)));
+    const works = (authorView.works ?? []).filter((w) => ![w.title, ...(w.aliases ?? [])].some((t) => swenaTitles.has(titleKey(t))) && (!f || normName(w.title).includes(f)));
+    const loadingAll = authorView.swena === null || authorView.works === null;
+    return (
+      <Modal open={open} onClose={onClose} title="Ajouter un livre">
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setAuthorView(null)}
+              aria-label="Retour à la recherche"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-card text-ink"
+            >
+              ‹
+            </button>
+            <div className="min-w-0">
+              <p className="text-[10.5px] font-bold uppercase tracking-wide text-violet-deep">Auteur</p>
+              <p className="truncate font-serif text-[17px] font-bold leading-tight text-ink">{authorView.name}</p>
+            </div>
+          </div>
+          <input
+            value={authorFilter}
+            onChange={(e) => setAuthorFilter(e.target.value)}
+            placeholder="Filtrer ses livres…"
+            className={inputClass}
+          />
+          <div className="flex max-h-[55vh] flex-col gap-2 overflow-y-auto">
+            {swena.length > 0 && (
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-violet-deep">Sur Swena</p>
+            )}
+            {swena.map((b) => b.myStatus ? (
+              <Link
+                key={`s${b.id}`}
+                href={`/livre/${b.id}`}
+                onClick={onClose}
+                className="flex items-center gap-3 rounded-2xl border border-line bg-card p-2.5 text-left"
+              >
+                <Cover id={b.id} title={b.title} coverUrl={b.cover_url} className="h-[60px] w-[40px]" />
+                <div className="min-w-0 flex-1">
+                  <h3 className="line-clamp-2 font-serif text-[14.5px] font-medium leading-snug text-ink">{b.title}</h3>
+                  <p className="mt-0.5 truncate text-[10.5px] text-muted">Déjà dans ta bibliothèque</p>
+                </div>
+                <span className="shrink-0 text-[11px] font-semibold text-violet-deep">Voir ›</span>
+              </Link>
+            ) : (
+              <button
+                key={`s${b.id}`}
+                onClick={() => pickSuggestion({ googleId: `club-${b.id}`, title: b.title, author: b.author, coverUrl: b.cover_url, genre: null, year: b.published_year, summary: null, isbn: null, memberCount: b.readers })}
+                className="flex items-center gap-3 rounded-2xl border border-violet/30 bg-violet-soft p-2.5 text-left transition-colors hover:border-violet"
+              >
+                <Cover id={b.id} title={b.title} coverUrl={b.cover_url} className="h-[60px] w-[40px]" />
+                <div className="min-w-0 flex-1">
+                  <h3 className="line-clamp-2 font-serif text-[14.5px] font-medium leading-snug text-ink">{b.title}</h3>
+                  <p className="mt-0.5 truncate text-[10.5px] text-muted">
+                    {[b.series, b.published_year, `${b.readers} lecteur${b.readers > 1 ? "s" : ""}`].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-xl bg-violet px-2.5 py-1.5 text-[11px] font-semibold text-cream">
+                  Ajouter
+                </span>
+              </button>
+            ))}
+            {works.length > 0 && (
+              <p className={`text-[11px] font-semibold uppercase tracking-wide text-muted${swena.length ? " mt-1" : ""}`}>Bibliographie</p>
+            )}
+            {works.map((w) => (
+              <button
+                key={w.key}
+                onClick={() => pickSuggestion({ googleId: w.key, title: w.title, author: authorView.name, coverUrl: w.coverUrl, genre: null, year: w.year, summary: null, isbn: w.isbn })}
+                className="flex items-center gap-3 rounded-2xl border border-line bg-card p-2.5 text-left transition-colors hover:border-violet"
+              >
+                <Cover id={0} title={w.title} coverUrl={w.coverUrl} className="h-[60px] w-[40px]" />
+                <div className="min-w-0 flex-1">
+                  <h3 className="line-clamp-2 font-serif text-[14.5px] font-medium leading-snug text-ink">{w.title}</h3>
+                  {w.year && <p className="nums mt-0.5 text-[10.5px] text-muted">{w.year}</p>}
+                </div>
+                <span className="shrink-0 rounded-xl bg-violet px-2.5 py-1.5 text-[11px] font-semibold text-cream">Choisir</span>
+              </button>
+            ))}
+            {loadingAll && <p className="py-2 text-center text-xs font-medium text-muted">Chargement de ses livres…</p>}
+            {!loadingAll && swena.length === 0 && works.length === 0 && (
+              <p className="py-2 text-center text-xs font-medium text-muted">
+                {authorFilter ? "Aucun livre ne correspond." : "Aucun livre trouvé pour cet auteur."}
+              </p>
+            )}
+          </div>
+          <button
+            onClick={() => {
+              setAuthorView(null);
+              setManual(true);
+              setError(null);
+              setDraft({ ...emptyDraft, title: authorFilter.trim(), author: authorView.name });
+              setStatus("reading");
+            }}
+            className="mt-1 text-center text-xs font-medium text-violet-deep underline decoration-violet/40 underline-offset-2"
+          >
+            Il n&apos;y est pas : le saisir à la main
+          </button>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal open={open} onClose={onClose} title="Ajouter un livre">
@@ -1027,6 +1199,24 @@ export default function AddBookModal({
         {error && <p className="text-xs font-medium text-danger">{error}</p>}
 
         <div className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
+
+          {/* La recherche correspond à un auteur : toute sa bibliographie en un geste */}
+          {authorHit && !loading && (
+            <button
+              type="button"
+              onClick={() => openAuthor(authorHit)}
+              className="flex items-center gap-3 rounded-2xl border border-violet/40 bg-card p-3 text-left transition-colors hover:border-violet"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-soft font-serif text-[15px] font-black text-violet-deep">
+                {authorHit.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("")}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[10.5px] font-bold uppercase tracking-wide text-violet-deep">Auteur</p>
+                <p className="truncate font-serif text-[15px] font-medium text-ink">{authorHit}</p>
+              </div>
+              <span className="shrink-0 text-[11.5px] font-semibold text-violet-deep">Tous ses livres ›</span>
+            </button>
+          )}
 
           {/* Déjà dans ta bibliothèque */}
           {hasOwn && (

@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { spineColor, initials } from "../lib/books";
 
@@ -155,6 +155,70 @@ export function Stars({ value, size = 16 }: { value: number; size?: number }) {
   );
 }
 
+/**
+ * Notation à l'étoile, demi-étoiles comprises : on pose le doigt ou la souris sur les étoiles et on glisse.
+ * Un second appui sur la même note la retire.
+ */
+export function HalfStarPicker({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const [hover, setHover] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+  const start = useRef(0);
+  const calc = (x: number) => {
+    if (!box.current) return 0;
+    const r = box.current.getBoundingClientRect();
+    const rel = Math.max(0, Math.min(r.width - 1, x - r.left));
+    return Math.max(0.5, Math.min(5, Math.round((rel / r.width) * 5 * 2) / 2));
+  };
+  const shown = hover || value;
+  return (
+    <div className="flex items-center gap-3">
+      <div
+        ref={box}
+        className="flex cursor-pointer select-none gap-1 py-1"
+        style={{ touchAction: "none" }}
+        onPointerDown={(e) => {
+          dragging.current = true;
+          start.current = value;
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          const v = calc(e.clientX);
+          setHover(v);
+          onChange(v);
+        }}
+        onPointerMove={(e) => {
+          const v = calc(e.clientX);
+          setHover(v);
+          if (dragging.current) onChange(v);
+        }}
+        onPointerUp={(e) => {
+          if (!dragging.current) return;
+          dragging.current = false;
+          const v = calc(e.clientX);
+          onChange(start.current === v ? 0 : v);
+          setHover(0);
+        }}
+        onPointerLeave={() => { if (!dragging.current) setHover(0); }}
+      >
+        {[1, 2, 3, 4, 5].map((n) => {
+          const full = shown >= n;
+          const half = !full && shown >= n - 0.5;
+          return (
+            <span key={n} className="relative text-[34px] leading-none">
+              <span style={{ color: "var(--color-line)" }}>★</span>
+              {(full || half) && (
+                <span className="absolute inset-0 overflow-hidden" style={{ color: "#c9a227", width: full ? "100%" : "50%" }}>★</span>
+              )}
+            </span>
+          );
+        })}
+      </div>
+      <span className="min-w-[44px] text-sm font-semibold tabular-nums text-muted">
+        {shown > 0 ? `${shown.toFixed(1).replace(".", ",")}/5` : ""}
+      </span>
+    </div>
+  );
+}
+
 /* ---------------- Modale / Feuille ---------------- */
 
 export function Modal({
@@ -190,7 +254,7 @@ export function Modal({
   // un position:fixed enfant (modale coincée dans la zone de contenu).
   return createPortal((
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/40 px-0 backdrop-blur-sm sm:items-center sm:px-4 [touch-action:none]"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/40 px-0 sm:items-center sm:px-4 [touch-action:none]"
       onClick={onClose}
     >
       <div

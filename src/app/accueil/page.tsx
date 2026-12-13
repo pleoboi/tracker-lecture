@@ -56,6 +56,21 @@ function clearSessionCache(key: string) {
   } catch { /* ignore */ }
 }
 
+// Phrases d'accroche Swena : une par jour, et celle du soir après 21 h
+const TAGLINES = [
+  "Chaque page ouvre un monde.",
+  "Cultive ton imaginaire.",
+  "L'évasion au quotidien.",
+  "Le plaisir de tourner la page.",
+  "Des histoires plein la tête.",
+];
+function tagline() {
+  const now = new Date();
+  if (now.getHours() >= 21 || now.getHours() < 5) return "Encore une page avant de dormir.";
+  const day = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 86400000);
+  return TAGLINES[day % TAGLINES.length];
+}
+
 function greeting() {
   const h = new Date().getHours();
   if (h < 6) return "Bonne nuit";
@@ -176,9 +191,9 @@ export default function AccueilPage() {
     // Étape 1 : profils, champion du jour (non filtré), champion d'hier, et liste des suivis
     const [{ data: profilesData }, { data: todayAllLogs }, { data: followData }, { data: yesterdayAllLogs }, inScope] = await Promise.all([
       supabase.from("user_profiles").select("id, display_name, avatar_url"),
-      supabase.from("reading_logs").select("user_id, pages_read").eq("date", todayStr),
+      supabase.from("reading_logs").select("user_id, pages_read").eq("date", todayStr).eq("estimated", false),
       supabase.from("user_follows").select("following_id").eq("follower_id", userId),
-      supabase.from("reading_logs").select("user_id, pages_read").eq("date", yesterdayStr),
+      supabase.from("reading_logs").select("user_id, pages_read").eq("date", yesterdayStr).eq("estimated", false),
       championScope(userId),
     ]);
 
@@ -192,6 +207,7 @@ export default function AccueilPage() {
         .from("reading_logs")
         .select("*")
         .in("user_id", allowedIds)
+        .eq("estimated", false)
         .gte("date", threeDaysAgoDate)
         .order("date", { ascending: false })
         .order("created_at", { ascending: false })
@@ -795,6 +811,7 @@ export default function AccueilPage() {
           <h1 className="font-serif text-[2rem] font-black leading-tight text-ink">
             {greeting()}{displayName ? `, ${displayName}` : ""}
           </h1>
+          <p className="font-serif text-[15px] italic text-ink-2">{tagline()}</p>
         </div>
         {/* CTA desktop uniquement (mobile = bouton + dans la nav) */}
         <div className="hidden gap-2 md:flex">

@@ -4,7 +4,7 @@ import { SiteHeader, SiteFooter } from "../components/SiteChrome";
 /* ── Livres réels utilisés dans les aperçus ────────────────────────────── */
 const DEMO_BOOKS = [
   { isbn: "9782070360024", title: "L'Étranger", author: "Albert Camus", tint: "#6b5b95" },
-  { isbn: "9782070368228", title: "1984", author: "George Orwell", tint: "#4f46e5" },
+  { isbn: "9782070368228", title: "1984", author: "George Orwell", tint: "#5a1dca" },
   { isbn: "9782253004226", title: "Germinal", author: "Émile Zola", tint: "#7c5e3b" },
   { isbn: "9782070413119", title: "Madame Bovary", author: "G. Flaubert", tint: "#8b5a6b" },
   { isbn: "9782253006329", title: "Vingt mille lieues", author: "Jules Verne", tint: "#2f6b7a" },
@@ -44,7 +44,7 @@ function PhoneFrame({ children, className = "" }: { children: React.ReactNode; c
     <div
       className={`relative w-[248px] shrink-0 cursor-default transition-transform duration-300 ease-out hover:rotate-0 hover:scale-105 ${className}`}
     >
-      <div className="rounded-[2rem] border border-line bg-card p-2 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.45)] transition-shadow duration-300 hover:shadow-[0_32px_70px_-16px_rgba(124,58,237,0.35)]">
+      <div className="rounded-[2rem] border border-line bg-card p-2 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.45)] transition-shadow duration-300 hover:shadow-[0_32px_70px_-16px_rgba(114,63,209,0.35)]">
         <div className="relative overflow-hidden rounded-[1.6rem] bg-paper">
           {/* encoche */}
           <div className="absolute left-1/2 top-1.5 z-10 h-3.5 w-16 -translate-x-1/2 rounded-full bg-card" />
@@ -65,7 +65,7 @@ function FeedPreview() {
       </div>
 
       {/* Champion du jour */}
-      <div className="rounded-xl px-2.5 py-2" style={{ background: "linear-gradient(135deg,#7c3aed,#4f46e5)" }}>
+      <div className="rounded-xl px-2.5 py-2" style={{ background: "linear-gradient(135deg,#723fd1,#5a1dca)" }}>
         <p className="text-[7px] font-semibold uppercase tracking-wider text-white/60">Champion du jour</p>
         <div className="flex items-baseline justify-between">
           <span className="font-serif text-[13px] font-black text-[#fde68a]">Céline</span>
@@ -262,8 +262,8 @@ function StatsShowcase() {
 
 /* ── Vitrine activité des amis (panneau large) ────────────────────────────── */
 const FRIENDS_FEED = [
-  { name: "Céline", tint: "#7c3aed", action: "a terminé", book: "Les Piliers de la Terre", extra: "★★★★☆" },
-  { name: "Nicolas", tint: "#4f46e5", action: "en cours sur", book: "Dune", extra: "p. 312 / 688" },
+  { name: "Céline", tint: "#723fd1", action: "a terminé", book: "Les Piliers de la Terre", extra: "★★★★☆" },
+  { name: "Nicolas", tint: "#5a1dca", action: "en cours sur", book: "Dune", extra: "p. 312 / 688" },
   { name: "Sara", tint: "#c9a227", action: "a aimé ta note sur", book: "1984", extra: "♥" },
 ];
 
@@ -296,7 +296,7 @@ function FriendsShowcase() {
         <div className="order-1 flex min-w-0 flex-col gap-2.5 md:order-2">
           <div
             className="cursor-default rounded-2xl px-4 py-3 transition-transform duration-200 hover:scale-[1.015]"
-            style={{ background: "linear-gradient(135deg,#7c3aed,#4f46e5)" }}
+            style={{ background: "linear-gradient(135deg,#723fd1,#5a1dca)" }}
           >
             <p className="text-[10px] font-semibold uppercase tracking-wider text-white/60">Champion du jour</p>
             <div className="flex items-baseline justify-between">
@@ -415,7 +415,7 @@ export default function LandingPage() {
         <div
           aria-hidden
           className="pointer-events-none absolute left-1/2 top-[-140px] h-[420px] w-[820px] -translate-x-1/2 rounded-full opacity-[0.18] blur-3xl"
-          style={{ background: "radial-gradient(circle, #7c3aed 0%, transparent 65%)" }}
+          style={{ background: "radial-gradient(circle, #723fd1 0%, transparent 65%)" }}
         />
         <div className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-6 py-16 md:grid-cols-2 md:gap-8 md:px-10 md:py-24">
           {/* Colonne texte */}
@@ -480,7 +480,7 @@ export default function LandingPage() {
             >
               <DemoCover
                 book={b}
-                className="aspect-[2/3] w-full shadow-md transition-all duration-300 group-hover:-translate-y-1.5 group-hover:shadow-[0_14px_28px_-8px_rgba(124,58,237,0.5)]"
+                className="aspect-[2/3] w-full shadow-md transition-all duration-300 group-hover:-translate-y-1.5 group-hover:shadow-[0_14px_28px_-8px_rgba(114,63,209,0.5)]"
               />
               <p className="line-clamp-1 text-center text-[10px] text-muted transition-colors duration-200 group-hover:text-violet-deep">{b.author}</p>
             </div>

@@ -303,7 +303,7 @@ function BadgeDetailSheet({ def, unlocked, unlockedAt, onClose }: {
     : null;
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-ink/50 backdrop-blur-sm px-4 pt-4 pb-24 [touch-action:none]"
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-ink/50 px-4 pt-4 pb-24 [touch-action:none]"
       onClick={onClose}>
       <div className="w-full max-w-sm overflow-hidden rounded-t-3xl bg-paper sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}>

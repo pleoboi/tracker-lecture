@@ -104,7 +104,7 @@ export default function ImageCropper({
 
   return createPortal(
     <div className="fixed inset-0 z-[400] flex items-end justify-center sm:items-center">
-      <div className="absolute inset-0 bg-ink/60 backdrop-blur-sm" onClick={onCancel} />
+      <div className="absolute inset-0 bg-ink/60" onClick={onCancel} />
       <div className="animate-fadeUp relative z-10 w-full max-w-lg rounded-t-[28px] bg-paper p-6 shadow-2xl sm:rounded-3xl">
         <h2 className="font-serif text-xl font-bold text-ink">{title}</h2>
         <p className="mt-1 text-[12.5px] text-muted">Fais glisser l&apos;image pour la placer, et zoome avec le curseur.</p>

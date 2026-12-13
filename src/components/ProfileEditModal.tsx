@@ -125,7 +125,7 @@ export default function ProfileEditModal({
 
   return createPortal(
     <div className="fixed inset-0 z-[95] flex items-end justify-center sm:items-center">
-      <div className="absolute inset-0 bg-ink/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-ink/50" onClick={onClose} />
       <div className="animate-fadeUp relative z-10 flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] bg-paper shadow-2xl sm:rounded-3xl">
         <div className="flex shrink-0 items-center justify-between px-6 pb-3 pt-5">
           <h2 className="font-serif text-xl font-bold text-ink">

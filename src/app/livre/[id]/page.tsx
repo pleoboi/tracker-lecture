@@ -24,6 +24,7 @@ import { type ReadFormat } from "../../../components/BookSupportFields";
 import ReadSupportRow from "../../../components/ReadSupportRow";
 import DatePicker from "../../../components/DatePicker";
 import { tomeLabel } from "../../../lib/series";
+import { splitAuthors, authorHref } from "../../../lib/authors";
 import { tagBookSeries } from "../../../lib/seriesTag";
 import { CANONICAL_GENRES, normalizeGenres } from "../../../lib/genres";
 
@@ -88,7 +89,7 @@ function cleanSummaryText(raw: string): string {
 }
 
 /* ── Confetti ──────────────────────────────────────────────────────── */
-const CONFETTI_COLORS = ["#8b79be", "#d7a33f", "#5e8c61", "#c0563f", "#6e7a5a", "#6f5da6", "#9b5c8f"];
+const CONFETTI_COLORS = ["#723fd1", "#d7a33f", "#5e8c61", "#c0563f", "#6e7a5a", "#5a1dca", "#9b5c8f"];
 
 function Confetti() {
   return (
@@ -853,7 +854,16 @@ export default function BookDetailPage() {
               </p>
             )}
             <h1 className="font-serif text-2xl font-black text-ink md:text-[34px] md:leading-tight">{book.title}</h1>
-            <p className="mt-1 text-sm text-ink-2 md:text-base">{book.author}</p>
+            <p className="mt-1 text-sm text-ink-2 md:text-base">
+              {splitAuthors(book.author).length === 0 ? book.author : splitAuthors(book.author).map((a, i, arr) => (
+                <span key={a}>
+                  <Link href={authorHref(a)} className="underline decoration-line decoration-1 underline-offset-[3px] transition-colors hover:text-violet-deep hover:decoration-violet/50">
+                    {a}
+                  </Link>
+                  {i < arr.length - 2 ? ", " : i === arr.length - 2 ? " et " : ""}
+                </span>
+              ))}
+            </p>
             {book.user_id === user?.id && book.owned_physical && (
               <div className="mt-2 flex flex-col items-start gap-2">
                 {book.lent_to ? (
@@ -1427,7 +1437,7 @@ export default function BookDetailPage() {
           { key: "to-read", label: "Veulent lire", n: communityWant },
         ] as const;
         return (
-          <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 backdrop-blur-sm md:items-center" onClick={() => setClubSheet(null)}>
+          <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 md:items-center" onClick={() => setClubSheet(null)}>
             <div className="animate-slideUp flex max-h-[88dvh] w-full max-w-lg flex-col rounded-t-3xl bg-paper shadow-2xl md:rounded-3xl" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center justify-between gap-3 px-5 pt-4">
                 <h3 className="font-serif text-lg font-black text-ink">Le club et ce livre</h3>
@@ -1482,7 +1492,7 @@ export default function BookDetailPage() {
 
       {/* Toutes les sessions de lecture */}
       {showSessions && (
-        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 backdrop-blur-sm md:items-center" onClick={() => setShowSessions(false)}>
+        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 md:items-center" onClick={() => setShowSessions(false)}>
           <div className="animate-slideUp flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-3xl bg-paper shadow-2xl md:rounded-3xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
               <h3 className="font-serif text-lg font-black text-ink">

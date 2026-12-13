@@ -359,7 +359,7 @@ export default function JournalPage() {
       {/* Modale de correction de page */}
       {editEntry && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/40 px-5 backdrop-blur-sm"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/40 px-5"
           onClick={() => setEditEntry(null)}
         >
           <div

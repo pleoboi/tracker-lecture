@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 // Sélecteur d'essais de couleur (développement uniquement) : ?accent=a|b|off ou les boutons.
 const OPTIONS = [
-  { id: "off", label: "Violet", dot: "#8b79be" },
+  { id: "off", label: "Palette", dot: "#723fd1" },
   { id: "c", label: "Logo", dot: "#6b58b5" },
   { id: "a", label: "#0000FF", dot: "#0000ff" },
   { id: "b", label: "#1883FF", dot: "#1883ff" },

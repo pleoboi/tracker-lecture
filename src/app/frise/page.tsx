@@ -451,7 +451,7 @@ export default function FrisePage() {
       {/* ── Detail modal ──────────────────────────────────────────────────────── */}
       {detail && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 px-4 pt-4 pb-24 backdrop-blur-sm [touch-action:none]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 px-4 pt-4 pb-24 [touch-action:none]"
           onClick={() => setDetail(null)}
         >
           <div
@@ -569,7 +569,7 @@ function AddModal({
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4 pt-4 pb-24 backdrop-blur-sm [touch-action:none]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4 pt-4 pb-24 [touch-action:none]"
       onClick={onClose}
     >
       <div

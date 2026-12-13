@@ -1,5 +1,6 @@
 "use client";
 
+import { completedBookLogs } from "../lib/spreadPages";
 import { useState, useEffect } from "react";
 import { canonicalBook } from "@/lib/canonicalBook";
 import { titleLike } from "@/lib/bookMatch";
@@ -152,20 +153,9 @@ export default function AddToLibraryModal({
     if (!book.series) void tagBookSeries(inserted.id, book.title, book.author);
 
     if (status === "completed" && endDate && n > 0) {
-      if (startDate && startDate !== endDate && n > 1) {
-        await supabase.from("reading_logs").insert([
-          { book_id: inserted.id, date: startDate, pages_read: 1, end_page: 1, user_id: user.id },
-          { book_id: inserted.id, date: endDate, pages_read: n - 1, end_page: n, user_id: user.id },
-        ]);
-      } else {
-        await supabase.from("reading_logs").insert({
-          book_id: inserted.id,
-          date: endDate,
-          pages_read: n,
-          end_page: n,
-          user_id: user.id,
-        });
-      }
+      await supabase.from("reading_logs").insert(
+        completedBookLogs({ bookId: inserted.id, userId: user.id, startDate, endDate, pages: n })
+      );
     }
 
     setSaving(false);

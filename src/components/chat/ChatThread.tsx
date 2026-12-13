@@ -77,7 +77,7 @@ function PhotoAttachment({ path }: { path: string }) {
         <img src={url} alt="Photo envoyée dans la conversation" className="max-h-[260px] w-auto max-w-full object-cover" draggable={false} />
       </button>
       {open && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-ink/85 p-4 backdrop-blur-sm" onClick={() => setOpen(false)} role="dialog" aria-label="Photo">
+        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-ink/85 p-4" onClick={() => setOpen(false)} role="dialog" aria-label="Photo">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={url} alt="Photo envoyée dans la conversation" className="max-h-full max-w-full rounded-xl object-contain" />
           <button type="button" aria-label="Fermer" onClick={() => setOpen(false)} className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] flex h-10 w-10 items-center justify-center rounded-full bg-paper/90 text-ink">✕</button>

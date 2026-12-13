@@ -33,7 +33,7 @@ import {
 const MONTHS = ["Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Aoû", "Sep", "Oct", "Nov", "Déc"];
 const MS_DAY = 86_400_000;
 const VIOLET = "var(--color-violet)";
-const VIOLET_LT = "#d8cfe6";
+const VIOLET_LT = "var(--color-violet-light)";
 const VIOLET_DEEP = "var(--color-violet-deep)";
 const FRIEND_COLOR = "#e07246";
 
@@ -476,7 +476,7 @@ export default function DashboardPage() {
               friendLines={activePagesLines} />
             <ObjectiveChart key={`books-${selectedFriendId ?? "solo"}`} title="Livres lus" type="area" data={chartBooksData}
               objective={isYTD && goals.reading_books_year !== null ? Math.max(1, Math.round(goals.reading_books_year / 12)) : null}
-              unit="livres" color={VIOLET_DEEP} lightColor={VIOLET_LT} currentMonth={currentMonthIdx}
+              unit="livres" color={VIOLET} lightColor={VIOLET_LT} currentMonth={currentMonthIdx}
               onObjectiveChange={isYTD && goals.reading_books_year !== null ? (v) => setGoal("reading_books_year", v * 12) : undefined}
               friendLines={activeBooksLines} />
           </div>
@@ -570,10 +570,10 @@ export default function DashboardPage() {
           {isYTD && (
             <div className="grid gap-4 md:grid-cols-2">
               {goals.reading_pages_year !== null
-                ? <GoalIndicator title="Objectif pages" accent="#8b79be" unit="p." year={yearPeriod(totalPages, goals.reading_pages_year)} month={monthPeriod(pagesThisMonth, goals.reading_pages_year / 12)} onChange={(v) => setGoal("reading_pages_year", v)} onRemove={() => removeGoal("reading_pages_year")} />
+                ? <GoalIndicator title="Objectif pages" accent="var(--color-violet)" unit="p." year={yearPeriod(totalPages, goals.reading_pages_year)} month={monthPeriod(pagesThisMonth, goals.reading_pages_year / 12)} onChange={(v) => setGoal("reading_pages_year", v)} onRemove={() => removeGoal("reading_pages_year")} />
                 : <GoalSetupCard label="Objectif pages" onSet={(v) => setGoal("reading_pages_year", v)} />}
               {goals.reading_books_year !== null
-                ? <GoalIndicator title="Objectif livres" accent="#6f5da6" unit="livres" year={yearPeriod(totalBooks, goals.reading_books_year)} month={monthPeriod(booksThisMonth, goals.reading_books_year / 12)} onChange={(v) => setGoal("reading_books_year", v)} onRemove={() => removeGoal("reading_books_year")} />
+                ? <GoalIndicator title="Objectif livres" accent="var(--color-violet)" unit="livres" year={yearPeriod(totalBooks, goals.reading_books_year)} month={monthPeriod(booksThisMonth, goals.reading_books_year / 12)} onChange={(v) => setGoal("reading_books_year", v)} onRemove={() => removeGoal("reading_books_year")} />
                 : <GoalSetupCard label="Objectif livres" onSet={(v) => setGoal("reading_books_year", v)} />}
             </div>
           )}

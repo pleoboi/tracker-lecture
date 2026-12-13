@@ -322,7 +322,7 @@ export function MangaFavoriteCharacters({ mangaId, ownerId, title, anilistId, is
       )}
 
       {open && (
-        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 backdrop-blur-sm md:items-center" onClick={() => setOpen(false)}>
+        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 md:items-center" onClick={() => setOpen(false)}>
           <div className="animate-slideUp flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-3xl border-2 border-ink bg-paper md:rounded-3xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-3 px-5 pt-4">
               <div className="min-w-0">
@@ -457,7 +457,7 @@ export function MemberFavoriteCharacters({ memberId, isOwn }: { memberId: string
       )}
 
       {all && (
-        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 backdrop-blur-sm md:items-center" onClick={() => setAll(false)}>
+        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 md:items-center" onClick={() => setAll(false)}>
           <div className="animate-slideUp flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-3xl border-2 border-ink bg-paper md:rounded-3xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-3 px-5 pt-4">
               <div className="min-w-0">
@@ -512,7 +512,7 @@ export function FavoriteRankPrompt({ mangaId, title, onClose }: { mangaId: numbe
 
   if (!rows) return null;
   return (
-    <div className="fixed inset-0 z-[96] flex items-end justify-center bg-ink/40 backdrop-blur-sm sm:items-center" onClick={onClose}>
+    <div className="fixed inset-0 z-[96] flex items-end justify-center bg-ink/40 sm:items-center" onClick={onClose}>
       <div className="animate-slideUp flex max-h-[90dvh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-3xl border-2 border-ink bg-paper p-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div>
           <h3 className="font-serif text-lg font-black text-ink">Ton top persos de {title}</h3>
