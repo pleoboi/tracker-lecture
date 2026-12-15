@@ -260,7 +260,7 @@ function MobileTopBar({
 }) {
   return (
     <header
-      className="sticky top-0 z-50 flex items-center justify-between border-b border-line bg-paper px-5 pb-2.5 md:hidden"
+      className="sticky top-0 z-50 flex items-center justify-between gap-3 max-[380px]:gap-2 border-b border-line bg-paper px-5 max-[380px]:px-4 pb-2.5 md:hidden"
       style={{
         // Fond opaque, sans flou ni transformation : sticky + backdrop-filter + transform est un bug
         // WebKit connu (PWA iOS) qui rend la barre floue, laisse un fragment de l'ancienne page
@@ -268,7 +268,7 @@ function MobileTopBar({
         paddingTop: "max(var(--sat), 0.625rem)",
       }}
     >
-      <Link href={manga ? "/manga" : "/accueil"} className="shrink-0 [&_svg]:h-[26px]">
+      <Link href={manga ? "/manga" : "/accueil"} className="shrink-0 [&_svg]:h-[17px] min-[380px]:[&_svg]:h-[19px] min-[430px]:[&_svg]:h-[24px]">
         <SwenaWordmark />
       </Link>
       <div className="flex items-center gap-2">
@@ -277,7 +277,7 @@ function MobileTopBar({
           onClick={onGuide}
           data-tour="guide"
           aria-label="Guide d'utilisation"
-          className="hidden h-8 w-8 items-center justify-center rounded-full border border-line bg-card text-xs font-bold text-muted min-[400px]:flex"
+          className="hidden h-8 w-8 items-center justify-center rounded-full border border-line bg-card text-xs font-bold text-muted min-[460px]:flex"
         >
           ?
         </button>
