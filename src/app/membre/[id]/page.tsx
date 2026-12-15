@@ -317,8 +317,8 @@ export default function MembrePage() {
           <div className="grid grid-cols-4 gap-2.5">
             {favoriteBooks.map((b) => (
               <Link key={b.id} href={`/livre/${b.id}`} className="group flex w-full flex-col items-center gap-1.5">
-                <div className="relative w-full overflow-hidden rounded-xl shadow-sm transition-transform group-hover:scale-105">
-                  <Cover id={b.id} title={b.title} coverUrl={b.cover_url} className="aspect-[3/4] w-full" rounded="rounded-xl" />
+                <div className="relative w-full overflow-hidden rounded-[4px] shadow-sm transition-transform group-hover:scale-105">
+                  <Cover id={b.id} title={b.title} coverUrl={b.cover_url} className="aspect-[3/4] w-full" rounded="rounded-[4px]" />
                   {(b.rating || 0) > 0 && (
                     <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-ink/70 to-transparent px-1.5 pb-1.5 pt-4">
                       <p className="text-[9px] font-bold text-cream">★ {b.rating!.toFixed(1)}</p>
@@ -340,8 +340,8 @@ export default function MembrePage() {
             <div className="col-span-1">
               {currentReading ? (
                 <Link href={`/livre/${currentReading.id}`} className="group flex h-full flex-col gap-1.5">
-                  <div className="relative overflow-hidden rounded-xl shadow-sm transition-transform group-hover:scale-[1.03]">
-                    <Cover id={currentReading.id} title={currentReading.title} coverUrl={currentReading.cover_url} className="aspect-[3/4] w-full" rounded="rounded-xl" />
+                  <div className="relative overflow-hidden rounded-[4px] shadow-sm transition-transform group-hover:scale-[1.03]">
+                    <Cover id={currentReading.id} title={currentReading.title} coverUrl={currentReading.cover_url} className="aspect-[3/4] w-full" rounded="rounded-[4px]" />
                     <div className="absolute inset-x-0 bottom-0 rounded-b-xl bg-gradient-to-t from-ink/70 to-transparent px-2 pb-2 pt-6">
                       <div className="h-1 overflow-hidden rounded-full bg-white/30">
                         <div className="h-full rounded-full bg-cream" style={{ width: `${pct(currentReading)}%` }} />
@@ -361,8 +361,8 @@ export default function MembrePage() {
               const b = last3Completed[i];
               return b ? (
                 <Link key={b.id} href={`/livre/${b.id}`} className="group flex flex-col gap-1.5">
-                  <div className="relative overflow-hidden rounded-xl shadow-sm transition-transform group-hover:scale-[1.03]">
-                    <Cover id={b.id} title={b.title} coverUrl={b.cover_url} className="aspect-[3/4] w-full" rounded="rounded-xl" />
+                  <div className="relative overflow-hidden rounded-[4px] shadow-sm transition-transform group-hover:scale-[1.03]">
+                    <Cover id={b.id} title={b.title} coverUrl={b.cover_url} className="aspect-[3/4] w-full" rounded="rounded-[4px]" />
                     {(b.rating || 0) > 0 && (
                       <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-ink/70 to-transparent px-1.5 pb-1.5 pt-4">
                         <p className="text-[9px] font-bold text-cream">★ {b.rating!.toFixed(1)}</p>

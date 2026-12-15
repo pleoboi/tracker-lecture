@@ -49,7 +49,7 @@ export default function MemberReviewsPage() {
           {reviewedBooks.map((b) => (
             <div key={b.id} className="flex gap-3 border-b border-line pb-4 last:border-0">
               <Link href={`/livre/${b.id}`} className="shrink-0">
-                <Cover id={b.id} title={b.title} coverUrl={b.cover_url} className="h-24 w-16" rounded="rounded-lg" />
+                <Cover id={b.id} title={b.title} coverUrl={b.cover_url} className="h-24 w-16" rounded="rounded-[3px]" />
               </Link>
               <div className="min-w-0 flex-1">
                 <Link href={`/livre/${b.id}`}>

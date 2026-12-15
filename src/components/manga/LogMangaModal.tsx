@@ -27,6 +27,7 @@ export default function LogMangaModal({
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [panelUrl, setPanelUrl] = useState("");
+  const [panelSpoiler, setPanelSpoiler] = useState(false);
   const [panelBusy, setPanelBusy] = useState(false);
   const [favs, setFavs] = useState<{ id: number; name: string; image_url: string | null; position: number | null }[]>([]);
   const [rankOpen, setRankOpen] = useState(false);
@@ -69,6 +70,7 @@ export default function LogMangaModal({
   const total = selected ? (unit === "chapter" ? selected.total_chapters : selected.total_volumes) : null;
   useEffect(() => {
     setPanelUrl("");
+    setPanelSpoiler(false);
     if (selectedId != null && user) void loadFavs(selectedId);
     else setFavs([]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -163,7 +165,7 @@ export default function LogMangaModal({
       amount,
       end_value: endValue,
       notes: notes.trim() || null,
-      ...(panelUrl ? { panel_url: panelUrl } : {}),
+      ...(panelUrl ? { panel_url: panelUrl, ...(panelSpoiler ? { panel_spoiler: true } : {}) } : {}),
       ...(chapterRating > 0 ? { rating: chapterRating } : {}),
     }).select("id").single();
     if (logError) {
@@ -305,6 +307,10 @@ export default function LogMangaModal({
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={panelUrl} alt="Planche" className="max-h-56 w-full rounded-[4px] border-2 border-ink object-contain bg-card" />
                     <button type="button" onClick={() => setPanelUrl("")} className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-[11px] text-white" aria-label="Retirer la planche">✕</button>
+                    <label className="mt-2 flex cursor-pointer items-start gap-2 text-[12.5px] font-semibold text-ink">
+                      <input type="checkbox" checked={panelSpoiler} onChange={(e) => setPanelSpoiler(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--color-violet)]" />
+                      <span>Cette planche contient un gros spoil<span className="block text-[11px] font-normal text-muted">Elle sera floutée pour les autres membres.</span></span>
+                    </label>
                   </div>
                 ) : (
                   <label className="flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-dashed border-line bg-card px-4 py-3.5 text-center text-[12.5px] font-semibold text-muted transition-colors hover:border-ink hover:text-ink">

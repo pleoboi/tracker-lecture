@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { BOOK_PANEL } from "./BookSheet";
 import { SiteHeader, SiteFooter } from "./SiteChrome";
+import { LogoStacked } from "./SwenaLogo";
 
 export type AuthUniverse = "livres" | "manga";
 
@@ -90,7 +91,7 @@ export default function AuthScene({
 
       <div className="relative z-10 w-full max-w-sm md:max-w-[860px]">
         <div className="mb-7 text-center md:mb-5">
-          <h1 className="font-serif text-[44px] font-black leading-none text-ink">Swena</h1>
+          <h1 className="flex justify-center"><LogoStacked className="h-[88px] w-auto text-violet" title="Swena" /></h1>
           {manga ? (
             <p className="mx-auto mt-3 w-max -rotate-1 bg-violet px-3 py-1 text-[13px] font-bold uppercase tracking-wider text-cream">
               Chapitre après chapitre

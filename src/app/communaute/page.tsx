@@ -570,7 +570,7 @@ export default function CommunautePage() {
       <header className="flex items-center justify-between gap-3">
         <div>
           <h1 className="font-serif text-3xl font-black text-ink">Communauté</h1>
-          <p className="mt-0.5 font-serif text-[14px] italic text-ink-2">Des histoires à vivre ensemble.</p>
+          <p className="mt-0.5 text-[14px] font-medium text-ink-2">Des histoires à vivre ensemble.</p>
           {/* Raccourci vers la Communauté manga (habillage manga fixe, hors thème) */}
           <Link
             href="/manga/communaute"
@@ -791,7 +791,7 @@ export default function CommunautePage() {
                   <div className="-mx-5 flex gap-4 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">
                     {activity.map((a) => (
                       <Link key={a.key} href={`/livre/${a.bookId}`} className="flex w-36 shrink-0 flex-col gap-2">
-                        <Cover id={a.bookId} title={a.title} coverUrl={a.coverUrl} className="aspect-[3/4] w-full shadow-sm" rounded="rounded-xl" />
+                        <Cover id={a.bookId} title={a.title} coverUrl={a.coverUrl} className="aspect-[3/4] w-full shadow-sm" rounded="rounded-[4px]" />
                         <p className="line-clamp-2 text-[12.5px] font-semibold text-ink">{a.title}</p>
                         <p className="truncate text-[11px] text-muted">
                           {a.userName} · {a.type === "completed" ? "a terminé" : "lit"}

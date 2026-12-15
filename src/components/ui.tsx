@@ -23,7 +23,7 @@ export function Cover({
   title,
   coverUrl,
   className = "w-12 h-16",
-  rounded = "rounded-md",
+  rounded = "rounded-[3px]",
   priority = false,
 }: {
   id: number;

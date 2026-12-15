@@ -66,7 +66,7 @@ export default function MemberJournalPage() {
                       href={`/livre/${b.id}`}
                       className="flex items-center gap-3 rounded-2xl border border-line bg-card p-3 transition-colors hover:border-violet/40"
                     >
-                      <Cover id={b.id} title={b.title} coverUrl={b.cover_url} className="h-14 w-10 shrink-0" rounded="rounded-lg" />
+                      <Cover id={b.id} title={b.title} coverUrl={b.cover_url} className="h-14 w-10 shrink-0" rounded="rounded-[3px]" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-serif text-[14px] font-semibold text-ink">{b.title}</p>
                         <p className="truncate text-[11px] text-muted">

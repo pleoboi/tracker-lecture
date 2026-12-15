@@ -811,7 +811,7 @@ export default function AccueilPage() {
           <h1 className="font-serif text-[2rem] font-black leading-tight text-ink">
             {greeting()}{displayName ? `, ${displayName}` : ""}
           </h1>
-          <p className="font-serif text-[15px] italic text-ink-2">{tagline()}</p>
+          <p className="text-[15px] font-medium italic text-ink-2">{tagline()}</p>
         </div>
         {/* CTA desktop uniquement (mobile = bouton + dans la nav) */}
         <div className="hidden gap-2 md:flex">
@@ -847,7 +847,7 @@ export default function AccueilPage() {
         <section className="reveal flex flex-col gap-3" style={{ "--delay": "0.08s" } as React.CSSProperties}>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <h2 className="font-serif text-lg font-semibold text-ink">En cours</h2>
+              <h2 className="font-serif text-lg font-semibold italic text-ink">En cours</h2>
               <span className="font-sans text-sm text-muted">({reading.length})</span>
             </div>
             <Link href="/bibliotheque" className="text-[11px] font-semibold text-violet-deep transition-opacity hover:opacity-70">
@@ -876,7 +876,7 @@ export default function AccueilPage() {
 
       {/* Activité du club */}
       <section className="reveal flex flex-col gap-3" style={{ "--delay": "0.16s" } as React.CSSProperties}>
-        <h2 className="font-serif text-lg font-semibold text-ink">Activité du club</h2>
+        <h2 className="font-serif text-lg font-semibold italic text-ink">Activité du club</h2>
 
         {/* Champion du jour — le matin, tant que personne n'a lu, on met en avant le champion d'hier */}
         {(todayChampion || yesterdayChampion) && (
@@ -964,17 +964,17 @@ export default function AccueilPage() {
           <button
             onClick={() => setShowWrapped(true)}
             className="relative w-full overflow-hidden rounded-2xl p-4 text-left shadow-md transition-opacity hover:opacity-90"
-            style={{ background: "linear-gradient(135deg, #2e9c98 0%, #1f6f6c 55%, #123f3d 100%)" }}
+            style={{ background: "#AA8CE2" }}
           >
-            <div className="pointer-events-none absolute -right-6 -top-6 h-28 w-28 rounded-full bg-white/10" />
-            <div className="pointer-events-none absolute -bottom-5 right-10 h-20 w-20 rounded-full bg-white/5" />
+            <div className="pointer-events-none absolute -right-6 -top-6 h-28 w-28 rounded-full bg-[#723FD1]/25" />
+            <div className="pointer-events-none absolute -bottom-5 right-10 h-20 w-20 rounded-full bg-[#723FD1]/15" />
             <div className="relative flex items-center gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/15 p-2.5">
-                <IconGlyph variant="sparkle" accent="#a8f2e5" />
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#723FD1] p-2.5">
+                <IconGlyph variant="sparkle" accent="#E9ECEF" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="font-serif text-[15px] font-semibold text-white/90">Ton Wrapped de {wrapped.monthLabel.split(" ")[0]}</p>
-                <p className="text-xs text-white/55">
+                <p className="font-serif text-[15px] font-semibold text-[#1C1720]">Ton Wrapped de {wrapped.monthLabel.split(" ")[0]}</p>
+                <p className="text-xs text-[#1C1720]/70">
                   {wrapped.hasBooks !== false && (
                     <>
                       {wrapped.totalPages.toLocaleString("fr-FR")} pages lues
@@ -993,7 +993,7 @@ export default function AccueilPage() {
                   )}
                 </p>
               </div>
-              <p className="shrink-0 text-[11px] font-medium text-white/60">Revoir →</p>
+              <p className="shrink-0 text-[11px] font-bold text-[#723FD1]">Revoir →</p>
             </div>
           </button>
         </section>
@@ -1002,7 +1002,7 @@ export default function AccueilPage() {
       {/* Challenges actifs */}
       {activeChallenges.length > 0 && (
         <section className="reveal flex flex-col gap-3" style={{ "--delay": "0.24s" } as React.CSSProperties}>
-          <h2 className="font-serif text-lg font-semibold text-ink">Challenges actifs</h2>
+          <h2 className="font-serif text-lg font-semibold italic text-ink">Challenges actifs</h2>
           <div className="flex gap-3 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {activeChallenges.map((c) => {
               const daysLeft = Math.max(0, Math.ceil((new Date(c.end_date).getTime() - Date.now()) / 86400000));
@@ -1282,7 +1282,7 @@ function BookCard({ book }: { book: Book }) {
           title={book.title}
           coverUrl={book.cover_url}
           className="h-[80px] w-[56px] shrink-0"
-          rounded="rounded-md"
+          rounded="rounded-[3px]"
         />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div>
@@ -1342,14 +1342,14 @@ function ActivityCarouselItem({
       {/* Couverture cliquable */}
       <Link
         href={`/livre/${log.book_id}`}
-        className="group relative block overflow-hidden rounded-xl shadow-sm transition-[transform,box-shadow] duration-[220ms] [transition-timing-function:cubic-bezier(0.32,0.72,0,1)] active:scale-[0.96] hover:scale-[1.04] hover:shadow-[0_8px_20px_color-mix(in_srgb,var(--color-violet)_20%,transparent)]"
+        className="group relative block overflow-hidden rounded-[4px] shadow-sm transition-[transform,box-shadow] duration-[220ms] [transition-timing-function:cubic-bezier(0.32,0.72,0,1)] active:scale-[0.96] hover:scale-[1.04] hover:shadow-[0_8px_20px_color-mix(in_srgb,var(--color-violet)_20%,transparent)]"
       >
         <Cover
           id={log.book_id}
           title={log.bookTitle}
           coverUrl={log.bookCover}
           className="aspect-[3/4] w-full"
-          rounded="rounded-xl"
+          rounded="rounded-[4px]"
         />
         {/* Badge champion */}
         {showBadge && (

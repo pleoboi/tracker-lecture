@@ -729,7 +729,7 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
                           title={bk.title}
                           coverUrl={bk.cover_url}
                           className="aspect-[3/4] w-full cursor-pointer rounded-lg"
-                          rounded="rounded-lg"
+                          rounded="rounded-[3px]"
                         />
                         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-lg bg-ink/60 opacity-0 transition-opacity group-hover:opacity-100">
                           <button

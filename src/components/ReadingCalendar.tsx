@@ -119,11 +119,11 @@ export default function ReadingCalendar({ open, onClose, logs, books }: { open: 
                   aria-label={`${day} : ${list[0].title}${n > 1 ? `, ${n} livres` : ""}`}
                 >
                   {list.slice(1, 3).map((b, k) => (
-                    <span key={b.id} className="absolute inset-0 origin-bottom-left overflow-hidden rounded-lg border border-line shadow-md" style={{ transform: `translate(${(k + 1) * 3}px, ${-(k + 1) * 2}px) rotate(${(k + 1) * 6}deg)`, zIndex: -k - 1, filter: `brightness(${0.92 - k * 0.1})` }}>
+                    <span key={b.id} className="absolute inset-0 origin-bottom-left overflow-hidden rounded-[3px] border border-line shadow-md" style={{ transform: `translate(${(k + 1) * 3}px, ${-(k + 1) * 2}px) rotate(${(k + 1) * 6}deg)`, zIndex: -k - 1, filter: `brightness(${0.92 - k * 0.1})` }}>
                       <Cover id={b.id} title={b.title} coverUrl={b.cover_url} className="h-full w-full" rounded="rounded-none" />
                     </span>
                   ))}
-                  <span className={`absolute inset-0 overflow-hidden rounded-lg border shadow-md ${selected === d ? "border-violet ring-2 ring-violet/50" : "border-line"}`}>
+                  <span className={`absolute inset-0 overflow-hidden rounded-[3px] border shadow-md ${selected === d ? "border-violet ring-2 ring-violet/50" : "border-line"}`}>
                     <Cover id={list[0].id} title={list[0].title} coverUrl={list[0].cover_url} className="h-full w-full" rounded="rounded-none" />
                   </span>
                   <span className="pointer-events-none absolute inset-x-0 bottom-0 h-8 rounded-b-lg bg-gradient-to-t from-black/75 to-transparent" />

@@ -38,7 +38,7 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
 
   return (
     <article className={`flex flex-col ${compact ? "gap-1.5 rounded-2xl border border-line p-3 bg-card" : `gap-3 p-4 ${BOOK_PANEL}`}`}>
-      <p className={`font-serif italic text-ink ${compact ? "line-clamp-4 text-[13px] leading-snug" : "text-[15px] leading-relaxed"}`}>« {quote.body} »</p>
+      <p className={`font-serif font-medium italic text-ink ${compact ? "line-clamp-4 text-[13px] leading-snug" : "text-[15px] leading-relaxed"}`}>« {quote.body} »</p>
 
       {showBook && (
         <p className="text-[12px] text-muted">

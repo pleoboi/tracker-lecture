@@ -830,7 +830,7 @@ export default function BookDetailPage() {
             title={book.title}
             coverUrl={book.cover_url}
             className="h-[145px] w-[100px] md:h-[280px] md:w-[192px]"
-            rounded="rounded-lg"
+            rounded="rounded-[3px]"
             priority
           />
 
@@ -853,7 +853,7 @@ export default function BookDetailPage() {
                 {book.series}{tomeLabel(book.series_number) ? ` · ${tomeLabel(book.series_number)}` : ""}
               </p>
             )}
-            <h1 className="font-serif text-2xl font-black text-ink md:text-[34px] md:leading-tight">{book.title}</h1>
+            <h1 className="font-serif text-2xl font-extrabold italic text-ink md:text-[34px] md:leading-tight">{book.title}</h1>
             <p className="mt-1 text-sm text-ink-2 md:text-base">
               {splitAuthors(book.author).length === 0 ? book.author : splitAuthors(book.author).map((a, i, arr) => (
                 <span key={a}>
@@ -1594,7 +1594,7 @@ export default function BookDetailPage() {
                   title={infoDraft.title || book.title}
                   coverUrl={infoDraft.coverUrl || null}
                   className="h-[90px] w-[62px]"
-                  rounded="rounded-lg"
+                  rounded="rounded-[3px]"
                 />
                 <button
                   type="button"

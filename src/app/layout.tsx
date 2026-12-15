@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Dela_Gothic_One, Fraunces, Inter } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import AppShell from "../components/AppShell";
 import { AuthProvider } from "../lib/auth-context";
@@ -8,7 +9,6 @@ import PushPermissionPrompt from "../components/PushPermissionPrompt";
 import ServiceWorkerRegistrar from "../components/ServiceWorkerRegistrar";
 import CookieBanner from "../components/CookieBanner";
 import Splash from "../components/Splash";
-import AccentLab from "../components/AccentLab";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -21,6 +21,60 @@ const fraunces = Fraunces({
   variable: "--font-fraunces",
   display: "swap",
   axes: ["opsz", "SOFT"],
+});
+
+// Police du site : Poppins, hébergée chez nous (WOFF2, caractères latins seulement).
+// Pas de fichier Black : les textes en 900 prennent l'ExtraBold, plus lisible.
+// (next/font exige des valeurs écrites en toutes lettres : les deux listes ne peuvent pas être partagées)
+const poppins = localFont({
+  variable: "--font-poppins",
+  display: "swap",
+  src: [
+    { path: "../fonts/poppins/Poppins-Light.woff2", weight: "300", style: "normal" },
+    { path: "../fonts/poppins/Poppins-LightItalic.woff2", weight: "300", style: "italic" },
+    { path: "../fonts/poppins/Poppins-Regular.woff2", weight: "400", style: "normal" },
+    { path: "../fonts/poppins/Poppins-Italic.woff2", weight: "400", style: "italic" },
+    { path: "../fonts/poppins/Poppins-Medium.woff2", weight: "500", style: "normal" },
+    { path: "../fonts/poppins/Poppins-MediumItalic.woff2", weight: "500", style: "italic" },
+    { path: "../fonts/poppins/Poppins-SemiBold.woff2", weight: "600", style: "normal" },
+    { path: "../fonts/poppins/Poppins-SemiBoldItalic.woff2", weight: "600", style: "italic" },
+    { path: "../fonts/poppins/Poppins-Bold.woff2", weight: "700", style: "normal" },
+    { path: "../fonts/poppins/Poppins-BoldItalic.woff2", weight: "700", style: "italic" },
+    { path: "../fonts/poppins/Poppins-ExtraBold.woff2", weight: "800", style: "normal" },
+    { path: "../fonts/poppins/Poppins-ExtraBoldItalic.woff2", weight: "800", style: "italic" },
+  ],
+});
+
+// Les chiffres (et seulement eux) sont agrandis de 10 % : les nombres ressortent mieux des textes autour
+const poppinsDigits = localFont({
+  variable: "--font-poppins-digits",
+  display: "swap",
+  adjustFontFallback: false,
+  src: [
+    { path: "../fonts/poppins/Poppins-Light.woff2", weight: "300", style: "normal" },
+    { path: "../fonts/poppins/Poppins-LightItalic.woff2", weight: "300", style: "italic" },
+    { path: "../fonts/poppins/Poppins-Regular.woff2", weight: "400", style: "normal" },
+    { path: "../fonts/poppins/Poppins-Italic.woff2", weight: "400", style: "italic" },
+    { path: "../fonts/poppins/Poppins-Medium.woff2", weight: "500", style: "normal" },
+    { path: "../fonts/poppins/Poppins-MediumItalic.woff2", weight: "500", style: "italic" },
+    { path: "../fonts/poppins/Poppins-SemiBold.woff2", weight: "600", style: "normal" },
+    { path: "../fonts/poppins/Poppins-SemiBoldItalic.woff2", weight: "600", style: "italic" },
+    { path: "../fonts/poppins/Poppins-Bold.woff2", weight: "700", style: "normal" },
+    { path: "../fonts/poppins/Poppins-BoldItalic.woff2", weight: "700", style: "italic" },
+    { path: "../fonts/poppins/Poppins-ExtraBold.woff2", weight: "800", style: "normal" },
+    { path: "../fonts/poppins/Poppins-ExtraBoldItalic.woff2", weight: "800", style: "italic" },
+  ],
+  declarations: [
+    { prop: "unicode-range", value: "U+0030-0039" },
+    { prop: "size-adjust", value: "110%" },
+  ],
+});
+
+// Mot « swena » du logo (en-tête et ouverture de l'app)
+const haskoy = localFont({
+  variable: "--font-haskoy",
+  display: "block",
+  src: [{ path: "../../public/fonts/Haskoy-Bold.woff2", weight: "700", style: "normal" }],
 });
 
 // Titres du mode Manga (gothique japonaise, un seul poids)
@@ -72,7 +126,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="fr" className={`${inter.variable} ${fraunces.variable} ${dela.variable}`} suppressHydrationWarning>
+    <html lang="fr" className={`${poppins.variable} ${poppinsDigits.variable} ${haskoy.variable} ${inter.variable} ${fraunces.variable} ${dela.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: MANGA_THEME_SCRIPT }} />
         {/* Fallback explicite — certains Safari ignorent la balise metadata sans extension .png */}
@@ -87,7 +141,6 @@ export default function RootLayout({
           <ServiceWorkerRegistrar />
         </AuthProvider>
         <CookieBanner />
-        <AccentLab />
       </body>
     </html>
   );

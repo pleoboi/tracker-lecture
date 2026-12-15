@@ -157,7 +157,7 @@ export default function PaperStats({ books, onPick }: { books: Book[]; onPick: P
         </div>
       )}
 
-      <Link href="/bibliotheque/papier" className="self-start text-[12px] font-semibold text-violet-deep hover:underline">Mon étagère</Link>
+      <Link href="/bibliotheque/papier" className="self-start text-[12px] font-semibold text-violet-deep hover:underline">Voir mon étagère →</Link>
     </div>
   );
 }

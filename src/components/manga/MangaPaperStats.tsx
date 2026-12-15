@@ -26,7 +26,7 @@ export default function MangaPaperStats({ mangas }: { mangas: Manga[] }) {
           <h2 className="font-serif text-lg text-ink">Ma collection papier</h2>
           <p className="text-[12px] text-muted">{withTomes.length} série{withTomes.length > 1 ? "s" : ""} sur tes étagères</p>
         </div>
-        <Link href="/manga/etagere" className="shrink-0 text-[12px] font-bold text-violet-deep hover:underline">Mon étagère</Link>
+        <Link href="/manga/etagere" className="shrink-0 text-[12px] font-bold text-violet-deep hover:underline">Voir mon étagère →</Link>
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">

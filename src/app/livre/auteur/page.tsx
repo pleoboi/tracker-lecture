@@ -223,14 +223,14 @@ function AuthorView() {
         </h2>
         {books === null ? (
           <div className="flex gap-3 overflow-hidden">
-            {[0, 1, 2, 3].map((i) => <div key={i} className="aspect-[2/3] w-[104px] shrink-0 animate-pulse rounded-md bg-line" />)}
+            {[0, 1, 2, 3].map((i) => <div key={i} className="aspect-[2/3] w-[104px] shrink-0 animate-pulse rounded-[3px] bg-line" />)}
           </div>
         ) : books.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-line px-4 py-5 text-center text-[13px] text-muted">
             Aucun membre n&apos;a encore lu cet auteur. Sois le premier !
           </p>
         ) : (
-          <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {books.map((b) => (
               <Link key={b.id} href={`/livre/${b.id}`} className="flex w-[104px] shrink-0 snap-start flex-col gap-1.5">
                 <div className="relative">
@@ -263,12 +263,12 @@ function AuthorView() {
           </h2>
           {infoLoading ? (
             <div className="flex gap-3 overflow-hidden">
-              {[0, 1, 2, 3].map((i) => <div key={i} className="aspect-[2/3] w-[96px] shrink-0 animate-pulse rounded-md bg-line/60" />)}
+              {[0, 1, 2, 3].map((i) => <div key={i} className="aspect-[2/3] w-[104px] shrink-0 animate-pulse rounded-[3px] bg-line/60" />)}
             </div>
           ) : (
-            <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {others.map((w) => (
-                <div key={w.key} className="flex w-[96px] shrink-0 snap-start flex-col gap-1.5">
+                <div key={w.key} className="flex w-[104px] shrink-0 snap-start flex-col gap-1.5">
                   <div className="relative">
                     <Cover id={0} title={w.title} coverUrl={w.coverUrl} className="aspect-[2/3] h-auto w-full" />
                     {user && (

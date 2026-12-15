@@ -40,6 +40,7 @@ export default function MangaDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { user } = useAuth();
+  const isAdmin = !!user?.email && user.email === process.env.NEXT_PUBLIC_ADMIN_EMAIL;
   const id = Number(params.id);
   const [manga, setManga] = useState<Manga | null>(null);
   const [logs, setLogs] = useState<MangaLog[]>([]);
@@ -142,10 +143,11 @@ export default function MangaDetailPage() {
   const [editLog, setEditLog] = useState<MangaLog | null>(null);
   const [eEnd, setEEnd] = useState("");
   const [eNotes, setENotes] = useState("");
+  const [eSpoiler, setESpoiler] = useState(false);
   const [ePanel, setEPanel] = useState<string | null>(null);
   const [eBusy, setEBusy] = useState(false);
   const [eErr, setEErr] = useState<string | null>(null);
-  const openEdit = (l: MangaLog) => { setEditLog(l); setEEnd(String(l.end_value)); setENotes(l.notes ?? ""); setEPanel(l.panel_url ?? null); setEErr(null); };
+  const openEdit = (l: MangaLog) => { setEditLog(l); setEEnd(String(l.end_value)); setENotes(l.notes ?? ""); setEPanel(l.panel_url ?? null); setESpoiler(!!l.panel_spoiler); setEErr(null); };
   const pickEditPanel = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const original = e.target.files?.[0];
     e.target.value = "";
@@ -165,11 +167,11 @@ export default function MangaDetailPage() {
     if (!Number.isFinite(end) || end <= 0) { setEErr("Indique un numéro valide."); return; }
     setEBusy(true); setEErr(null);
     const amount = Math.max(1, Math.round(editLog.amount + (end - editLog.end_value)));
-    const { error } = await supabase.from("manga_logs").update({ end_value: end, amount, notes: eNotes.trim() || null, panel_url: ePanel }).eq("id", editLog.id);
+    const { error } = await supabase.from("manga_logs").update({ end_value: end, amount, notes: eNotes.trim() || null, panel_url: ePanel, ...(ePanel && (eSpoiler || editLog.panel_spoiler) ? { panel_spoiler: eSpoiler } : {}) }).eq("id", editLog.id);
     if (error) { setEBusy(false); setEErr("Impossible d'enregistrer. Réessaie."); return; }
     const cur = await recomputeMangaProgress(manga.id);
     setManga({ ...manga, ...cur });
-    setLogs((prev) => prev.map((l) => l.id === editLog.id ? { ...l, end_value: end, amount, notes: eNotes.trim() || null, panel_url: ePanel } : l));
+    setLogs((prev) => prev.map((l) => l.id === editLog.id ? { ...l, end_value: end, amount, notes: eNotes.trim() || null, panel_url: ePanel, panel_spoiler: ePanel ? eSpoiler : false } : l));
     setEBusy(false);
     setEditLog(null);
   };
@@ -294,11 +296,11 @@ export default function MangaDetailPage() {
               >
                 Noter une session
               </button>
-              {!editingTotals ? (
+              {!editingTotals ? ((!isOngoingSeries || isAdmin) && (
                 <button onClick={() => setEditingTotals(true)} className="text-[12px] font-semibold text-muted hover:text-ink">
                   {isOngoingSeries ? "Corriger les sorties" : "Modifier les totaux"}
                 </button>
-              ) : (
+              )) : (
                 <div className="flex items-center gap-2">
                   <input
                     inputMode="numeric"
@@ -571,6 +573,12 @@ export default function MangaDetailPage() {
                   <img src={ePanel} alt="Planche" className="max-h-40 rounded-[4px] border-2 border-ink object-contain bg-card" />
                   <button type="button" onClick={() => setEPanel(null)} className="text-[12px] font-semibold text-muted hover:text-danger">Retirer</button>
                 </div>
+              )}
+              {ePanel && (
+                <label className="mb-2 flex cursor-pointer items-start gap-2 text-[12.5px] font-semibold text-ink">
+                  <input type="checkbox" checked={eSpoiler} onChange={(e) => setESpoiler(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--color-violet)]" />
+                  <span>Cette planche contient un gros spoil<span className="block text-[11px] font-normal text-muted">Elle sera floutée pour les autres membres.</span></span>
+                </label>
               )}
               <label className="flex cursor-pointer flex-col items-center gap-0.5 rounded-xl border-2 border-dashed border-line bg-card px-4 py-3 text-[12.5px] font-semibold text-muted hover:border-ink hover:text-ink">
                 {eBusy ? "Envoi en cours…" : ePanel ? "Remplacer la planche" : "Ajouter une planche"}

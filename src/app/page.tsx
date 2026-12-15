@@ -424,12 +424,12 @@ export default function LandingPage() {
               Gratuit · Sur mobile et ordinateur
             </span>
 
-            <h1 className="font-serif text-[40px] font-black leading-[1.08] text-ink md:text-[56px]">
+            <h1 className="font-serif text-[36px] font-extrabold leading-[1.1] text-ink md:text-[54px]">
               Chaque page lue<br />
-              <span className="text-violet">mérite sa trace.</span>
+              <span className="font-bold italic text-violet">mérite sa trace.</span>
             </h1>
 
-            <p className="mt-5 max-w-md text-[15.5px] leading-relaxed text-ink-2">
+            <p className="mt-5 max-w-md text-[15.5px] font-light leading-relaxed text-ink-2">
               Swena transforme tes lectures en un carnet vivant : tu notes tes sessions,
               tu vois ta progression, et tu partages tout ça avec tes amis lecteurs.
             </p>

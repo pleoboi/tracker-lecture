@@ -64,6 +64,8 @@ export interface MangaLog {
   rating?: number | null;
   /** Planche préférée de la session (photo envoyée par le lecteur). */
   panel_url?: string | null;
+  /** La planche révèle un gros spoil : floutée pour les autres membres. */
+  panel_spoiler?: boolean | null;
 }
 
 export const MANGA_STATUS_LABELS: Record<MangaStatus, string> = {

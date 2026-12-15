@@ -137,7 +137,7 @@ export default function QuoteComposer({ open, onClose, books, defaultBookId, onS
                     className={`flex w-[76px] shrink-0 flex-col items-center gap-1.5 rounded-lg p-1 transition-opacity ${active ? "opacity-100" : "opacity-50 hover:opacity-80"}`}
                   >
                     <div className={active ? "rounded-[6px] ring-2 ring-violet ring-offset-2 ring-offset-paper" : ""}>
-                      <Cover id={b.id} title={b.title} coverUrl={b.cover_url} className="h-[100px] w-[68px]" rounded="rounded-[6px]" />
+                      <Cover id={b.id} title={b.title} coverUrl={b.cover_url} className="h-[100px] w-[68px]" rounded="rounded-[3px]" />
                     </div>
                     <span className="line-clamp-2 text-center text-[10.5px] font-semibold leading-tight text-ink">{b.title}</span>
                   </button>
@@ -153,7 +153,7 @@ export default function QuoteComposer({ open, onClose, books, defaultBookId, onS
         )}
         {books.length === 1 && book && (
           <div className="flex items-center gap-3">
-            <Cover id={book.id} title={book.title} coverUrl={book.cover_url} className="h-[72px] w-[50px]" rounded="rounded-[6px]" />
+            <Cover id={book.id} title={book.title} coverUrl={book.cover_url} className="h-[72px] w-[50px]" rounded="rounded-[3px]" />
             <div className="min-w-0">
               <p className="truncate font-serif text-[16px] font-bold text-ink">{book.title}</p>
               <p className="truncate text-[12.5px] text-muted">{book.author}</p>

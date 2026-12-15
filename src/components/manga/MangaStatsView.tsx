@@ -202,7 +202,7 @@ export default function MangaStatsView({ userId, isOwn }: { userId: string; isOw
       <header className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-violet-deep">統計</p>
-          <h1 className="font-serif text-3xl text-ink sm:text-4xl">{isOwn ? "Stats manga" : `Stats de ${name || "…"}`}</h1>
+          <h1 className="font-serif text-3xl text-ink sm:text-4xl">{isOwn ? "Statistiques" : `Stats de ${name || "…"}`}</h1>
         </div>
       </header>
 

@@ -558,7 +558,7 @@ function GridCard({ book, onAdd, onOpen }: { book: Book; onAdd?: () => void; onO
           title={book.title}
           coverUrl={book.cover_url}
           className="aspect-[3/4] w-full"
-          rounded="rounded-lg"
+          rounded="rounded-[3px]"
         />
         <div className="px-0.5">
           <h3 className="truncate font-serif text-sm font-medium text-ink">{book.title}</h3>
