@@ -163,6 +163,11 @@ export function releasedVolumes(m: Manga): number | null {
  * - lien fixe (Drive...) : pas de numéro, on ne promet rien ;
  * - sinon lien officiel du dernier chapitre sorti, au numéro de latest_chapter.
  */
+/** Manhwa / manhua : publiés en épisodes sur Webtoon and co, sans tomes. */
+export function isWebtoon(m: Pick<Manga, "format">): boolean {
+  return m.format === "MANHWA" || m.format === "MANHUA";
+}
+
 export function readTarget(m: Manga): { url: string; label: string } | null {
   const personal =
     m.read_url && m.read_url_volume
@@ -179,7 +184,8 @@ export function readTarget(m: Manga): { url: string; label: string } | null {
         : "Lire";
     return { url, label };
   }
-  if (m.latest_chapter_url && m.latest_chapter != null) {
+  // Les pages MangaDex (scans de fans) peuvent être dans n'importe quelle langue : seules les plateformes officielles sont proposées ici ; le reste est sur la fiche (« Où lire »)
+  if (m.latest_chapter_url && m.latest_chapter != null && !/mangadex\.org/i.test(m.latest_chapter_url)) {
     return { url: m.latest_chapter_url, label: `Lire le ch. ${Math.floor(Number(m.latest_chapter))}` };
   }
   return null;
@@ -311,7 +317,8 @@ export async function searchAniList(query: string, signal?: AbortSignal): Promis
     publication_status: m.status,
     total_chapters: m.chapters,
     total_volumes: m.volumes,
-    genres: m.genres ?? [],
+    // Manhwa / manhua : genre ajouté d'après le pays d'origine
+    genres: [...(m.genres ?? []), ...(m.countryOfOrigin === "KR" ? ["Manhwa"] : m.countryOfOrigin === "CN" ? ["Manhua"] : [])],
     published_year: m.startDate?.year ?? null,
     demographic: pickDemographic(m.tags),
   }));

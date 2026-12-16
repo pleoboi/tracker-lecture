@@ -16,12 +16,14 @@ import {
   releaseState,
   releasedVolumes,
   readTarget,
+  isWebtoon,
   unitLabel,
   type Manga,
   type MangaLog,
   type MangaStatus,
 } from "../../../lib/manga";
 import { MangaCover, InkProgress, StatusPicker, StarPicker, DemographicPicker, RatingTag } from "../../../components/manga/MangaUI";
+import MangaSources from "../../../components/manga/MangaSources";
 import MangaCollection from "../../../components/manga/MangaCollection";
 import MangaRatingChart from "../../../components/manga/MangaRatingChart";
 import Lightbox from "../../../components/Lightbox";
@@ -252,7 +254,7 @@ export default function MangaDetailPage() {
             {[
               { label: "Chapitre", current: manga.current_chapter, total: isOngoingSeries ? releaseState(manga)?.latest ?? null : manga.total_chapters },
               { label: "Tome", current: manga.current_volume, total: releasedVolumes(manga) },
-            ].map((u) => (
+            ].filter((u) => !(isWebtoon(manga) && u.label === "Tome")).map((u) => (
               <div key={u.label} className="flex flex-col gap-1.5">
                 <span className="text-[10.5px] font-bold uppercase tracking-wide text-muted">{u.label}</span>
                 <span className="nums font-serif text-2xl text-ink">
@@ -279,7 +281,7 @@ export default function MangaDetailPage() {
                 <span className={`font-bold ${rs.upToDate ? "text-success" : "text-violet-deep"}`}>
                   {rs.upToDate ? "Tu es à jour" : `${rs.behind} ch. de retard`}
                 </span>
-                {readTarget(manga) && (
+                {readTarget(manga) && (manga.read_url || manga.read_url_volume) && (
                   <a href={readTarget(manga)!.url} target="_blank" rel="noopener noreferrer" className="ml-auto font-bold text-violet-deep underline-offset-2 hover:underline">
                     {readTarget(manga)!.label} →
                   </a>
@@ -287,6 +289,8 @@ export default function MangaDetailPage() {
               </div>
             );
           })()}
+
+          <MangaSources manga={manga} />
 
           {isOwn && (
             <div className="flex flex-wrap items-center gap-2">
@@ -309,13 +313,13 @@ export default function MangaDetailPage() {
                     placeholder={isOngoingSeries ? "Ch. sortis" : "Ch."}
                     className="w-20 rounded-lg border-2 border-line bg-input px-2 py-1.5 text-sm text-ink outline-none focus:border-ink"
                   />
-                  <input
+                  {!isWebtoon(manga) && <input
                     inputMode="numeric"
                     value={totals.volumes}
                     onChange={(e) => setTotals({ ...totals, volumes: e.target.value.replace(/\D/g, "") })}
                     placeholder={isOngoingSeries ? "Tomes sortis" : "Tomes"}
                     className="w-20 rounded-lg border-2 border-line bg-input px-2 py-1.5 text-sm text-ink outline-none focus:border-ink"
-                  />
+                  />}
                   <button onClick={saveTotals} className="rounded-lg bg-ink px-3 py-1.5 text-[12px] font-bold text-paper">OK</button>
                 </div>
               )}
@@ -433,7 +437,7 @@ export default function MangaDetailPage() {
         </section>
       )}
 
-      {isOwn && <MangaCollection manga={manga} onChange={(owned_volumes) => patch({ owned_volumes })} />}
+      {isOwn && !isWebtoon(manga) && <MangaCollection manga={manga} onChange={(owned_volumes) => patch({ owned_volumes })} />}
 
       {/* Planches gardées depuis les sessions */}
       {logs.some((l) => l.panel_url) && (

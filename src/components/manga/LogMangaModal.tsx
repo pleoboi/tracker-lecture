@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../lib/auth-context";
 import { todayISO } from "../../lib/books";
-import { unitLabel, isOngoing, releaseState, checkMangaBadges, type Manga, type MangaUnit } from "../../lib/manga";
+import { unitLabel, isWebtoon, isOngoing, releaseState, checkMangaBadges, type Manga, type MangaUnit } from "../../lib/manga";
 import Link from "next/link";
 import { Modal, Button, FieldLabel, inputClass } from "../ui";
 import { compressImage } from "../../lib/image";
@@ -93,7 +93,7 @@ export default function LogMangaModal({
   // Changement de série : reprendre l'unité habituelle et proposer "le suivant"
   const pickManga = (m: Manga, units: Record<number, MangaUnit>) => {
     setSelectedId(m.id);
-    applyUnit(m, units[m.id] ?? (m.current_volume > 0 && m.current_chapter === 0 ? "volume" : "chapter"));
+    applyUnit(m, isWebtoon(m) ? "chapter" : units[m.id] ?? (m.current_volume > 0 && m.current_chapter === 0 ? "volume" : "chapter"));
   };
 
   useEffect(() => {
@@ -256,10 +256,12 @@ export default function LogMangaModal({
 
           {selected && (
             <>
-              <div>
-                <FieldLabel>Je compte en</FieldLabel>
-                <UnitSwitch value={unit} onChange={(u) => applyUnit(selected, u)} />
-              </div>
+              {!isWebtoon(selected) && (
+                <div>
+                  <FieldLabel>Je compte en</FieldLabel>
+                  <UnitSwitch value={unit} onChange={(u) => applyUnit(selected, u)} />
+                </div>
+              )}
 
               <div>
                 <FieldLabel>{unit === "chapter" ? "Jusqu'au chapitre" : "Jusqu'au tome"}</FieldLabel>

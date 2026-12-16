@@ -69,6 +69,33 @@ export async function fetchLatestChapter(mangadexId: string): Promise<LatestChap
   return (await build(["fr"])) ?? (await build(null));
 }
 
+/**
+ * Dernier épisode d'un manhwa / manhua sur Webtoon (français en priorité, sinon anglais), via le lien
+ * officiel référencé sur AniList et le flux RSS de la série. MangaDex n'a pas ces séries (liens externes seulement).
+ */
+export async function fetchWebtoonLatest(anilistId: number): Promise<LatestChapter | null> {
+  try {
+    const al = await fetch("https://graphql.anilist.co", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "query($id:Int){Media(id:$id,type:MANGA){externalLinks{site url type language}}}", variables: { id: anilistId } }),
+      signal: AbortSignal.timeout(9000),
+    }).then((r) => r.json());
+    const links = (al?.data?.Media?.externalLinks ?? []) as { site: string; url: string; language: string | null }[];
+    const web = (lang: string) => links.find((l) => /^webtoon$/i.test(l.site) && l.language === lang);
+    const link = web("French") ?? web("English");
+    const m = link?.url.match(/^https:\/\/www\.webtoons\.com\/([a-z-]+)\/([^/]+)\/([^/]+)\/list\?title_no=(\d+)/);
+    if (!m) return null;
+    const xml = await fetch(`https://www.webtoons.com/${m[1]}/${m[2]}/${m[3]}/rss?title_no=${m[4]}`, { headers: { "User-Agent": "Mozilla/5.0 (compatible; Swena)" }, cache: "no-store", signal: AbortSignal.timeout(9000) }).then((r) => (r.ok ? r.text() : ""));
+    const it = xml.match(/<item>[\s\S]*?<title><!\[CDATA\[(.*?)\]\]><\/title>[\s\S]*?<link>(.*?)<\/link>[\s\S]*?<pubDate>(.*?)<\/pubDate>/);
+    const n = Number(it?.[1].match(/(\d+)/)?.[1]);
+    if (!it || !n) return null;
+    return { number: n, title: it[1], at: new Date().toISOString(), url: it[2].replace(/&amp;/g, "&") };
+  } catch {
+    return null;
+  }
+}
+
 /** Dernier tome sorti : plus grand numéro de tome connu de MangaDex (toutes langues). */
 export async function fetchLatestVolume(mangadexId: string): Promise<number | null> {
   const json = await md<{ volumes?: Record<string, { volume: string }> }>(`/manga/${mangadexId}/aggregate`);
@@ -83,6 +110,7 @@ type Row = {
   user_id: string;
   title: string;
   anilist_id: number | null;
+  format?: string | null;
   mangadex_id: string | null;
   latest_chapter: number | null;
   current_chapter: number;
@@ -161,11 +189,30 @@ export async function refreshReleases(rows: Row[], opts: { skipNotifyUserId?: st
     }
   }
 
+  // 3. Manhwa / manhua : Webtoon (MangaDex n'a pas leurs chapitres)
+  const toons = rows.filter((r) => (r.format === "MANHWA" || r.format === "MANHUA") && r.anilist_id);
+  for (const aid of [...new Set(toons.map((r) => r.anilist_id!))]) {
+    const latest = await fetchWebtoonLatest(aid);
+    checked++;
+    if (!latest) continue;
+    const { data: all } = await adminSupabase.from("mangas").select("id, user_id, title, latest_chapter, current_chapter, status").eq("anilist_id", aid);
+    await adminSupabase
+      .from("mangas")
+      .update({ latest_chapter: latest.number, latest_chapter_title: latest.title, latest_chapter_url: latest.url, latest_checked_at: now })
+      .eq("anilist_id", aid);
+    for (const m of (all ?? []) as Row[]) {
+      const isNew = m.latest_chapter != null && latest.number > Number(m.latest_chapter);
+      if (!isNew || m.status !== "reading" || m.user_id === opts.skipNotifyUserId) continue;
+      released++;
+      await sendPushToUser(m.user_id, { title: `${m.title} · chapitre ${latest.number}`, body: "Un nouveau chapitre vient de sortir.", url: `/manga/${m.id}` }, "manga");
+    }
+  }
+
   return { checked, released };
 }
 
 /** Séries à surveiller : uniquement celles en cours de parution (pas les séries finies ni en hiatus, ex. Vagabond). */
-export const RELEASE_ROW_SELECT = "id, user_id, title, anilist_id, mangadex_id, latest_chapter, current_chapter, status, publication_status, total_chapters, latest_checked_at";
+export const RELEASE_ROW_SELECT = "id, user_id, title, anilist_id, format, mangadex_id, latest_chapter, current_chapter, status, publication_status, total_chapters, latest_checked_at";
 
 export function needsReleaseTracking(r: { publication_status: string | null; status: string }) {
   if (r.status === "completed" || r.status === "abandoned") return false;
