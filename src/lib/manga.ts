@@ -185,6 +185,14 @@ export function readTarget(m: Manga): { url: string; label: string } | null {
     return { url, label };
   }
   // Les pages MangaDex (scans de fans) peuvent être dans n'importe quelle langue : seules les plateformes officielles sont proposées ici ; le reste est sur la fiche (« Où lire »)
+  // Webtoon : le lien enregistré mène au dernier épisode ; on le recalcule pour le prochain chapitre à lire
+  const wt = m.latest_chapter_url?.match(/^(https:\/\/www\.webtoons\.com\/[^?]*\/)(ep(?:isode)?-)(\d+)(\/viewer\?title_no=\d+&episode_no=)(\d+)/);
+  if (wt && m.latest_chapter != null) {
+    const latest = Math.floor(Number(m.latest_chapter));
+    const target = Math.min(latest, Math.max(1, Math.floor(m.current_chapter) + 1));
+    const offset = Number(wt[5]) - Number(wt[3]);
+    return { url: `${wt[1]}${wt[2]}${target}${wt[4]}${target + offset}`, label: `Lire le ch. ${target}` };
+  }
   if (m.latest_chapter_url && m.latest_chapter != null && !/mangadex\.org/i.test(m.latest_chapter_url)) {
     return { url: m.latest_chapter_url, label: `Lire le ch. ${Math.floor(Number(m.latest_chapter))}` };
   }
