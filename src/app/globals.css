@@ -433,6 +433,10 @@ html.manga.dark body {
 .prose-review p:last-child { margin-bottom: 0; }
 .prose-review ul { list-style: disc; padding-left: 1.25rem; margin-bottom: 0.35em; }
 .prose-review ul li { margin-bottom: 0.1em; }
+/* Images et GIF collés dans une review, à l'endroit choisi dans le texte */
+/* Même cadre pour toutes les images, petites ou grandes : l'image entière tient dedans, sur un fond discret */
+.prose-review img, .tiptap-editor img { display: block; width: 100%; max-width: 320px; aspect-ratio: 4 / 3; height: auto; object-fit: contain; margin: 0.5em 0; border-radius: 8px; background: color-mix(in srgb, var(--color-ink) 8%, transparent); }
+.tiptap-editor img.ProseMirror-selectednode { outline: 2px solid var(--color-violet); }
 
 /* Scrollbar discrète */
 * {

@@ -113,20 +113,21 @@ export function MangaFavoriteCharacters({ mangaId, ownerId, title, anilistId, is
         ]);
         const friends = new Set(((fol ?? []) as { following_id: string }[]).map((x) => x.following_id));
         const pm = new Map(((profs ?? []) as { id: string; display_name: string; avatar_url: string | null; manga_avatar_url: string | null }[]).map((p) => [p.id, p]));
-        setChoosers(uids.map((u) => ({
+        // Seulement les amis (les membres que je suis)
+        setChoosers(uids.filter((u) => friends.has(u)).map((u) => ({
           userId: u,
           name: pm.get(u)?.display_name ?? "Membre",
           avatar: pm.get(u)?.manga_avatar_url ?? pm.get(u)?.avatar_url ?? null,
           friend: friends.has(u),
           chars: byUser.get(u)!.sort((a, b) => (a.position ?? 99) - (b.position ?? 99) || a.id - b.id).map((r) => ({ id: r.character_id, name: r.name, image: r.image_url })),
-        })).sort((a, b) => Number(b.friend) - Number(a.friend)));
+        })));
       } else setChoosers([]);
       rowsAll.forEach((r) => {
         const e = m.get(r.character_id) ?? { id: r.character_id, name: r.name, image: r.image_url, n: 0 };
         e.n += 1;
         m.set(r.character_id, e);
       });
-      setCrowd([...m.values()].sort((a, b) => b.n - a.n).slice(0, 8));
+      setCrowd([...m.values()].sort((a, b) => b.n - a.n).slice(0, 5));
     }
   }, [ownerId, mangaId, anilistId, viewer?.id]);
 
@@ -269,9 +270,10 @@ export function MangaFavoriteCharacters({ mangaId, ownerId, title, anilistId, is
         </button>
       ) : null}
 
-      {crowd.length > 0 && (
+      {/* Sans ami lecteur de la série : le top 5 des personnages les plus choisis sur Swena */}
+      {crowd.length > 0 && choosers.length === 0 && (
         <div className="flex flex-col gap-1.5 border-t-2 border-line pt-3">
-          <p className="text-[10.5px] font-bold uppercase tracking-wide text-muted">Les plus choisis par les lecteurs</p>
+          <p className="text-[10.5px] font-bold uppercase tracking-wide text-muted">Top 5 des lecteurs de Swena</p>
           <div className="flex gap-2.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {crowd.map((c) => (
               <div key={c.id} className="flex w-14 shrink-0 flex-col items-center gap-1">
@@ -288,7 +290,7 @@ export function MangaFavoriteCharacters({ mangaId, ownerId, title, anilistId, is
 
       {choosers.length > 0 && (
         <div className="flex flex-col gap-2 border-t-2 border-line pt-3">
-          <p className="text-[10.5px] font-bold uppercase tracking-wide text-muted">Les persos préférés des lecteurs</p>
+          <p className="text-[10.5px] font-bold uppercase tracking-wide text-muted">Les persos préférés de tes amis</p>
           <div className="flex flex-col gap-2.5">
             {(allChoosers ? choosers : choosers.slice(0, 4)).map((c) => (
               <div key={c.userId} className="flex items-center gap-3">

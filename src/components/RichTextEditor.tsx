@@ -4,7 +4,25 @@ import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { TextStyle } from "@tiptap/extension-text-style";
 import { Extension } from "@tiptap/core";
-import { useEffect } from "react";
+import Image from "@tiptap/extension-image";
+import type { EditorView } from "@tiptap/pm/view";
+import { useEffect, useRef, useState } from "react";
+import { supabase } from "../lib/supabase";
+import { compressImage } from "../lib/image";
+
+const MAX_IMAGE_MB = 8;
+
+/** Envoie une image (ou un GIF, gardé tel quel pour rester animé) et renvoie son adresse publique. */
+async function uploadImage(file: File): Promise<string> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Connecte-toi pour ajouter une image.");
+  if (file.size > MAX_IMAGE_MB * 1024 * 1024) throw new Error(`Image trop lourde (${MAX_IMAGE_MB} Mo max).`);
+  const ready = file.type === "image/gif" ? file : await compressImage(file, { maxDimension: 1400 });
+  const ext = ready.type === "image/gif" ? "gif" : ready.type === "image/png" ? "png" : ready.type === "image/webp" ? "webp" : "jpg";
+  const { data, error } = await supabase.storage.from("session-photos").upload(`${user.id}/review-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`, ready, { upsert: false, contentType: ready.type });
+  if (error || !data) throw new Error(`Envoi de l'image impossible : ${error?.message ?? "erreur inconnue"}`);
+  return supabase.storage.from("session-photos").getPublicUrl(data.path).data.publicUrl;
+}
 
 // Extension pour la taille de police
 const FontSize = Extension.create({
@@ -68,11 +86,44 @@ function ToolBtn({
 }
 
 export default function RichTextEditor({ value, onChange, placeholder, autoFocus }: Props) {
+  const [uploading, setUploading] = useState(0);
+  const [imgError, setImgError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // Insère les images à l'endroit du curseur (copier-coller) ou du dépôt (glisser-déposer)
+  const insertFiles = (view: EditorView, files: File[], pos?: number) => {
+    const images = files.filter((f) => f.type.startsWith("image/"));
+    if (!images.length) return false;
+    setImgError(null);
+    for (const f of images) {
+      setUploading((n) => n + 1);
+      uploadImage(f)
+        .then((src) => {
+          const node = view.state.schema.nodes.image.create({ src, alt: "" });
+          const at = pos ?? view.state.selection.from;
+          view.dispatch(view.state.tr.insert(Math.min(at, view.state.doc.content.size), node));
+        })
+        .catch((e: Error) => setImgError(e.message))
+        .finally(() => setUploading((n) => n - 1));
+    }
+    return true;
+  };
+
+  const insertUrls = (view: EditorView, urls: string[]) => {
+    let at = view.state.selection.from;
+    for (const src of urls) {
+      const node = view.state.schema.nodes.image.create({ src, alt: "" });
+      view.dispatch(view.state.tr.insert(Math.min(at, view.state.doc.content.size), node));
+      at += node.nodeSize;
+    }
+  };
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: false, codeBlock: false, code: false, horizontalRule: false }),
       TextStyle,
       FontSize,
+      Image.configure({ inline: false, allowBase64: false, HTMLAttributes: { class: "review-img", loading: "lazy" } }),
     ],
     content: value?.startsWith("<") ? value : value ? `<p>${value.replace(/\n/g, "</p><p>")}</p>` : "",
     onUpdate({ editor: e }) {
@@ -84,6 +135,37 @@ export default function RichTextEditor({ value, onChange, placeholder, autoFocus
       attributes: {
         class: "tiptap-editor outline-none min-h-[96px] text-sm text-ink leading-relaxed",
         "data-placeholder": placeholder ?? "",
+      },
+      handlePaste(view, event) {
+        const cd = event.clipboardData;
+        if (!cd) return false;
+        // Copier un GIF depuis le web (Giphy, Tenor, Google Images…) : le presse-papiers contient la page HTML
+        // avec l'adresse du GIF, et souvent une image fixe de sa première frame. On prend l'adresse pour garder
+        // l'animation, comme sur Teams.
+        const html = cd.getData("text/html");
+        const srcs = [...html.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)].map((m) => m[1].replace(/&amp;/g, "&")).filter((u) => /^https:\/\//.test(u));
+        const text = cd.getData("text/plain").trim();
+        const gifs = srcs.filter((u) => /\.gif(\?|$)|giphy\.com|tenor\.com|\/media\.[^/]+\/.*gif/i.test(u));
+        const urlGif = /^https:\/\/\S+\.gif(\?\S*)?$/i.test(text) ? [text] : [];
+        const fromWeb = gifs.length ? gifs : urlGif;
+        if (fromWeb.length) {
+          insertUrls(view, fromWeb);
+          return true;
+        }
+        const files = [...(cd.files ?? [])];
+        if (files.length) return insertFiles(view, files);
+        // Image copiée depuis une page sans fichier joint : on garde son adresse
+        if (srcs.length && !text) {
+          insertUrls(view, srcs);
+          return true;
+        }
+        return false;
+      },
+      handleDrop(view, event) {
+        const files = [...(event.dataTransfer?.files ?? [])];
+        if (!files.length) return false;
+        const pos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+        return insertFiles(view, files, pos);
       },
     },
   });
@@ -169,7 +251,29 @@ export default function RichTextEditor({ value, onChange, placeholder, autoFocus
             <span style={{ fontSize: glyph, lineHeight: 1, fontWeight: 600 }}>A</span>
           </ToolBtn>
         ))}
+        <div className="mx-1 h-4 w-px bg-line" />
+        <ToolBtn onClick={() => fileRef.current?.click()} title="Ajouter une image ou un GIF (ou colle-la directement dans le texte)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="2.5" />
+            <circle cx="9" cy="10" r="1.8" />
+            <path d="M21 16l-5-5-8 9" />
+          </svg>
+        </ToolBtn>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            const files = [...(e.target.files ?? [])];
+            e.target.value = "";
+            if (editor) insertFiles(editor.view, files);
+          }}
+        />
+        {uploading > 0 && <span className="ml-auto text-[11px] font-semibold text-muted">Envoi de l&apos;image…</span>}
       </div>
+      {imgError && <p className="px-3 pt-2 text-[12px] font-semibold text-danger">{imgError}</p>}
 
       {/* Zone de saisie */}
       <div className="px-3 py-2.5">

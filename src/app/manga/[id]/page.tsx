@@ -32,6 +32,7 @@ import MangaCommunity from "../../../components/manga/MangaCommunity";
 import LogMangaModal from "../../../components/manga/LogMangaModal";
 import { inputClass, Modal, Button, FieldLabel } from "../../../components/ui";
 import { compressImage } from "../../../lib/image";
+import { titleLike } from "../../../lib/bookMatch";
 
 function fmtDate(iso: string) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -84,6 +85,20 @@ export default function MangaDetailPage() {
   }, [load]);
 
   const isOwn = !!user && manga?.user_id === user.id;
+
+  // Fiche d un ami : si je suis aussi ce manga, j ouvre ma propre fiche, qui regroupe mes infos et celles de mes amis
+  useEffect(() => {
+    if (!user || !manga || manga.user_id === user.id) return;
+    let alive = true;
+    (async () => {
+      let qy = supabase.from("mangas").select("id").eq("user_id", user.id);
+      qy = manga.anilist_id ? qy.eq("anilist_id", manga.anilist_id) : qy.ilike("title", titleLike(manga.title));
+      const { data } = await qy.limit(1);
+      const mine = (data as { id: number }[] | null)?.[0];
+      if (alive && mine) router.replace(`/manga/${mine.id}`);
+    })();
+    return () => { alive = false; };
+  }, [user, manga, router]);
 
   // Descriptif : récupéré automatiquement une fois si la série n'en a pas
   const [summaryExpanded, setSummaryExpanded] = useState(false);

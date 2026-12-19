@@ -14,8 +14,8 @@ const Heart = ({ on }: { on: boolean }) => (
 );
 
 /** Citation : texte en serif, livre, auteur du partage, like et (pour la sienne) suppression. */
-export default function QuoteCard({ quote, me, showBook = true, showMember = true, compact = false, onChange }: {
-  quote: Quote; me?: string | null; showBook?: boolean; showMember?: boolean; compact?: boolean; onChange?: () => void;
+export default function QuoteCard({ quote, me, showBook = true, showMember = true, compact = false, plain = false, onChange }: {
+  quote: Quote; me?: string | null; showBook?: boolean; showMember?: boolean; compact?: boolean; /** Sans cadre ni fond : le parent l'habille (ex. nuage de l'accueil). */ plain?: boolean; onChange?: () => void;
 }) {
   const [liked, setLiked] = useState(quote.liked);
   const [likes, setLikes] = useState(quote.likes);
@@ -37,7 +37,7 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
   };
 
   return (
-    <article className={`flex flex-col ${compact ? "gap-1.5 rounded-2xl border border-line p-3 bg-card" : `gap-3 p-4 ${BOOK_PANEL}`}`}>
+    <article className={`flex flex-col ${plain ? "gap-1.5" : compact ? "gap-1.5 rounded-2xl border border-line p-3 bg-card" : `gap-3 p-4 ${BOOK_PANEL}`}`}>
       <p className={`font-serif font-medium italic text-ink ${compact ? "line-clamp-4 text-[13px] leading-snug" : "text-[15px] leading-relaxed"}`}>« {quote.body} »</p>
 
       {showBook && (

@@ -7,8 +7,8 @@ import { supabase } from "../../lib/supabase";
 import { todayISO, shiftDateISO } from "../../lib/books";
 import { unitLabel, mergeMangaLogs, mangaProfileHref, type MangaUnit } from "../../lib/manga";
 import { notifyUser } from "../../lib/push.client";
-import { AvatarImg } from "../ui";
 import { MangaCover, RatingTag } from "./MangaUI";
+import { AvatarImg, Modal } from "../ui";
 
 type FeedItem = {
   id: number;
@@ -22,6 +22,8 @@ type FeedItem = {
   cover_url: string | null;
   volume: number | null;
   rating: number | null;
+  panel_url?: string | null;
+  panel_spoiler?: boolean | null;
   mangas: { title: string; cover_url: string | null; status: string } | null;
 };
 
@@ -89,6 +91,11 @@ export default function FriendsMangaActivity({ userId }: { userId: string }) {
   const [hasFollows, setHasFollows] = useState(true);
   const [loading, setLoading] = useState(true);
   const [likes, setLikes] = useState<Like[]>([]);
+  // Planches des sessions (une ligne fusionnée peut en regrouper plusieurs)
+  type Panel = { url: string; spoiler: boolean; title: string; unit: MangaUnit; at: number; own: boolean; name: string };
+  const [panelLogs, setPanelLogs] = useState<FeedItem[]>([]);
+  const [open, setOpen] = useState<Panel | null>(null);
+  const [reveal, setReveal] = useState(false);
   const { user } = useAuth();
   const myName = user?.user_metadata?.display_name || user?.email?.split("@")[0] || "";
 
@@ -112,6 +119,7 @@ export default function FriendsMangaActivity({ userId }: { userId: string }) {
       ]);
       // Même jour, même tome : une seule ligne (2 + 2 chapitres du tome 3 → +4 ch.)
       setItems(mergeMangaLogs((logs as unknown as FeedItem[]) ?? []));
+      setPanelLogs(((logs ?? []) as FeedItem[]).filter((l) => l.panel_url));
       const logIds = ((logs ?? []) as { id: number }[]).map((l) => l.id);
       if (logIds.length) {
         const { data: lk } = await supabase.from("manga_log_likes").select("log_id, liker_id").in("log_id", logIds);
@@ -154,7 +162,7 @@ export default function FriendsMangaActivity({ userId }: { userId: string }) {
 
   const followPrompt = !hasFollows && (
       <Link href="/manga/membres" className="manga-panel flex items-center gap-3 px-4 py-3">
-        <span className="text-lg">👥</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0 text-ink" aria-hidden="true"><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6" /><circle cx="17" cy="9" r="2.6" /><path d="M15.5 14.6c2.3.1 4.2 1.5 4.8 4.4" /></svg>
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-bold text-ink">Suis des membres pour voir leurs lectures manga</p>
           <p className="text-[11px] text-muted">Les mêmes abonnements que côté livres</p>
@@ -217,7 +225,23 @@ export default function FriendsMangaActivity({ userId }: { userId: string }) {
                       const mine = likes.filter((l) => it.ids.includes(l.log_id));
                       const likers = new Set(mine.map((l) => l.liker_id));
                       return (
-                        <div key={it.id} className="manga-panel flex w-[148px] flex-col gap-2 p-2">
+                        <div key={it.id} className="manga-panel relative flex w-[164px] flex-col gap-2.5 p-2.5">
+                          {/* Planche : une pastille sur la couverture, la carte garde sa taille */}
+                          {panelLogs.filter((l) => it.ids.includes(l.id)).slice(0, 1).map((l) => (
+                            <button
+                              key={l.id}
+                              type="button"
+                              onClick={() => {
+                                setReveal(false);
+                                setOpen({ url: l.panel_url!, spoiler: !!l.panel_spoiler, title: l.mangas?.title ?? "Manga", unit: l.unit, at: l.end_value, own: isMe, name });
+                              }}
+                              aria-label={l.panel_spoiler && !isMe ? "Voir la planche (gros spoil)" : "Voir la planche"}
+                              className="btn-press absolute left-4 top-4 z-10 flex items-center gap-1 rounded-full bg-black/75 px-2 py-1 text-[10.5px] font-bold text-white shadow-md backdrop-blur-sm"
+                            >
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1.5" /><path d="M4 11h16M12 11v10" /></svg>
+                              {l.panel_spoiler && !isMe ? "Planche · spoil" : "Planche"}
+                            </button>
+                          ))}
                           <Link href={`/manga/${it.manga_id}`} className="flex flex-col gap-2">
                             {/* Couverture du tome lu (ou qui contient le chapitre), sinon celle de la série */}
                             <MangaCover id={it.manga_id} title={it.mangas?.title ?? "?"} coverUrl={it.cover_url ?? it.mangas?.cover_url} className="aspect-[2/3] h-auto w-full" />
@@ -233,6 +257,7 @@ export default function FriendsMangaActivity({ userId }: { userId: string }) {
                             </div>
                           </Link>
                           {it.notes && <p className="line-clamp-2 text-[11.5px] italic leading-snug text-ink-2">« {it.notes} »</p>}
+
                           <div className="mt-auto flex items-center justify-between gap-2">
                             <div className="min-w-0">{it.avgRating != null && <RatingTag value={it.avgRating} className="text-[11px]" />}</div>
                             <LikeStamp
@@ -253,6 +278,26 @@ export default function FriendsMangaActivity({ userId }: { userId: string }) {
         </div>
       ))}
     </div>
+    <Modal open={!!open} onClose={() => setOpen(null)} title={open ? `Planche de ${open.own ? "toi" : open.name}` : "Planche"}>
+      {open && (
+        <div className="flex flex-col gap-3">
+          <div>
+            <p className="font-serif text-lg leading-tight text-ink">{open.title}</p>
+            <p className="text-[12.5px] font-semibold text-muted">{open.unit === "chapter" ? "Chapitre" : "Tome"} {open.at}</p>
+          </div>
+          {open.spoiler && !open.own && !reveal ? (
+            <div className="flex flex-col items-center gap-3 rounded-xl border-2 border-ink bg-card px-4 py-8 text-center">
+              <p className="text-[15px] font-bold text-ink">Attention, gros spoil</p>
+              <p className="text-[12.5px] text-muted">{open.name} a signalé que cette planche dévoile un moment important de {open.title}, au {open.unit === "chapter" ? "chapitre" : "tome"} {open.at}.</p>
+              <button type="button" onClick={() => setReveal(true)} className="btn-press rounded-full border-2 border-ink bg-violet px-4 py-2 text-[13px] font-bold text-cream">Voir quand même</button>
+            </div>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={open.url} alt={`Planche de ${open.title}`} className="max-h-[70dvh] w-full rounded-[4px] border-2 border-ink bg-card object-contain" />
+          )}
+        </div>
+      )}
+    </Modal>
     </div>
   );
 }

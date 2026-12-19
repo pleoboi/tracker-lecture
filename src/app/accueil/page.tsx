@@ -16,6 +16,7 @@ import FeedbackCard from "../../components/FeedbackCard";
 import { ChampionFrost } from "../../components/ChampionWinterVariants";
 import ChallengeModal, { type ChallengeSummary } from "../../components/ChallengeModal";
 import Lightbox from "../../components/Lightbox";
+import FriendsQuotes from "../../components/FriendsQuotes";
 import WrappedStory, { IconGlyph } from "../../components/WrappedStory";
 import { getMonthlyWrapped, type WrappedStats } from "../../lib/wrapped";
 import { notifyUser } from "../../lib/push.client";
@@ -957,6 +958,9 @@ export default function AccueilPage() {
           );
         })()}
       </section>
+
+      {/* Citations partagées par les amis */}
+      {userId && <FriendsQuotes userId={userId} />}
 
       {/* Wrapped du mois précédent */}
       {wrapped && (
