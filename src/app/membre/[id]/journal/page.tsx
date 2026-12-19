@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { noteText } from "../../../../lib/noteHtml";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../../../lib/supabase";
@@ -71,7 +72,7 @@ export default function MemberJournalPage() {
                         <p className="truncate font-serif text-[14px] font-semibold text-ink">{b.title}</p>
                         <p className="truncate text-[11px] text-muted">
                           +{l.pages_read} page{l.pages_read > 1 ? "s" : ""}
-                          {l.session_notes ? ` · ${l.session_notes}` : ""}
+                          {noteText(l.session_notes) ? ` · ${noteText(l.session_notes)}` : ""}
                         </p>
                       </div>
                     </Link>

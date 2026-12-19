@@ -17,6 +17,7 @@ import { ChampionFrost } from "../../components/ChampionWinterVariants";
 import ChallengeModal, { type ChallengeSummary } from "../../components/ChallengeModal";
 import Lightbox from "../../components/Lightbox";
 import FriendsQuotes from "../../components/FriendsQuotes";
+import { isHtmlNote, noteToHtml } from "../../lib/noteHtml";
 import WrappedStory, { IconGlyph } from "../../components/WrappedStory";
 import { getMonthlyWrapped, type WrappedStats } from "../../lib/wrapped";
 import { notifyUser } from "../../lib/push.client";
@@ -1408,7 +1409,7 @@ function ActivityCarouselItem({
                   onNoteClick?.(
                     "session",
                     (log.allNotes && log.allNotes.length > 1)
-                      ? log.allNotes.join("\n\n— \n\n")
+                      ? (log.allNotes.some(isHtmlNote) ? log.allNotes.map(noteToHtml).join("<hr />") : log.allNotes.join("\n\n— \n\n"))
                       : (log.allNotes?.[0] ?? log.session_notes ?? ""),
                     log.allPhotos?.[0] ?? log.session_photo_url ?? null,
                     log.date, log.bookId, log.user_id!, log.bookTitle, log.id

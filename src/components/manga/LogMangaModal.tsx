@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import RichTextEditor from "../RichTextEditor";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../lib/auth-context";
 import { todayISO } from "../../lib/books";
@@ -293,13 +294,7 @@ export default function LogMangaModal({
 
               <div>
                 <FieldLabel>Note de session (facultatif)</FieldLabel>
-                <textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  rows={2}
-                  placeholder="Ce chapitre était dingue…"
-                  className={`${inputClass} resize-none`}
-                />
+                <RichTextEditor compact value={notes} onChange={setNotes} placeholder="Ce chapitre était dingue…" />
               </div>
 
 <div>

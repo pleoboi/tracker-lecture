@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import RichTextEditor from "./RichTextEditor";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth-context";
 import type { Book } from "../lib/types";
@@ -766,13 +767,7 @@ export default function LogReadingModal({
 
           <div>
             <FieldLabel>Mini-review du passage (facultatif)</FieldLabel>
-            <textarea
-              value={sessionNotes}
-              onChange={(e) => setSessionNotes(e.target.value)}
-              rows={2}
-              placeholder="Ce passage était…"
-              className={`${inputClass} resize-none`}
-            />
+            <RichTextEditor compact value={sessionNotes} onChange={setSessionNotes} placeholder="Ce passage était…" />
           </div>
 
           <div>

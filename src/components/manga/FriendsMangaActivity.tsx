@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { noteText, noteFirstImage } from "../../lib/noteHtml";
 import Link from "next/link";
 import { useAuth } from "../../lib/auth-context";
 import { supabase } from "../../lib/supabase";
@@ -256,7 +257,11 @@ export default function FriendsMangaActivity({ userId }: { userId: string }) {
                               </p>
                             </div>
                           </Link>
-                          {it.notes && <p className="line-clamp-2 text-[11.5px] italic leading-snug text-ink-2">« {it.notes} »</p>}
+                          {noteText(it.notes) && <p className="line-clamp-2 text-[11.5px] italic leading-snug text-ink-2">« {noteText(it.notes)} »</p>}
+                          {noteFirstImage(it.notes) && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={noteFirstImage(it.notes)!} alt="" loading="lazy" className="h-20 w-full rounded-[4px] object-cover" />
+                          )}
 
                           <div className="mt-auto flex items-center justify-between gap-2">
                             <div className="min-w-0">{it.avgRating != null && <RatingTag value={it.avgRating} className="text-[11px]" />}</div>

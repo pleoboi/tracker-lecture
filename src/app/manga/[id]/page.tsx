@@ -33,6 +33,8 @@ import LogMangaModal from "../../../components/manga/LogMangaModal";
 import { inputClass, Modal, Button, FieldLabel } from "../../../components/ui";
 import { compressImage } from "../../../lib/image";
 import { titleLike } from "../../../lib/bookMatch";
+import { isHtmlNote } from "../../../lib/noteHtml";
+import RichTextEditor from "../../../components/RichTextEditor";
 
 function fmtDate(iso: string) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -493,7 +495,9 @@ export default function MangaDetailPage() {
                     {l.rating ? <RatingTag value={Number(l.rating)} className="ml-2 text-[12px]" /> : null}
                   </p>
                   <p className="text-[11px] text-muted">{fmtDate(l.date)}</p>
-                  {l.notes && <p className="mt-1 text-[12.5px] italic text-ink-2">« {l.notes} »</p>}
+                  {l.notes && (isHtmlNote(l.notes)
+                    ? <div className="prose-review mt-1 text-[12.5px] text-ink-2" dangerouslySetInnerHTML={{ __html: l.notes }} />
+                    : <p className="mt-1 text-[12.5px] italic text-ink-2">« {l.notes} »</p>)}
                   {l.panel_url && (
                     <button type="button" onClick={() => setPanelView(l.panel_url!)} className="mt-2 block">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -582,7 +586,7 @@ export default function MangaDetailPage() {
             </div>
             <div>
               <FieldLabel>Note de session</FieldLabel>
-              <textarea value={eNotes} onChange={(e) => setENotes(e.target.value)} rows={3} className={inputClass} />
+              <RichTextEditor compact value={eNotes} onChange={setENotes} />
             </div>
             <div>
               <FieldLabel>Planche</FieldLabel>
