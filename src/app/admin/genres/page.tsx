@@ -7,7 +7,7 @@ import { PageTitle, Tabs, Empty, Btn, GenrePicker } from "../ui";
 type Item = {
   key: string; title: string; author: string; ids: number[];
   before: string; proposed: string | null; current: string; hcTitle: string; hcGenres: string[]; readers: number;
-  cover: string | null; applied: boolean;
+  cover: string | null; applied: boolean; kept?: boolean;
   hcCover: string | null; coverWhy: "missing" | "weak" | "other" | null; coverApplied: boolean;
 };
 
@@ -144,9 +144,33 @@ export default function AdminGenresHardcover() {
 
   const saveIgnored = (next: string[]) => { setIgnored(next); localStorage.setItem(IGNORED_KEY, JSON.stringify(next)); };
 
+  // Garder les genres actuels : enregistré en base (même décision sur téléphone et ordinateur)
+  async function keep(keys: string[], on: boolean) {
+    setItems((prev) => prev?.map((it) => (keys.includes(it.key) ? { ...it, kept: on } : it)) ?? prev);
+    if (!on) saveIgnored(ignored.filter((k) => !keys.includes(k)));
+    try {
+      await adminJson("/api/admin/genres-hardcover", { method: "POST", body: JSON.stringify(on ? { keep: keys } : { unkeep: keys }) });
+    } catch (e) {
+      // Table absente ou erreur : on garde au moins la décision sur cet appareil
+      if (on) saveIgnored([...ignored, ...keys]);
+      setError(e instanceof Error ? e.message : "Erreur");
+    }
+  }
+
+  // Livres mis de côté avant que la décision soit enregistrée en base (gardés seulement sur
+  // cet appareil) : on les envoie une fois pour qu'ils disparaissent aussi sur les autres.
+  useEffect(() => {
+    if (!items || !ignored.length) return;
+    const pending = ignored.filter((k) => items.some((it) => it.key === k && !it.kept));
+    if (!pending.length) return;
+    adminJson("/api/admin/genres-hardcover", { method: "POST", body: JSON.stringify({ keep: pending }) })
+      .then(() => setItems((prev) => prev?.map((it) => (pending.includes(it.key) ? { ...it, kept: true } : it)) ?? prev))
+      .catch(() => {});
+  }, [items, ignored]);
+
   const lists = useMemo(() => {
     const all = (items ?? []).filter((it) => it.proposed);
-    const ign = new Set(ignored);
+    const ign = new Set([...ignored, ...(items ?? []).filter((it) => it.kept).map((it) => it.key)]);
     const match = (it: Item) => !q.trim() || `${it.title} ${it.author}`.toLowerCase().includes(q.trim().toLowerCase());
     return {
       todo: all.filter((it) => !it.applied && !ign.has(it.key)),
@@ -237,7 +261,7 @@ export default function AdminGenresHardcover() {
                         <>
                           <Btn small tone="primary" disabled={!!busy || !split(edit[it.key]).length} onClick={() => {
                             // Choix identique aux genres actuels : rien à écrire, le livre est gardé tel quel
-                            if (sameGenres(edit[it.key], it.current)) saveIgnored([...ignored, it.key]);
+                            if (sameGenres(edit[it.key], it.current)) void keep([it.key], true);
                             else void apply([{ key: it.key, genre: edit[it.key] }], it.key);
                             const n = { ...edit }; delete n[it.key]; setEdit(n);
                           }}>Valider ces genres</Btn>
@@ -245,11 +269,11 @@ export default function AdminGenresHardcover() {
                         </>
                       ) : (
                         <>
-                          <Btn small tone="primary" disabled={!!busy} onClick={() => { saveIgnored(ignored.filter((k) => k !== it.key)); void apply([{ key: it.key }], it.key); }}>{busy === it.key ? "…" : "Valider"}</Btn>
+                          <Btn small tone="primary" disabled={!!busy} onClick={() => { if (it.kept || ignored.includes(it.key)) void keep([it.key], false); void apply([{ key: it.key }], it.key); }}>{busy === it.key ? "…" : "Valider"}</Btn>
                           <Btn small onClick={() => setEdit({ ...edit, [it.key]: it.proposed ?? "" })}>Modifier</Btn>
                           {tab === "todo"
-                            ? <Btn small onClick={() => saveIgnored([...ignored, it.key])}>Garder l&apos;actuel</Btn>
-                            : <Btn small onClick={() => saveIgnored(ignored.filter((k) => k !== it.key))}>Remettre à valider</Btn>}
+                            ? <Btn small onClick={() => void keep([it.key], true)}>Garder l&apos;actuel</Btn>
+                            : <Btn small onClick={() => void keep([it.key], false)}>Remettre à valider</Btn>}
                         </>
                       )}
                     </div>

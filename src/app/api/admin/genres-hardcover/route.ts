@@ -19,6 +19,10 @@ export async function GET(req: NextRequest) {
   const { db } = auth;
   const rows = await fetchAllRows<{ id: number; genre: string | null; cover_url: string | null }>((a, b) => db.from("books").select("id, genre, cover_url").order("id").range(a, b));
   const byId = new Map(rows.map((r) => [r.id, r]));
+  // Livres gardés tels quels (« Garder l'actuel », ou choix identique aux genres actuels) :
+  // enregistrés en base pour que la décision suive sur tous les appareils.
+  const { data: kept } = await db.from("admin_hc_decisions").select("key").eq("decision", "kept");
+  const keptSet = new Set(((kept ?? []) as { key: string }[]).map((k) => k.key));
   const items = LIST.map((p) => {
     const live = p.ids.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => !!r);
     const current = live.map((r) => r.genre ?? "").find((g) => g.trim()) ?? "";
@@ -29,6 +33,7 @@ export async function GET(req: NextRequest) {
       cover: live.map((r) => r.cover_url).find(Boolean) ?? null,
       // Traité : genres proposés appliqués, ou genres modifiés à la main depuis la proposition
       applied: !!p.proposed && live.length > 0 && (live.every((r) => same(r.genre ?? "", p.proposed!)) || (current !== "" && !same(current, p.before))),
+      kept: keptSet.has(p.key),
       coverApplied: !!p.hcCover && live.length > 0 && live.every((r) => r.cover_url === p.hcCover),
     };
   }).filter((p) => p.ids.length);
@@ -43,7 +48,18 @@ export async function POST(req: NextRequest) {
   const auth = await requireAdmin(req);
   if ("error" in auth) return auth.error;
   const { db } = auth;
-  const body = (await req.json().catch(() => ({}))) as { items?: { key: string; genre?: string }[]; covers?: string[] };
+  const body = (await req.json().catch(() => ({}))) as { items?: { key: string; genre?: string }[]; covers?: string[]; keep?: string[]; unkeep?: string[] };
+  if (body.keep?.length) {
+    const { error } = await db.from("admin_hc_decisions").upsert(
+      body.keep.map((key) => ({ key, decision: "kept", updated_at: new Date().toISOString() })),
+      { onConflict: "key" },
+    );
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+  if (body.unkeep?.length) {
+    const { error } = await db.from("admin_hc_decisions").delete().in("key", body.unkeep);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  }
   const byKey = new Map(LIST.map((p) => [p.key, p]));
   // Regroupe par genre final pour limiter le nombre de requêtes
   const byGenre = new Map<string, number[]>();
