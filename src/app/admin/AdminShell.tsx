@@ -1,0 +1,93 @@
+"use client";
+
+import { useEffect } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useAuth } from "../../lib/auth-context";
+import { CLOUD, LOGO_CLOUD_VIEWBOX } from "../../components/SwenaLogo";
+
+const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "";
+
+const NAV: { href: string; label: string; icon: React.ReactNode }[] = [
+  { href: "/admin", label: "Tableau de bord", icon: <path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 4v4h6V4z" /> },
+  { href: "/admin/catalogue", label: "Catalogue", icon: <path d="M5 4h4v16H5zM10 4h4v16h-4zM15.5 5l3.5-1 3 15-3.5 1z" /> },
+  { href: "/admin/moderation", label: "Modération", icon: <path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" /> },
+  { href: "/admin/membres", label: "Membres", icon: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.5a3.5 3.5 0 010 7M18.5 14.8c1.8.7 2.8 2.4 3 5.2" /></> },
+  { href: "/admin/outils", label: "Outils", icon: <path d="M14.7 6.3a4 4 0 015 5L12 19l-4 1 1-4 7.7-7.7M13 8l3 3" /> },
+];
+
+function isActive(pathname: string, href: string) {
+  return href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
+}
+
+/** Habillage de Swena Admin : palette graphite, navigation propre, accès réservé au compte admin. */
+export default function AdminShell({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  const pathname = usePathname() ?? "/admin";
+
+  useEffect(() => {
+    const html = document.documentElement;
+    html.classList.add("admin");
+    html.classList.remove("manga");
+    return () => html.classList.remove("admin");
+  }, []);
+
+  const allowed = !!user?.email && !!ADMIN_EMAIL && user.email === ADMIN_EMAIL;
+
+  return (
+    <div className="min-h-dvh bg-paper text-ink">
+      <header className="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur" style={{ paddingTop: "env(safe-area-inset-top)" }}>
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
+          <Link href="/admin" className="flex items-center gap-2.5">
+            <svg viewBox={LOGO_CLOUD_VIEWBOX} className="h-5 w-auto fill-violet-deep" aria-hidden="true">
+              {CLOUD.map((d) => <path key={d} d={d} />)}
+            </svg>
+            <span className="text-[15px] font-bold tracking-tight">Swena <span className="text-violet-deep">Admin</span></span>
+          </Link>
+          <Link href="/accueil" className="ml-auto rounded-full border border-line px-3 py-1.5 text-[12px] font-semibold text-ink-2 hover:text-ink">
+            Ouvrir Swena
+          </Link>
+        </div>
+      </header>
+
+      {loading ? (
+        <div className="flex h-[60dvh] items-center justify-center text-sm text-muted">Chargement…</div>
+      ) : !allowed ? (
+        <div className="mx-auto flex max-w-sm flex-col items-center gap-3 px-6 py-24 text-center">
+          <h1 className="text-lg font-bold">Accès réservé</h1>
+          <p className="text-sm text-muted">Cet espace est réservé à l&apos;administrateur de Swena.</p>
+          <Link href={user ? "/accueil" : "/login"} className="mt-2 rounded-full bg-violet px-4 py-2 text-sm font-semibold text-white">
+            {user ? "Retour à Swena" : "Se connecter"}
+          </Link>
+        </div>
+      ) : (
+        <div className="mx-auto flex max-w-6xl gap-8 px-4 pb-28 pt-5 md:pb-12">
+          <nav className="sticky top-20 hidden h-fit w-48 shrink-0 flex-col gap-1 md:flex">
+            {NAV.map((n) => (
+              <Link
+                key={n.href}
+                href={n.href}
+                className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors ${isActive(pathname, n.href) ? "bg-violet-soft text-violet-deep" : "text-ink-2 hover:bg-card hover:text-ink"}`}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" className="h-4 w-4">{n.icon}</svg>
+                {n.label}
+              </Link>
+            ))}
+          </nav>
+          <main className="min-w-0 flex-1">{children}</main>
+        </div>
+      )}
+
+      {allowed && (
+        <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-paper/95 backdrop-blur md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+          {NAV.map((n) => (
+            <Link key={n.href} href={n.href} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] font-semibold ${isActive(pathname, n.href) ? "text-violet-deep" : "text-muted"}`}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" className="h-5 w-5">{n.icon}</svg>
+              {n.label === "Tableau de bord" ? "Accueil" : n.label}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </div>
+  );
+}

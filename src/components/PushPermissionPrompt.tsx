@@ -16,6 +16,7 @@ export default function PushPermissionPrompt() {
     if (sessionStorage.getItem(SESSION_KEY)) return;
     // Pas sur les écrans de connexion / inscription : on ne peut pas abonner quelqu'un qui n'est pas connecté.
     if (["/login", "/register", "/email-sent", "/bienvenue"].includes(window.location.pathname)) return;
+    if (window.location.pathname.startsWith("/admin")) return;
 
     let cancelled = false;
     let t: ReturnType<typeof setTimeout> | undefined;

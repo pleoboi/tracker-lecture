@@ -1,0 +1,16 @@
+{
+  "id": "/admin",
+  "name": "Swena Admin",
+  "short_name": "Swena Admin",
+  "description": "Back office de Swena",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "icons": [
+    { "src": "/admin/icon", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/admin/apple-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}

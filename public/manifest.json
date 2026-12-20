@@ -6,7 +6,7 @@
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#723fd1",
-  "theme_color": "#723fd1",
+  "theme_color": "#e9ecef",
   "icons": [
     {
       "src": "/apple-icon",

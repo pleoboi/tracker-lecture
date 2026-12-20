@@ -4,9 +4,9 @@
 
 export const CANONICAL_GENRES = [
   "Roman", "Fiction", "Non-Fiction", "Classique", "Nouvelle",
-  "Thriller", "Policier", "Crime", "Mystère",
-  "Fantasy", "Science-Fiction", "Horreur",
-  "Histoire", "Guerre", "Biographie", "Témoignage", "Jeunesse",
+  "Thriller", "Thriller psychologique", "Policier", "Crime", "Mystère",
+  "Fantasy", "Science-Fiction", "Dystopie", "Horreur", "Littérature contemporaine",
+  "Histoire", "Guerre", "Biographie", "Témoignage", "Jeunesse", "Young Adult", "LGBTQ+",
   "BD / Roman graphique", "Manga", "Comics",
   "Développement personnel", "Philosophie", "Poésie", "Psychologie",
   "Économie", "Science", "Sciences humaines", "Sciences politiques",
@@ -22,7 +22,13 @@ const CANON_BY_KEY = new Map<string, string>(CANONICAL_GENRES.map((g) => [norm(g
 // Variantes (clés normalisées) → genre(s) canonique(s). Une liste vide = on ignore le terme.
 const ALIASES: Record<string, string[]> = {
   "romans": ["Roman"], "novel": ["Roman"], "novels": ["Roman"],
-  "roman policier": ["Policier"], "polar": ["Policier"], "detective": ["Policier"], "mystery": ["Mystère"],
+  "roman policier": ["Policier"], "polar": ["Policier"], "detective": ["Policier"], "police procedural": ["Policier"], "fiction detective": ["Fiction", "Policier"], "police": ["Policier"], "murder": ["Policier"],
+  "historical": ["Histoire"], "fiction historique": ["Roman", "Histoire"], "fiction historical": ["Roman", "Histoire"], "military": ["Guerre"], "cold war": ["Histoire", "Guerre"],
+  "politique": ["Sciences politiques"], "geopolitics": ["Sciences politiques"], "geography": ["Sciences humaines"],
+  "space": ["Science-Fiction"], "aliens": ["Science-Fiction"], "time travel": ["Science-Fiction"], "litrpg": ["Fantasy"], "dragons": ["Fantasy"], "epic": ["Fantasy"],
+  "action & adventure": ["Aventure"], "action and adventure": ["Aventure"], "biographies & memoirs": ["Biographie", "Témoignage"],
+  "personal growth": ["Développement personnel"], "spiritual": ["Religion"], "novella": ["Nouvelle"], "satire": ["Humour"], "gothic": ["Horreur"],
+  "children s literature": ["Jeunesse"], "children s audiobooks": ["Jeunesse"], "enemies to lovers": ["Romance"], "mystery": ["Mystère"],
   "roman historique": ["Roman", "Histoire"], "historical fiction": ["Roman", "Histoire"],
   "nouvelles": ["Nouvelle"], "short stories": ["Nouvelle"],
   "drama": ["Drame"], "classical literature": ["Classique"], "classics": ["Classique"],
@@ -35,8 +41,8 @@ const ALIASES: Record<string, string[]> = {
   "political science": ["Sciences politiques"], "social science": ["Sciences humaines"],
   "sports & recreation": ["Sport"], "sports": ["Sport"], "sport": ["Sport"],
   "true crime": ["Crime", "Non-Fiction"], "travel": ["Voyage"], "music": ["Musique"],
-  "juvenile fiction": ["Jeunesse", "Fiction"], "young adult fiction": ["Jeunesse", "Fiction"],
-  "juvenile nonfiction": ["Jeunesse", "Non-Fiction"], "young adult nonfiction": ["Jeunesse", "Non-Fiction"],
+  "juvenile fiction": ["Jeunesse", "Fiction"], "young adult fiction": ["Young Adult", "Fiction"],
+  "juvenile nonfiction": ["Jeunesse", "Non-Fiction"], "young adult nonfiction": ["Young Adult", "Non-Fiction"],
   "children s stories": ["Jeunesse"], "album jeunesse": ["Jeunesse"],
   "comics & graphic novels": ["BD / Roman graphique"], "comic books strips etc": ["BD / Roman graphique"],
   "graphic novels": ["BD / Roman graphique"], "bd": ["BD / Roman graphique"],
@@ -49,6 +55,21 @@ const ALIASES: Record<string, string[]> = {
   "bien etre": ["Bien-être"], "wellness": ["Bien-être"], "art": ["Art"], "humor": ["Humour"],
   "adventure": ["Aventure"], "thrillers": ["Thriller"], "suspense": ["Suspense"],
   "cinema": ["Cinéma"], "motion picture": ["Cinéma"],
+  // Vocabulaire Hardcover (genres votés par les lecteurs, en anglais)
+  "young adult": ["Young Adult"], "teen & young adult": ["Young Adult"], "teen young adult": ["Young Adult"], "ya": ["Young Adult"], "teen": ["Young Adult"], "teens": ["Young Adult"],
+  "middle grade": ["Jeunesse"], "childrens": ["Jeunesse"], "children s": ["Jeunesse"], "children s books": ["Jeunesse"], "juvenile": ["Jeunesse"],
+  "war": ["Guerre"], "world war ii": ["Guerre", "Histoire"], "world war i": ["Guerre", "Histoire"], "military fiction": ["Guerre", "Fiction"], "military history": ["Guerre", "Histoire"],
+  "literary fiction": ["Roman", "Fiction", "Littérature contemporaine"], "literary": ["Roman", "Littérature contemporaine"], "contemporary": ["Roman", "Fiction", "Littérature contemporaine"], "contemporary fiction": ["Roman", "Fiction", "Littérature contemporaine"], "litterature contemporaine": ["Roman", "Littérature contemporaine"], "roman contemporain": ["Roman", "Littérature contemporaine"], "general fiction": ["Roman", "Fiction"], "literature": ["Roman"],
+  "classic": ["Classique"], "classic literature": ["Classique"],
+  "mystery & thriller": ["Mystère", "Thriller"], "mystery thriller": ["Mystère", "Thriller"], "mystery & detective": ["Mystère", "Policier"], "crime fiction": ["Crime", "Policier"], "crime": ["Crime"], "detective fiction": ["Policier"], "psychological thriller": ["Thriller", "Thriller psychologique"], "psychological": ["Thriller psychologique"], "psychological fiction": ["Fiction", "Thriller psychologique"], "psychological suspense": ["Thriller psychologique", "Suspense"], "thriller psychologique": ["Thriller", "Thriller psychologique"],
+  "dark romance": ["Romance"], "romantasy": ["Romance", "Fantasy"], "contemporary romance": ["Romance"], "historical romance": ["Romance", "Histoire"], "romantic comedy": ["Romance", "Humour"], "erotica": ["Romance"], "new adult": ["Romance"],
+  "paranormal": ["Fantasy"], "paranormal romance": ["Romance", "Fantasy"], "urban fantasy": ["Fantasy"], "high fantasy": ["Fantasy"], "epic fantasy": ["Fantasy"], "dark fantasy": ["Fantasy"], "magic": ["Fantasy"], "fairy tales": ["Fantasy"], "mythology": ["Fantasy"],
+  "dystopian": ["Science-Fiction", "Dystopie"], "dystopia": ["Science-Fiction", "Dystopie"], "dystopian fiction": ["Science-Fiction", "Dystopie"], "dystopie": ["Science-Fiction", "Dystopie"], "space opera": ["Science-Fiction"], "post apocalyptic": ["Science-Fiction"], "cyberpunk": ["Science-Fiction"],
+  "memoir": ["Biographie", "Témoignage"], "memoirs": ["Biographie", "Témoignage"], "biography & memoir": ["Biographie", "Témoignage"], "autobiography & memoir": ["Biographie", "Témoignage"],
+  "personal development": ["Développement personnel"], "self improvement": ["Développement personnel"], "productivity": ["Développement personnel"],
+  "business": ["Économie"], "finance": ["Économie"], "economics & business": ["Économie"], "politics": ["Sciences politiques"], "sociology": ["Sciences humaines"], "anthropology": ["Sciences humaines"],
+  "humour": ["Humour"], "comedy": ["Humour"], "graphic novel": ["BD / Roman graphique"], "comic": ["Comics"], "short story": ["Nouvelle"], "play": ["Théâtre"],
+  "spirituality": ["Religion"], "health": ["Bien-être"], "nature": [], "lgbtq": ["LGBTQ+"], "lgbt": ["LGBTQ+"], "lgbtqia": ["LGBTQ+"], "lgbtq fiction": ["LGBTQ+", "Fiction"], "queer": ["LGBTQ+"], "gay": ["LGBTQ+"], "lesbian": ["LGBTQ+"], "m m romance": ["LGBTQ+", "Romance"], "sapphic": ["LGBTQ+"], "feminism": ["Essai"], "true story": ["Témoignage"],
 };
 
 const KEYWORDS: [RegExp, string][] = [
@@ -59,10 +80,10 @@ const KEYWORDS: [RegExp, string][] = [
   [/\bhorror\b/, "Horreur"], [/\bgraphic novel|comics\b/, "BD / Roman graphique"],
 ];
 
-const FICTION_SIGNALS =new Set(["Roman", "Fantasy", "Science-Fiction", "Thriller", "Policier", "Romance", "Horreur", "Mystère", "Suspense", "Nouvelle", "Théâtre", "Aventure", "Drame", "Poésie"]);
+const FICTION_SIGNALS =new Set(["Roman", "Thriller psychologique", "Dystopie", "Littérature contemporaine", "Fantasy", "Science-Fiction", "Thriller", "Policier", "Romance", "Horreur", "Mystère", "Suspense", "Nouvelle", "Théâtre", "Aventure", "Drame", "Poésie"]);
 const NONFICTION_SIGNALS = new Set(["Biographie", "Essai", "Témoignage", "Développement personnel", "Philosophie", "Psychologie", "Économie", "Science", "Sciences humaines", "Sciences politiques", "Bien-être", "Voyage", "Religion", "Art"]);
 
-const FICTION_FORMATS = new Set(["BD / Roman graphique", "Manga", "Comics", "Jeunesse"]);
+const FICTION_FORMATS = new Set(["BD / Roman graphique", "Manga", "Comics", "Jeunesse", "Young Adult"]);
 const WEB_NOISY = ["Sport", "Cinéma", "Musique", "Art", "Voyage", "Religion", "Bien-être"];
 
 export type NormalizedGenre = {

@@ -953,7 +953,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // Mémorise l'univers en cours pour la prochaine ouverture de l'app : la page
   // manga où l'on était, ou rien (= accueil livres). Lu par le proxy sur "/".
   useEffect(() => {
-    if (NO_SHELL_PATHS.includes(pathname)) return;
+    if (NO_SHELL_PATHS.includes(pathname) || pathname.startsWith("/admin")) return;
     document.cookie = manga
       ? `swena_last_manga=${pathname}; path=/; max-age=31536000; samesite=lax`
       : "swena_last_manga=; path=/; max-age=0; samesite=lax";
@@ -984,7 +984,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("profile-updated", onUpdate);
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (NO_SHELL_PATHS.includes(pathname)) {
+  // Swena Admin : appli à part, avec son propre habillage (src/app/admin/layout.tsx)
+  if (NO_SHELL_PATHS.includes(pathname) || pathname.startsWith("/admin")) {
     return <>{children}</>;
   }
 

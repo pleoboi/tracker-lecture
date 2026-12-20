@@ -592,3 +592,36 @@ html, body { overscroll-behavior-y: contain; }
    dessous : chaque en-tête réserve lui-même cette place (padding), au lieu d'un bandeau posé
    par-dessus qui cachait l'en-tête de la page publique. Variable unique : simulable en test. */
 :root { --sat: env(safe-area-inset-top, 0px); }
+
+/* iPhone / iPad : Safari zoome sur la page quand on touche un champ écrit en moins de 16 px,
+   et reste zoomé (page coupée à droite). 16 px minimum sur iOS uniquement. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  textarea,
+  select,
+  .tiptap-editor {
+    font-size: 16px;
+  }
+}
+
+/* ============================================================
+   Swena Admin (back office) — appli à part : graphite froid, accent violet clair.
+   Placé en dernier : gagne sur html.dark à spécificité égale.
+   ============================================================ */
+html.admin {
+  --color-paper: #0f1115;
+  --color-card: #181b22;
+  --color-input: #20242d;
+  --color-cream: #f2f3f7;
+  --color-ink: #e8eaf0;
+  --color-ink-2: #b9bdc9;
+  --color-muted: #8a90a0;
+  --color-line: #2a2f3a;
+  --color-violet: #8a63e0;
+  --color-violet-soft: #231d38;
+  --color-violet-deep: #c4b1f2;
+  --color-violet-light: #3a3156;
+  --color-success: #6fa872;
+  --color-danger: #e06b54;
+  color-scheme: dark;
+}

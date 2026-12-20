@@ -31,9 +31,9 @@ const emptyDraft: Draft = { title: "", author: "", pages: "", genre: "", year: "
 
 const GENRE_LIST = [
   "Roman", "Fiction", "Non-Fiction", "Classique", "Nouvelle",
-  "Thriller", "Policier", "Crime", "Mystère",
-  "Fantasy", "Science-Fiction",
-  "Histoire", "Biographie", "Témoignage", "Jeunesse",
+  "Thriller", "Thriller psychologique", "Policier", "Crime", "Mystère",
+  "Fantasy", "Science-Fiction", "Dystopie", "Littérature contemporaine",
+  "Histoire", "Biographie", "Témoignage", "Jeunesse", "Young Adult", "LGBTQ+",
   "BD / Roman graphique", "Manga", "Comics",
   "Développement personnel", "Philosophie", "Poésie", "Psychologie",
   "Économie", "Science", "Sciences humaines", "Sciences politiques",

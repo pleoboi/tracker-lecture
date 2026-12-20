@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useAuth } from "../lib/auth-context";
 import { LogoCloud, LogoWord } from "./SwenaLogo";
 
@@ -14,6 +15,7 @@ const MIN_MS = 2000;
 
 export default function Splash() {
   const { loading } = useAuth();
+  const admin = usePathname()?.startsWith("/admin") ?? false;
   const [hide, setHide] = useState(false);
   const [gone, setGone] = useState(false);
   const [start] = useState(() => performance.now());
@@ -26,7 +28,8 @@ export default function Splash() {
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [loading, start]);
 
-  if (gone) return null;
+  // Swena Admin : pas d écran de lancement Swena
+  if (gone || admin) return null;
   return (
     <div id="swena-splash" className={hide ? "hide" : ""} aria-hidden="true">
       <div className="swena-splash-lock">

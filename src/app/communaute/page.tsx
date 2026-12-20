@@ -67,6 +67,8 @@ const GENRE_TO_QUERY: Record<string, string> = {
   "Sciences humaines": "sociology anthropology", "Sciences politiques": "political history",
   "Sport": "sports biography", "Cinéma": "cinema film movies", "Musique": "music biography",
   "Drame": "drama literary fiction", "Suspense": "suspense psychological thriller", "Théâtre": "theater plays drama",
+  "Thriller psychologique": "psychological thriller", "Dystopie": "dystopian fiction", "Young Adult": "young adult fiction",
+  "LGBTQ+": "lgbtq fiction", "Littérature contemporaine": "contemporary literary fiction",
 };
 
 interface NextReadItem {

@@ -1,13 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { requireAdmin } from "../../../../lib/adminAuth.server";
 
 export const dynamic = "force-dynamic";
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const SERVICE_KEY  = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-// NEXT_PUBLIC_ADMIN_EMAIL, pas ADMIN_EMAIL (qui n'existe nulle part, même bug
-// que dans search-books) — la route rejetait systématiquement l'appel.
-const ADMIN_EMAIL  = process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "";
 
 type BookRow = {
   id: string;
@@ -38,17 +33,16 @@ export type AffectedEntry = {
 };
 
 export async function POST(req: NextRequest) {
-  const { sourceIds, targetId, callerEmail, dryRun } =
+  const auth = await requireAdmin(req);
+  if ("error" in auth) return auth.error;
+  const { db } = auth;
+  const { sourceIds, targetId, dryRun } =
     (await req.json()) as {
       sourceIds?: string[];
       targetId?: string;
-      callerEmail?: string;
       dryRun?: boolean;
     };
 
-  if (!callerEmail || callerEmail !== ADMIN_EMAIL) {
-    return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
-  }
   if (!sourceIds?.length || !targetId) {
     return NextResponse.json({ error: "sourceIds et targetId requis" }, { status: 400 });
   }
@@ -56,7 +50,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "La cible ne peut pas être dans les sources" }, { status: 400 });
   }
 
-  const db = createClient(SUPABASE_URL, SERVICE_KEY);
 
   // ── Charger le livre cible (métadonnées de référence) ────────────────────────
   const { data: tgtData } = await db.from("books").select("*").eq("id", targetId).single();

@@ -97,7 +97,9 @@ export const metadata: Metadata = {
   verification: { google: "FOw7HSpRuN3xcj38nJHSi-rXxqbrHnRsL4aAxR3AfAo" },
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
+    // "default" : l'appli installée commence SOUS la barre d'état. Avec "black-translucent", la page
+    // passait dessous et iOS 26 y pose un dégradé flou qui floutait tout l'en-tête (iPhone 15).
+    statusBarStyle: "default",
     title: "Swena",
   },
   icons: {
@@ -114,7 +116,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#723fd1",
+  // Couleur de la barre d'état = fond de l'app (clair / sombre selon le réglage du téléphone)
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#e9ecef" },
+    { media: "(prefers-color-scheme: dark)", color: "#1c1720" },
+  ],
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -129,8 +135,6 @@ export default function RootLayout({
     <html lang="fr" className={`${poppins.variable} ${poppinsDigits.variable} ${haskoy.variable} ${inter.variable} ${fraunces.variable} ${dela.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: MANGA_THEME_SCRIPT }} />
-        {/* Fallback explicite — certains Safari ignorent la balise metadata sans extension .png */}
-        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
       </head>
       <body className="bg-paper text-ink">
         <AuthProvider>

@@ -8,9 +8,9 @@ const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "";
 
 const GENRES = [
   "Roman", "Fiction", "Non-Fiction", "Classique", "Nouvelle",
-  "Thriller", "Policier", "Crime", "Mystère",
-  "Fantasy", "Science-Fiction",
-  "Histoire", "Guerre", "Biographie", "Témoignage", "Jeunesse",
+  "Thriller", "Thriller psychologique", "Policier", "Crime", "Mystère",
+  "Fantasy", "Science-Fiction", "Dystopie", "Littérature contemporaine",
+  "Histoire", "Guerre", "Biographie", "Témoignage", "Jeunesse", "Young Adult", "LGBTQ+",
   "BD / Roman graphique", "Manga", "Comics",
   "Développement personnel", "Philosophie", "Poésie", "Psychologie",
   "Économie", "Science", "Sciences humaines", "Sciences politiques",

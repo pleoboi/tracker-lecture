@@ -16,7 +16,11 @@ export async function proxy(request: NextRequest) {
     reqPath === "/apple-icon" ||
     reqPath === "/manifest.json" ||
     reqPath === "/apple-touch-icon.png" ||
-    reqPath === "/apple-touch-icon-precomposed.png"
+    reqPath === "/apple-touch-icon-precomposed.png" ||
+    // Swena Admin (appli à part) : son icône et son manifest
+    reqPath === "/admin/icon" ||
+    reqPath === "/admin/apple-icon.png" ||
+    reqPath === "/admin.webmanifest"
   ) {
     return NextResponse.next();
   }

@@ -1,22 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { requireAdmin } from "../../../../lib/adminAuth.server";
 
 export const dynamic = "force-dynamic";
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const SERVICE_KEY  = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-// NEXT_PUBLIC_ADMIN_EMAIL, pas ADMIN_EMAIL (qui n'existe nulle part) — sans le
-// préfixe, cette variable n'était jamais définie et la route renvoyait
-// systématiquement 403, laissant l'outil de fusion vide en permanence.
-const ADMIN_EMAIL  = process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "";
 
 export async function POST(req: NextRequest) {
-  const { query, callerEmail } = (await req.json()) as { query?: string; callerEmail?: string };
-
-  if (!callerEmail || callerEmail !== ADMIN_EMAIL) {
-    return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
-  }
-  const db = createClient(SUPABASE_URL, SERVICE_KEY);
+  const auth = await requireAdmin(req);
+  if ("error" in auth) return auth.error;
+  const { db } = auth;
+  const { query } = (await req.json()) as { query?: string };
 
   // 600 était en dessous du nombre réel de livres en base (951 et ça grandit) —
   // les livres qui triaient après le 600e par titre n'apparaissaient jamais,
