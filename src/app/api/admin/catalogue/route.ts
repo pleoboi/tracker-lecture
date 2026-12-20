@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin, fetchAllRows } from "../../../../lib/adminAuth.server";
-import { normalizeGenres } from "../../../../lib/genres";
+import { CANONICAL_GENRES } from "../../../../lib/genres";
 
 export const dynamic = "force-dynamic";
 
@@ -71,7 +71,9 @@ export async function PATCH(req: NextRequest) {
 
   const patch: Record<string, string | null> = {};
   if (typeof body.genre === "string") {
-    const g = normalizeGenres(body.genre).genre || body.genre.trim();
+    // Choix fait à la main : appliqué tel quel (genres connus seulement, sans doublon). Pas de
+    // normalizeGenres ici : il rajoutait « Fiction » / « Roman » que l'admin venait de retirer.
+    const g = [...new Set(body.genre.split(",").map((x) => x.trim()).filter((x) => (CANONICAL_GENRES as readonly string[]).includes(x)))].join(", ");
     if (!g) return NextResponse.json({ error: "Genre vide" }, { status: 400 });
     patch.genre = g;
   }
