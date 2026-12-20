@@ -572,7 +572,7 @@ export default function BookDetailPage() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${session?.access_token ?? ""}`,
         },
-        body: JSON.stringify({ title: book.title, update }),
+        body: JSON.stringify({ title: book.title, author: book.author, seriesNumber: book.series_number ?? null, update }),
       });
       if (activeBook) {
         await supabase.from("books").update({ pages }).eq("id", activeBook.id);

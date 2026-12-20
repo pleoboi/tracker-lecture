@@ -25,8 +25,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { title, update } = await req.json() as {
+  const { title, author, seriesNumber, update } = await req.json() as {
     title: string;
+    author?: string | null;
+    /** Numéro de tome de la fiche modifiée (avant modification) : null si ce n'est pas un tome. */
+    seriesNumber?: number | null;
     update: Record<string, unknown>;
   };
 
@@ -34,10 +37,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
   }
 
-  // Service role → bypass RLS → mise à jour de TOUTES les copies
+  // Service role → bypass RLS → mise à jour de toutes les copies DU MÊME LIVRE :
+  // même titre, même auteur et même numéro de tome. Deux tomes peuvent porter le même
+  // titre (« Des origines à la chute », tomes 1 et 2) : sans le numéro, corriger l'un
+  // écrasait l'autre.
   const adminClient = createClient(SUPABASE_URL, SERVICE_KEY);
   const escaped = title.replace(/[%_]/g, "\\$&");
-  const { error } = await adminClient.from("books").update(update).ilike("title", escaped);
+  let q = adminClient.from("books").update(update).ilike("title", escaped);
+  // Nom de famille tel qu'écrit (accents compris) : « William L. Shirer » → « Shirer »
+  const surname = (author ?? "").trim().split(/\s+/).filter((w) => w.length > 2).pop();
+  if (surname) q = q.ilike("author", `%${surname.replace(/[%_]/g, "\\$&")}%`);
+  if (seriesNumber != null) q = q.eq("series_number", seriesNumber);
+  else if (seriesNumber === null) q = q.is("series_number", null);
+  const { error } = await q;
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
