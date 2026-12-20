@@ -15,6 +15,8 @@ export async function proxy(request: NextRequest) {
     reqPath === "/icon" ||
     reqPath === "/apple-icon" ||
     reqPath === "/manifest.json" ||
+    // Service worker (notifications push) : sa mise à jour doit passer même sans session
+    reqPath === "/sw.js" ||
     reqPath === "/apple-touch-icon.png" ||
     reqPath === "/apple-touch-icon-precomposed.png" ||
     // Swena Admin (appli à part) : son icône et son manifest
