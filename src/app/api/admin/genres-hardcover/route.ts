@@ -8,6 +8,9 @@ export const dynamic = "force-dynamic";
 /** Proposition de genres (genres actuels + votes Hardcover), générée par scripts/books-hardcover.mjs. */
 type Proposal = { key: string; title: string; author: string; ids: number[]; before: string; proposed: string | null; hcTitle: string; hcGenres: string[]; readers: number; hcCover: string | null; coverWhy: "missing" | "weak" | "other" | null };
 const LIST = proposals as unknown as Proposal[];
+const split = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+/** Mêmes genres, quel que soit l'ordre. */
+const same = (a: string, b: string) => { const x = split(a), y = split(b); return x.length === y.length && x.every((g) => y.includes(g)); };
 
 /** Propositions avec le genre actuel en base : à valider, ou déjà appliquées. */
 export async function GET(req: NextRequest) {
@@ -25,7 +28,7 @@ export async function GET(req: NextRequest) {
       current,
       cover: live.map((r) => r.cover_url).find(Boolean) ?? null,
       // Traité : genres proposés appliqués, ou genres modifiés à la main depuis la proposition
-      applied: !!p.proposed && live.length > 0 && (live.every((r) => (r.genre ?? "") === p.proposed) || (current !== "" && current !== p.before)),
+      applied: !!p.proposed && live.length > 0 && (live.every((r) => same(r.genre ?? "", p.proposed!)) || (current !== "" && !same(current, p.before))),
       coverApplied: !!p.hcCover && live.length > 0 && live.every((r) => r.cover_url === p.hcCover),
     };
   }).filter((p) => p.ids.length);

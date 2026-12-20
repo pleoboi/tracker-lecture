@@ -99,6 +99,8 @@ function CoversSection({ items, reload, q }: { items: Item[]; reload: () => Prom
   );
 }
 const split = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+/** Mêmes genres, quel que soit l'ordre. */
+const sameGenres = (a: string, b: string) => { const x = split(a), y = split(b); return x.length === y.length && x.every((g) => y.includes(g)); };
 
 /** Genres actuels et proposés côte à côte : ajoutés en violet, retirés barrés. */
 function Diff({ current, proposed }: { current: string; proposed: string }) {
@@ -233,7 +235,12 @@ export default function AdminGenresHardcover() {
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
                       {editing ? (
                         <>
-                          <Btn small tone="primary" disabled={!!busy || !split(edit[it.key]).length} onClick={() => { void apply([{ key: it.key, genre: edit[it.key] }], it.key); const n = { ...edit }; delete n[it.key]; setEdit(n); }}>Valider ces genres</Btn>
+                          <Btn small tone="primary" disabled={!!busy || !split(edit[it.key]).length} onClick={() => {
+                            // Choix identique aux genres actuels : rien à écrire, le livre est gardé tel quel
+                            if (sameGenres(edit[it.key], it.current)) saveIgnored([...ignored, it.key]);
+                            else void apply([{ key: it.key, genre: edit[it.key] }], it.key);
+                            const n = { ...edit }; delete n[it.key]; setEdit(n);
+                          }}>Valider ces genres</Btn>
                           <Btn small onClick={() => { const n = { ...edit }; delete n[it.key]; setEdit(n); }}>Annuler</Btn>
                         </>
                       ) : (
