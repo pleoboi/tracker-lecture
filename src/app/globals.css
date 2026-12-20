@@ -130,6 +130,18 @@ button:not(:disabled),
   animation-delay: var(--delay, 0s);
 }
 
+/* Chiffre qui glisse en place (compte à rebours des jalons de club) */
+@keyframes tick {
+  from { opacity: 0; transform: translateY(-55%); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.animate-tick {
+  animation: tick 0.32s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-tick { animation: none; }
+}
+
 /* Scale-in pour badges / éléments qui apparaissent */
 @keyframes scaleIn {
   from { opacity: 0; transform: scale(0.88); }
@@ -443,6 +455,9 @@ html.manga.dark body {
   scrollbar-width: thin;
   scrollbar-color: var(--color-line) transparent;
 }
+/* Rangées défilantes sans barre visible (Explorer) : on défile au doigt, au pavé ou avec les flèches */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
 /* Empêche le zoom automatique iOS lors du focus sur un champ de saisie.
    iOS zoome quand font-size < 16px ; on force 16px sur tous les appareils

@@ -48,12 +48,12 @@ const allNavItems: NavItem[] = [
     ),
   },
   {
-    name: "Communauté",
+    name: "Explorer",
     href: "/communaute",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-[22px] w-[22px]">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M4 19V6.8c0-1 .8-1.8 1.8-1.8h12.4c1 0 1.8.8 1.8 1.8v8.4c0 1-.8 1.8-1.8 1.8H9l-5 3z" />
-        <path strokeLinecap="round" strokeLinejoin="round" d="M8 9.5h8M8 12.7h5" />
+        <circle cx="12" cy="12" r="9" />
+        <path strokeLinejoin="round" d="M15.6 8.4l-2 5.2-5.2 2 2-5.2z" />
       </svg>
     ),
   },
@@ -89,8 +89,8 @@ const allNavItems: NavItem[] = [
 ];
 
 const desktopNavItems = allNavItems.slice(0, 6);
-// Ordre gauche → droite : Accueil, Communauté, (+), Statistiques, Profil
-const mobileNavLeft  = [allNavItems[0], allNavItems[2]];  // Accueil, Communauté
+// Ordre gauche → droite : Accueil, Explorer, (+), Statistiques, Profil
+const mobileNavLeft  = [allNavItems[0], allNavItems[2]];  // Accueil, Explorer
 const mobileNavRight = [allNavItems[3], allNavItems[5]];  // Statistiques, Compte (Profil)
 
 // ── Mode Manga : mêmes emplacements, mais bibliothèque et stats séparées ──
@@ -613,6 +613,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     created_at: string;
     isNew: boolean;
   }[]>([]);
+  // Clubs : invitations et nouvelles du livre du moment (lien direct vers le club)
+  const [clubNotifs, setClubNotifs] = useState<{
+    id: string;
+    club_id: string;
+    club_name: string;
+    from_name: string;
+    kind: "invite" | "update";
+    book_title: string | null;
+    created_at: string;
+    isNew: boolean;
+  }[]>([]);
   // Nouveaux chapitres sortis pour les mangas en cours de lecture
   const [mangaNotifs, setMangaNotifs] = useState<{
     id: string;
@@ -692,7 +703,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
     // Likes + invitations challenges + messages directs (parallèle). Les
     // recommandations d'amis sont gérées séparément dans la liste dédiée (page Découverte).
-    const [{ data: likeRows }, { data: inviteRows }, { data: dmRows }] = await Promise.all([
+    const [{ data: likeRows }, { data: inviteRows }, { data: dmRows }, { data: clubRows }] = await Promise.all([
       supabase
         .from("notifications")
         .select("id, type, from_user_id, book_id, book_title, created_at")
@@ -714,6 +725,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         .eq("type", "direct_message")
         .order("created_at", { ascending: false })
         .limit(20),
+      supabase
+        .from("notifications")
+        .select("id, type, from_user_id, club_id, book_title, created_at")
+        .eq("user_id", uid)
+        .in("type", ["club_invite", "club_book_update"])
+        .not("club_id", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(15),
     ]);
 
     // Abonnés
@@ -794,6 +813,32 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     }
     setDmNotifs(enrichedDms);
 
+    // Clubs
+    let enrichedClubs: typeof clubNotifs = [];
+    if (clubRows && clubRows.length > 0) {
+      type ClubRow = { id: string; type: string; from_user_id: string; club_id: string; book_title: string | null; created_at: string };
+      const rows = clubRows as ClubRow[];
+      const [{ data: cl }, { data: fromProfiles }] = await Promise.all([
+        supabase.from("book_clubs").select("id, name").in("id", [...new Set(rows.map((r) => r.club_id))]),
+        supabase.from("user_profiles").select("id, display_name").in("id", [...new Set(rows.map((r) => r.from_user_id))]),
+      ]);
+      const clubMap = new Map(((cl || []) as { id: string; name: string }[]).map((c) => [c.id, c.name]));
+      const fromMap = new Map(((fromProfiles || []) as { id: string; display_name: string }[]).map((p) => [p.id, p.display_name]));
+      enrichedClubs = rows
+        .filter((r) => clubMap.has(r.club_id)) // club supprimé : on n'affiche rien
+        .map((r) => ({
+          id: r.id,
+          club_id: r.club_id,
+          club_name: clubMap.get(r.club_id) ?? "Club",
+          from_name: fromMap.get(r.from_user_id) ?? "Membre",
+          kind: r.type === "club_invite" ? "invite" as const : "update" as const,
+          book_title: r.book_title,
+          created_at: r.created_at,
+          isNew: r.created_at > lastSeen,
+        }));
+    }
+    setClubNotifs(enrichedClubs);
+
     // Nouveaux chapitres (14 derniers jours) des mangas en cours, pas encore lus
     const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
     const { data: mangaRows } = await supabase
@@ -825,6 +870,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       enrichedLikes.filter((l) => l.isNew).length +
       enrichedInvites.filter((i) => i.isNew).length +
       enrichedDms.filter((d) => d.isNew).length +
+      enrichedClubs.filter((c) => c.isNew).length +
       enrichedManga.filter((m) => m.isNew).length
     );
   };
@@ -841,6 +887,21 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (user?.id) { fetchAvatar(user.id); fetchNotifications(user.id); }
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Clic sur une notification push alors que l'appli est ouverte : le service worker nous
+  // envoie la page liée (conversation, club, livre…) et on y va directement.
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    const onMsg = (e: MessageEvent) => {
+      const d = e.data as { type?: string; url?: string } | null;
+      if (d?.type === "swena:navigate" && typeof d.url === "string" && d.url.startsWith("/")) {
+        setShowNotif(false);
+        router.push(d.url);
+      }
+    };
+    navigator.serviceWorker.addEventListener("message", onMsg);
+    return () => navigator.serviceWorker.removeEventListener("message", onMsg);
+  }, [router]);
 
   // Parrainage : si l'inscription vient d'un lien /register?ref=..., on l'attribue
   // une fois connecté (le code a été mémorisé en localStorage sur la page d'inscription).
@@ -1157,7 +1218,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <button onClick={() => setShowNotif(false)} className="text-xs text-muted">✕</button>
             </div>
 
-            {notifFollowers.length === 0 && likeNotifs.length === 0 && challengeInvites.length === 0 && mangaNotifs.length === 0 ? (
+            {notifFollowers.length === 0 && likeNotifs.length === 0 && challengeInvites.length === 0 && mangaNotifs.length === 0 && dmNotifs.length === 0 && clubNotifs.length === 0 ? (
               <p className="px-4 py-8 text-center text-xs text-muted">
                 Aucune notification pour l&apos;instant.
               </p>
@@ -1215,10 +1276,36 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   ...notifFollowers.map((f) => ({ ...f, _type: "follow" as const })),
                   ...dmNotifs.map((d) => ({ ...d, _type: "dm" as const })),
                   ...mangaNotifs.map((m) => ({ ...m, _type: "manga" as const })),
+                  ...clubNotifs.map((c) => ({ ...c, _type: "club" as const })),
                 ]
                   .sort((a, b) => b.created_at.localeCompare(a.created_at))
                   .map((item) =>
-                    item._type === "manga" ? (
+                    item._type === "club" ? (
+                      <Link
+                        key={`club-${item.id}`}
+                        href={`/communaute/clubs/${(item as typeof clubNotifs[0]).club_id}`}
+                        onClick={() => setShowNotif(false)}
+                        className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-violet-soft"
+                      >
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-soft text-violet-deep">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.04A8.97 8.97 0 0 0 6 3.75c-1.05 0-2.06.18-3 .51v14.25A8.99 8.99 0 0 1 6 18c2.3 0 4.4.87 6 2.29m0-14.25a8.97 8.97 0 0 1 6-2.29c1.05 0 2.06.18 3 .51v14.25A8.99 8.99 0 0 0 18 18a8.97 8.97 0 0 0-6 2.29m0-14.25v14.25" />
+                          </svg>
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[12.5px] font-semibold text-ink">
+                            {(item as typeof clubNotifs[0]).kind === "invite" ? (item as typeof clubNotifs[0]).from_name : (item as typeof clubNotifs[0]).club_name}{" "}
+                            <span className="font-normal text-muted">
+                              {(item as typeof clubNotifs[0]).kind === "invite" ? "t'invite dans son club" : "· actu du club"}
+                            </span>
+                          </p>
+                          <p className="truncate text-[11px] text-muted italic">
+                            {(item as typeof clubNotifs[0]).kind === "invite" ? (item as typeof clubNotifs[0]).club_name : ((item as typeof clubNotifs[0]).book_title ?? "Livre du moment")} · {relativeTime(item.created_at)}
+                          </p>
+                        </div>
+                        {item.isNew && <span className="h-2 w-2 shrink-0 rounded-full bg-violet" />}
+                      </Link>
+                    ) : item._type === "manga" ? (
                       <Link
                         key={`manga-${item.id}`}
                         href={`/manga/${(item as typeof mangaNotifs[0]).manga_id}`}

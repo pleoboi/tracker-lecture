@@ -190,7 +190,7 @@ export default function MangaMemberPage() {
       setIsFollowing(true);
       setFollowersCount((n) => n + 1);
       const sender = user.user_metadata?.display_name || user.email?.split("@")[0] || "";
-      notifyUser(memberId, "Swena", `${sender} s'est abonné à toi`, undefined, "follows");
+      notifyUser(memberId, "Swena", `${sender} s'est abonné à toi`, `/membre/${user.id}`, "follows");
     }
     setLoadingFollow(false);
   };
@@ -213,7 +213,7 @@ export default function MangaMemberPage() {
     setSendingMessage(true);
     await supabase.from("notifications").insert({ user_id: memberId, from_user_id: user.id, type: "direct_message", message: text });
     const sender = user.user_metadata?.display_name || user.email?.split("@")[0] || "";
-    notifyUser(memberId, "Swena", `${sender} vous a envoyé un message : "${text}"`, undefined, "messages");
+    notifyUser(memberId, "Swena", `${sender} vous a envoyé un message : "${text}"`, `/membre/${user.id}`, "messages");
     setSendingMessage(false);
     setShowMessage(false);
     flash("Message envoyé.");

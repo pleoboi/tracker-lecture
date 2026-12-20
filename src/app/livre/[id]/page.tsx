@@ -483,7 +483,7 @@ export default function BookDetailPage() {
           book_title: book.title,
         });
         const senderName = user?.user_metadata?.display_name || user?.email?.split("@")[0] || "Quelqu'un";
-        notifyUser(selectedMember.userId, "Swena", `${senderName} a aimé ta critique sur «${book.title}»`, undefined, "likes");
+        notifyUser(selectedMember.userId, "Swena", `${senderName} a aimé ta critique sur «${book.title}»`, `/livre/${id}`, "likes");
       }
     }
     setLikeLoading(false);

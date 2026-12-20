@@ -284,7 +284,7 @@ export default function ChatPopup({ demo }: { demo?: { convos: Convo[]; friends?
                 <MessageTabs tab={tab} onTab={setTab} privateUnread={unread} groupUnread={groupsData.unread} />
                 {tab === "groupes" ? (
                   <div className="min-h-0 overflow-y-auto py-1">
-                    <GroupList groups={groupsData.groups} loading={groupsData.loading} compact onSelect={openGroup} onDiscover={() => { close(); router.push("/communaute"); }} />
+                    <GroupList groups={groupsData.groups} loading={groupsData.loading} compact onSelect={openGroup} onOpenClub={(g) => { close(); router.push(`/communaute/clubs/${g.clubId}`); }} onDiscover={() => { close(); router.push("/communaute"); }} />
                   </div>
                 ) : convos.length ? (
                   <div className="min-h-0 overflow-y-auto py-1">

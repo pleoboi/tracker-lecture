@@ -9,6 +9,7 @@ import type { BookClub, BookClubRoom, BookClubMessage } from "../../../../../../
 import { clubThemeVar } from "../../../../../../lib/bookclubs";
 import { AvatarImg } from "../../../../../../components/ui";
 import { RoomIcon } from "../../../../../../components/RoomIcon";
+import { loadClubProgress, roomUnlocked } from "../../../../../../lib/clubProgress";
 
 interface ProfileLite {
   display_name: string;
@@ -38,6 +39,8 @@ export default function ClubRoomPage() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
+  // Salon de chapitre pas encore débloqué (chapitre non lu) : on n'affiche pas les messages.
+  const [locked, setLocked] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollToBottom = (smooth = false) => {
@@ -49,7 +52,7 @@ export default function ClubRoomPage() {
     supabase.from("book_club_room_reads").upsert(
       { room_id: roomId, user_id: user.id, last_read_at: new Date().toISOString() },
       { onConflict: "room_id,user_id" }
-    );
+    ).then(() => { window.dispatchEvent(new Event("swena:club-read")); });
   }, [roomId, user]);
 
   const load = useCallback(async () => {
@@ -64,6 +67,21 @@ export default function ClubRoomPage() {
     setClub((clubData as BookClub) ?? null);
     setRoom((roomData as BookClubRoom) ?? null);
     setIsMember(!!memberRow);
+
+    const r = roomData as BookClubRoom | null;
+    if (memberRow && r?.type === "chapter" && r.chapter_number != null) {
+      const { data: cur } = await supabase.from("book_club_books").select("id, total_chapters").eq("club_id", clubId).eq("is_current", true).maybeSingle();
+      const book = cur as { id: string; total_chapters: number | null } | null;
+      if (book?.total_chapters) {
+        const prog = await loadClubProgress(book.id, user.id);
+        if (!roomUnlocked(r, prog.get(user.id) ?? 0)) {
+          setLocked(true);
+          setLoading(false);
+          return;
+        }
+      }
+    }
+    setLocked(false);
 
     if (memberRow) {
       const [{ data: msgs }, { data: memberRows }] = await Promise.all([
@@ -142,6 +160,25 @@ export default function ClubRoomPage() {
 
   const theme = clubThemeVar(club.theme_color);
 
+  if (locked) {
+    return (
+      <div className="animate-fadeIn flex flex-col items-center gap-3 px-6 py-16 text-center">
+        <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-dashed border-line text-muted">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+          </svg>
+        </span>
+        <p className="font-serif text-lg font-bold text-ink">{room.name}</p>
+        <p className="max-w-xs text-[13px] text-muted">
+          Ce salon s&apos;ouvre quand tu as lu le chapitre {room.chapter_number}, pour ne rien te divulgâcher.
+        </p>
+        <Link href={`/communaute/clubs/${clubId}`} style={{ backgroundColor: theme }} className="mt-1 rounded-xl px-4 py-2.5 text-[13px] font-bold text-cream">
+          Indiquer mon avancée
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="animate-fadeIn flex flex-col gap-4 pb-32 pt-4">
       <header className="flex items-center gap-3">
@@ -157,10 +194,17 @@ export default function ClubRoomPage() {
           </span>
           <div className="min-w-0">
             <p className="truncate text-[14px] font-bold text-ink">{room.name}</p>
-            <p className="truncate text-[10.5px] text-muted">{club.name}</p>
+            <Link href={`/communaute/clubs/${clubId}`} className="block truncate text-[10.5px] font-semibold" style={{ color: theme }}>
+              {club.name} ›
+            </Link>
           </div>
         </div>
-        <div className="w-10 shrink-0" />
+        <Link
+          href={`/communaute/clubs/${clubId}`}
+          className="shrink-0 rounded-full border border-line bg-card px-3 py-1.5 text-[11.5px] font-semibold text-ink transition-transform active:scale-95"
+        >
+          Voir le club
+        </Link>
       </header>
 
       {/* Messages */}

@@ -25,7 +25,7 @@ function MessagesInner() {
 
       {tab === "groupes" ? (
         <div className="overflow-hidden rounded-2xl border border-line bg-card">
-          <GroupList groups={groupsData.groups} loading={groupsData.loading} onSelect={openGroup} onDiscover={() => router.push("/communaute")} />
+          <GroupList groups={groupsData.groups} loading={groupsData.loading} onSelect={openGroup} onOpenClub={(g) => router.push(`/communaute/clubs/${g.clubId}`)} onDiscover={() => router.push("/communaute")} />
         </div>
       ) : loading ? (
         <div className="py-20 text-center text-xs font-medium uppercase tracking-wider text-muted">Chargement…</div>

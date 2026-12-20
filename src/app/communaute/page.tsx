@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import { canonicalBook } from "@/lib/canonicalBook";
 import { titleLike } from "@/lib/bookMatch";
 import Link from "next/link";
@@ -16,8 +16,13 @@ import { searchBooks } from "../../lib/googleBooks";
 import type { Book } from "../../lib/types";
 import { tagBookSeries } from "../../lib/seriesTag";
 import { GENRES } from "../../components/BibliothequeView";
+import { loadCatalog, mostRead, topRated, sagas, topAuthors, shortReads, longReads, recentlyAdded, becauseYouRead, myTopGenres, inGenre, authorPhotos, type CatalogBook } from "../../lib/explore";
+import { Row, RowSkeleton, BookTile, RankTile, SagaTile, AuthorTile, Scroller, TILE_TITLE } from "../../components/explore/ExploreUI";
+import ExploreSearch from "../../components/explore/ExploreSearch";
 
 const GENRE_SET = new Set(GENRES);
+/** Les mangas ont leur propre espace : jamais proposés dans Explorer. */
+const MANGA_RE = /\bmanga|manhwa|manhua|webtoon/i;
 
 interface ActivityItem {
   key: string;
@@ -139,6 +144,17 @@ function ClubCard({ club, badge, href }: { club: BookClub; badge?: string; href:
   );
 }
 
+/** Rangée « En ce moment dans le rayon X ». */
+function GenreRow({ genre, catalog }: { genre: string; catalog: CatalogBook[] }) {
+  const list = inGenre(catalog, genre, 15);
+  if (list.length < 3) return null;
+  return (
+    <Row kicker="En ce moment dans le rayon" title={genre} href={`/communaute/parcourir?par=genre&genre=${encodeURIComponent(genre)}`}>
+      {list.map((b) => <BookTile key={b.key} b={b} meta={b.ratingCount ? "rating" : "author"} />)}
+    </Row>
+  );
+}
+
 export default function CommunautePage() {
   const { user } = useAuth();
   const router = useRouter();
@@ -146,10 +162,10 @@ export default function CommunautePage() {
   const [myClubs, setMyClubs] = useState<(BookClub & { role: BookClubMember["role"] })[]>([]);
   const [discoverClubs, setDiscoverClubs] = useState<BookClub[]>([]);
   const [invites, setInvites] = useState<InviteWithClub[]>([]);
-  const [search, setSearch] = useState("");
-  const [searchResults, setSearchResults] = useState<BookClub[] | null>(null);
-  const [bookResults, setBookResults] = useState<NextReadItem[] | null>(null);
-  const [searching, setSearching] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [catalog, setCatalog] = useState<CatalogBook[] | null>(null);
+  const [seedId, setSeedId] = useState<number | null>(null);
+  const [photos, setPhotos] = useState<Map<string, string>>(new Map());
 
   const [activity, setActivity] = useState<ActivityItem[] | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderEntry[] | null>(null);
@@ -329,7 +345,7 @@ export default function CommunautePage() {
         if (rating <= 0) continue;
         ratedCount++;
         if (b.genre) {
-          for (const g of b.genre.split(",").map((s) => s.trim()).filter((g) => GENRE_SET.has(g))) {
+          for (const g of b.genre.split(",").map((s) => s.trim()).filter((g) => GENRE_SET.has(g) && g !== "Manga")) {
             genreRatingSum.set(g, (genreRatingSum.get(g) || 0) + rating);
             genreRatingCount.set(g, (genreRatingCount.get(g) || 0) + 1);
           }
@@ -382,6 +398,7 @@ export default function CommunautePage() {
       type PeerBook = { id: number; title: string; author: string; cover_url: string | null; genre: string | null; published_year: number | null; summary: string | null; rating: number; user_id: string };
       const peerGrouped = new Map<string, { item: NextReadItem; raters: Set<string>; ratingSum: number; ratingCount: number }>();
       for (const b of (peerBooksData ?? []) as PeerBook[]) {
+        if (MANGA_RE.test(b.genre ?? "")) continue;
         const bookGenres = (b.genre || "").split(",").map((s) => s.trim());
         const genreMatch = bookGenres.some((g) => genreSet.has(g));
         const authorMatch = b.author ? authorSet.has(b.author) : false;
@@ -418,7 +435,7 @@ export default function CommunautePage() {
               if (picked.size >= 8 || taken >= 2) break;
               const eKey = dedupeKey({ title: s.title, author: s.author });
               const fKey = fuzzyKey(s.title, s.author);
-              if (picked.has(eKey) || existingExact.has(eKey) || existingFuzzy.has(fKey) || !s.coverUrl) continue;
+              if (picked.has(eKey) || existingExact.has(eKey) || existingFuzzy.has(fKey) || !s.coverUrl || MANGA_RE.test(s.genre ?? "")) continue;
               picked.set(eKey, { key: eKey, title: s.title, author: s.author, coverUrl: s.coverUrl, genre: s.genre, year: s.year, summary: s.summary, source: "external" });
               taken++;
             }
@@ -453,6 +470,36 @@ export default function CommunautePage() {
   };
 
   useEffect(() => { load(); }, [load]);
+
+  // Catalogue de la communauté + dernier livre terminé (pour « Parce que tu as terminé… »)
+  useEffect(() => {
+    if (!user?.id) return;
+    let alive = true;
+    void loadCatalog(user.id).then((c) => { if (alive) setCatalog(c); });
+    void supabase.from("books").select("id").eq("user_id", user.id).eq("status", "completed").not("date_read", "is", null)
+      .order("date_read", { ascending: false }).limit(1)
+      .then(({ data }) => { if (alive) setSeedId((data?.[0] as { id: number } | undefined)?.id ?? null); });
+    return () => { alive = false; };
+  }, [user]);
+
+  const seed = useMemo(() => catalog?.find((b) => b.id === seedId) ?? null, [catalog, seedId]);
+  const because = useMemo(() => (catalog && seed ? becauseYouRead(catalog, seed) : []), [catalog, seed]);
+  const top = useMemo(() => (catalog ? mostRead(catalog) : []), [catalog]);
+  const rated = useMemo(() => (catalog ? topRated(catalog) : []), [catalog]);
+  const sagaList = useMemo(() => (catalog ? sagas(catalog) : []), [catalog]);
+  const authors = useMemo(() => (catalog ? topAuthors(catalog) : []), [catalog]);
+  const short = useMemo(() => (catalog ? shortReads(catalog) : []), [catalog]);
+  const long = useMemo(() => (catalog ? longReads(catalog) : []), [catalog]);
+  const recent = useMemo(() => (catalog ? recentlyAdded(catalog) : []), [catalog]);
+  const genreRows = useMemo(() => (catalog ? myTopGenres(catalog, 3) : []), [catalog]);
+
+  // Photos des auteurs du moment (fiches créées au besoin, 4 au plus par visite)
+  useEffect(() => {
+    if (!authors.length) return;
+    let alive = true;
+    void authorPhotos(authors.map((a) => a.name), 4).then((m) => { if (alive) setPhotos(m); });
+    return () => { alive = false; };
+  }, [authors]);
 
   // Classement — pages ou livres lus, sur le mois ou l'année en cours.
   useEffect(() => {
@@ -493,59 +540,6 @@ export default function CommunautePage() {
     })();
   }, [user, leaderboardPeriod, leaderboardMetric]);
 
-  // Recherche unifiée (debounced) — clubs ET livres (Swena puis Open Library/
-  // Google Books) dans la même barre. Rien ne s'affiche tant qu'on ne cherche
-  // pas : pas de liste "tous les livres de la base" par défaut.
-  useEffect(() => {
-    const q = search.trim();
-    if (!q) { setSearchResults(null); setBookResults(null); return; }
-    setSearching(true);
-    const handle = setTimeout(async () => {
-      const qSafe = q.replace(/,/g, " "); // évite de casser le filtre .or() de PostgREST
-      const [{ data: clubData }, { data: internalBooks }] = await Promise.all([
-        supabase.from("book_clubs").select("*").ilike("name", `%${q}%`).order("member_count", { ascending: false }).limit(30),
-        supabase
-          .from("books")
-          .select("id, title, author, cover_url, genre, published_year, summary")
-          .or(`title.ilike.%${qSafe}%,author.ilike.%${qSafe}%`)
-          .limit(20),
-      ]);
-      setSearchResults((clubData ?? []) as BookClub[]);
-
-      const seenExact = new Set<string>();
-      const seenFuzzy = new Set<string>();
-      const internalItems: NextReadItem[] = [];
-      type InternalBook = { id: number; title: string; author: string; cover_url: string | null; genre: string | null; published_year: number | null; summary: string | null };
-      for (const b of (internalBooks ?? []) as InternalBook[]) {
-        const eKey = dedupeKey(b);
-        if (seenExact.has(eKey)) continue;
-        seenExact.add(eKey);
-        seenFuzzy.add(fuzzyKey(b.title, b.author || ""));
-        internalItems.push({ key: eKey, title: b.title, author: b.author, coverUrl: b.cover_url, genre: b.genre, year: b.published_year, summary: b.summary, source: "community", bookId: b.id });
-      }
-
-      const externalItems: NextReadItem[] = [];
-      if (q.length >= 2) {
-        try {
-          const results = await searchBooks(q);
-          for (const s of results) {
-            if (externalItems.length >= 8) break;
-            if (!s.coverUrl) continue;
-            const eKey = dedupeKey({ title: s.title, author: s.author });
-            const fKey = fuzzyKey(s.title, s.author);
-            if (seenExact.has(eKey) || seenFuzzy.has(fKey)) continue;
-            seenExact.add(eKey);
-            externalItems.push({ key: eKey, title: s.title, author: s.author, coverUrl: s.coverUrl, genre: s.genre, year: s.year, summary: s.summary, source: "external" });
-          }
-        } catch { /* recherche externe indisponible : on garde les résultats internes */ }
-      }
-
-      setBookResults([...internalItems, ...externalItems]);
-      setSearching(false);
-    }, 350);
-    return () => clearTimeout(handle);
-  }, [search]);
-
   const handleAcceptInvite = async (invite: InviteWithClub) => {
     if (!user?.id) return;
     await supabase.from("book_club_members").insert({ club_id: invite.club_id, user_id: user.id, role: "member" });
@@ -568,354 +562,253 @@ export default function CommunautePage() {
   };
 
   return (
-    <div className="animate-fadeIn flex flex-col gap-5 pb-10 pt-4">
-      <header className="flex items-center justify-between gap-3">
+    <div className="animate-fadeIn flex flex-col gap-7 pb-10 pt-4">
+      <header className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="font-serif text-3xl font-black text-ink">Communauté</h1>
-          <p className="mt-0.5 text-[14px] font-medium text-ink-2">Des histoires à vivre ensemble.</p>
-          {/* Raccourci vers la Communauté manga (habillage manga fixe, hors thème) */}
-          <Link
-            href="/manga/communaute"
-            className="mt-2 inline-flex items-center gap-2 rounded-xl border-2 border-[#111] bg-[#e1252c] px-3 py-1.5 text-[12px] font-bold text-white shadow-[3px_3px_0_#111]"
-          >
-            Côté manga : nouveaux chapitres et activité →
-          </Link>
+          <h1 className="font-serif text-3xl font-black text-ink">Explorer</h1>
+          <p className="mt-0.5 text-[14px] font-medium text-ink-2">Des livres, des lecteurs, des clubs.</p>
         </div>
-        {!search.trim() && (
-          <Link
-            href="/communaute/nouveau"
-            className="flex shrink-0 items-center gap-1.5 rounded-full bg-violet px-4 py-2.5 text-[12.5px] font-bold text-cream transition-transform active:scale-95"
-          >
-            + Créer
-          </Link>
-        )}
       </header>
 
-      {/* Recherche unifiée — clubs et livres, à la fois */}
-      <div className="relative">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted">
-          <circle cx="11" cy="11" r="7" />
-          <path strokeLinecap="round" d="m20 20-3.5-3.5" />
+      {/* Barre de recherche : ouvre la recherche plein écran */}
+      <button
+        onClick={() => setSearchOpen(true)}
+        className="-mt-3 flex w-full items-center gap-2.5 rounded-2xl border border-line bg-input px-3.5 py-3 text-left text-[14.5px] text-muted transition-colors hover:border-violet"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0" aria-hidden>
+          <circle cx="11" cy="11" r="7" /><path strokeLinecap="round" d="m20 20-3.5-3.5" />
         </svg>
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Rechercher un club ou un livre…"
-          className="w-full rounded-2xl border border-line bg-input py-3 pl-10 pr-3.5 text-sm text-ink outline-none placeholder:text-muted focus:border-violet"
-        />
-      </div>
+        Livres, auteurs, membres, book clubs…
+      </button>
 
-      {search.trim() ? (
-        <div className="flex flex-col gap-5">
-          <section className="flex flex-col gap-2">
-            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">Clubs</h2>
-            {searching && searchResults === null ? (
-              <p className="px-1 text-[12.5px] text-muted">Recherche…</p>
-            ) : (searchResults ?? []).length === 0 ? (
-              <p className="px-1 text-[12.5px] text-muted">Aucun club ne correspond à cette recherche.</p>
-            ) : (
-              <div className="grid grid-cols-2 gap-3">
-                {(searchResults ?? []).map((c) => {
-                  const mine = myClubs.find((m) => m.id === c.id);
-                  return <ClubCard key={c.id} club={c} badge={mine?.role === "moderator" ? "Modérateur" : undefined} href={`/communaute/clubs/${c.id}`} />;
-                })}
+      {invites.length > 0 && (
+        <section className="-mt-2 flex flex-col gap-2">
+          {invites.map((inv) => (
+            <div key={inv.id} className="flex items-center gap-3 rounded-2xl border border-violet/40 bg-violet-soft p-3">
+              <div
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-serif text-base font-black"
+                style={{ backgroundColor: `color-mix(in srgb, ${clubThemeVar(inv.club.theme_color)} 30%, transparent)`, color: clubThemeVar(inv.club.theme_color) }}
+              >
+                {inv.club.name[0]?.toUpperCase()}
               </div>
-            )}
-          </section>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-semibold text-ink">{inv.club.name}</p>
+                <p className="text-[11px] text-muted">Invitation de {inv.inviterName}</p>
+              </div>
+              <button onClick={() => handleAcceptInvite(inv)} className="shrink-0 rounded-xl bg-violet px-3.5 py-2 text-[12px] font-bold text-cream transition-transform active:scale-95">Accepter</button>
+              <button onClick={() => handleDeclineInvite(inv)} className="shrink-0 rounded-xl border border-line bg-card px-3.5 py-2 text-[12px] font-medium text-muted transition-transform active:scale-95">Décliner</button>
+            </div>
+          ))}
+        </section>
+      )}
 
-          <section className="flex flex-col gap-2">
-            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">Livres</h2>
-            {bookResults === null ? (
-              <p className="px-1 text-[12.5px] text-muted">Recherche…</p>
-            ) : bookResults.length === 0 ? (
-              <p className="px-1 text-[12.5px] text-muted">Aucun livre ne correspond à cette recherche.</p>
-            ) : (
-              <div className="flex flex-col gap-1.5">
-                {bookResults.map((b) => (
-                  <button
-                    key={b.key}
-                    onClick={() => (b.bookId ? router.push(`/livre/${b.bookId}`) : setSelectedNextRead(b))}
-                    className="flex items-center gap-3 rounded-2xl border border-line bg-card px-3.5 py-2.5 text-left transition-colors hover:bg-paper"
-                  >
-                    <div className="flex h-14 w-10 shrink-0 items-center justify-center overflow-hidden rounded bg-input">
-                      {b.coverUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={b.coverUrl} alt={b.title} className="h-full w-full object-cover" />
-                      ) : (
-                        <span className="text-[10px] text-muted">?</span>
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-serif text-[14px] font-semibold text-ink">{b.title}</p>
-                      <p className="truncate text-[11px] text-muted">{b.author}</p>
-                    </div>
-                    {b.bookId ? (
-                      <span className="shrink-0 text-muted">›</span>
-                    ) : (
-                      <span className="shrink-0 text-[11px] font-semibold text-violet-deep">+ Ajouter</span>
-                    )}
-                  </button>
-                ))}
+      {/* Parce que tu as terminé… : mis en avant */}
+      {seed && because.length > 0 && (
+        <section className="-mx-5 overflow-hidden px-5 py-5 md:mx-0 md:rounded-3xl md:px-6" style={{ background: "linear-gradient(160deg, color-mix(in srgb, var(--color-violet) 22%, var(--color-card)) 0%, var(--color-card) 70%)" }}>
+          <p className="text-[11.5px] font-bold uppercase tracking-wider text-violet-deep">Parce que tu as terminé {seed.title}</p>
+          <h2 className="mt-1 font-serif text-[22px] font-bold leading-tight text-ink">Tu aimeras peut-être</h2>
+          <div className="mt-3">
+            <Scroller>{because.map((b) => <BookTile key={b.key} b={b} size="lg" meta="readers" />)}</Scroller>
+          </div>
+        </section>
+      )}
+
+      {recos !== null && recos.length > 0 && (
+        <Row kicker="Envoyés par tes amis" title="On te les recommande">
+          {recos.map((r) => (
+            <div key={r.id} className="flex w-[260px] shrink-0 snap-start gap-3 rounded-2xl border border-line bg-card p-3">
+              <div className="h-[84px] w-14 shrink-0 overflow-hidden rounded-md bg-input">
+                {r.coverUrl
+                  // eslint-disable-next-line @next/next/no-img-element
+                  ? <img src={r.coverUrl} alt={r.title} className="h-full w-full object-cover" />
+                  : null}
               </div>
-            )}
-          </section>
-        </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13.5px] font-semibold text-ink">{r.title}</p>
+                <p className="truncate text-[11px] text-muted">{r.author}</p>
+                <div className="mt-1 flex items-center gap-1.5">
+                  <AvatarImg url={r.fromAvatar} name={r.fromName} className="h-4 w-4 text-[7px]" />
+                  <p className="truncate text-[11px] text-muted">{r.fromName}</p>
+                </div>
+                {r.message && <p className="mt-0.5 line-clamp-1 text-[11px] italic text-ink-2">« {r.message} »</p>}
+                <div className="mt-1.5 flex gap-1.5">
+                  <button onClick={() => openAddReco(r)} className="rounded-lg bg-violet px-2.5 py-1 text-[11px] font-semibold text-cream">Ajouter</button>
+                  <button onClick={() => handleDismissReco(r.id)} className="rounded-lg border border-line px-2.5 py-1 text-[11px] font-medium text-muted">Ignorer</button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </Row>
+      )}
+
+      {nextReads !== null && nextReads.length > 0 && (
+        <Row kicker="D'après tes genres et auteurs préférés" title="Pour toi">
+          {nextReads.map((s) => (
+            <button
+              key={s.key}
+              onClick={() => (s.bookId ? router.push(`/livre/${s.bookId}`) : setSelectedNextRead(s))}
+              className="w-[112px] shrink-0 snap-start text-left transition-transform active:scale-[0.98] md:w-[128px]"
+            >
+              <Cover id={s.bookId ?? s.title.length} title={s.title} coverUrl={s.coverUrl} className="aspect-[2/3] w-full" rounded="rounded-lg" />
+              <p className={TILE_TITLE}>{s.title}</p>
+              <p className="truncate text-[11px] text-muted">
+                {s.source === "community" && s.peerCount ? `Aimé par ${s.peerCount} lecteur${s.peerCount > 1 ? "s" : ""}` : s.author}
+              </p>
+            </button>
+          ))}
+        </Row>
+      )}
+
+      {activity !== null && activity.length > 0 && (
+        <Row kicker="Les membres que tu suis" title="Ce que lisent tes amis">
+          {activity.map((a) => (
+            <Link key={a.key} href={`/livre/${a.bookId}`} className="w-[112px] shrink-0 snap-start transition-transform active:scale-[0.98] md:w-[128px]">
+              <div className="relative">
+                <Cover id={a.bookId} title={a.title} coverUrl={a.coverUrl} className="aspect-[2/3] w-full" rounded="rounded-lg" />
+                <AvatarImg url={a.userAvatar} name={a.userName} className="absolute -bottom-2 left-1.5 h-7 w-7 text-[10px] ring-2 ring-paper" />
+              </div>
+              <p className={`${TILE_TITLE} !mt-3`}>{a.title}</p>
+              <p className="truncate text-[11px] text-muted">{a.userName} · {a.type === "completed" ? "a terminé" : "lit"}</p>
+            </Link>
+          ))}
+        </Row>
+      )}
+
+      {!catalog ? (
+        <><RowSkeleton /><RowSkeleton /></>
       ) : (
-        loading ? (
-          <div className="py-10 text-center text-xs text-muted">Chargement…</div>
+        <>
+          {top.length > 0 && (
+            <Row kicker="Les livres les plus présents dans les bibliothèques" title="Top 10 sur Swena" href="/communaute/parcourir?par=populaires">
+              {top.map((b, i) => <RankTile key={b.key} b={b} rank={i + 1} />)}
+            </Row>
+          )}
+
+          {sagaList.length > 0 && (
+            <Row kicker="Des séries suivies par les membres" title="Sagas à démarrer" href="/communaute/parcourir?par=sagas">
+              {sagaList.map((s) => <SagaTile key={`${s.name}|${s.author}`} s={s} />)}
+            </Row>
+          )}
+
+          {rated.length > 0 && (
+            <Row kicker="Note moyenne des membres" title="Les mieux notés" href="/communaute/parcourir?par=mieux-notes">
+              {rated.map((b) => <BookTile key={b.key} b={b} meta="rating" />)}
+            </Row>
+          )}
+
+          {authors.length > 0 && (
+            <Row kicker="Les plus lus en ce moment" title="Les auteurs du moment" href="/communaute/parcourir?par=auteurs">
+              {authors.map((a) => <AuthorTile key={a.key} a={a} photo={photos.get(a.key)} />)}
+            </Row>
+          )}
+
+          {genreRows[0] && <GenreRow genre={genreRows[0]} catalog={catalog} />}
+
+          {short.length > 0 && (
+            <Row kicker="Court, à finir en une fois" title="Pour une soirée" href="/communaute/parcourir?par=courts">
+              {short.map((b) => <BookTile key={b.key} b={b} meta="pages" />)}
+            </Row>
+          )}
+
+          {genreRows[1] && <GenreRow genre={genreRows[1]} catalog={catalog} />}
+
+          {long.length > 0 && (
+            <Row kicker="Des centaines de pages devant toi" title="Des pavés à dévorer" href="/communaute/parcourir?par=paves">
+              {long.map((b) => <BookTile key={b.key} b={b} meta="pages" />)}
+            </Row>
+          )}
+
+          {recent.length > 0 && (
+            <Row kicker="Les dernières entrées sur Swena" title="Ajoutés récemment" href="/communaute/parcourir?par=recents">
+              {recent.map((b) => <BookTile key={b.key} b={b} />)}
+            </Row>
+          )}
+
+          {genreRows[2] && <GenreRow genre={genreRows[2]} catalog={catalog} />}
+        </>
+      )}
+
+      {!loading && (
+        <Row kicker="Lire ensemble" title="Book clubs" href="/communaute/parcourir?par=clubs">
+          <Link href="/communaute/nouveau" className="flex w-[150px] shrink-0 snap-start flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-violet/50 bg-violet-soft/50 p-4 text-center">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-violet text-xl font-bold text-cream">+</span>
+            <span className="text-[13px] font-semibold text-violet-deep">Créer un club</span>
+          </Link>
+          {myClubs.map((c) => (
+            <div key={c.id} className="w-[150px] shrink-0 snap-start">
+              <ClubCard club={c} badge={c.role === "moderator" ? "Modérateur" : "Membre"} href={`/communaute/clubs/${c.id}`} />
+            </div>
+          ))}
+          {discoverClubs.map((c) => (
+            <div key={c.id} className="flex w-[150px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-line bg-card">
+              <ClubCard club={c} href={`/communaute/clubs/${c.id}`} />
+              <button onClick={() => handleJoinPublic(c)} className="border-t border-line py-2 text-[12.5px] font-bold text-violet-deep active:bg-violet-soft">Rejoindre</button>
+            </div>
+          ))}
+        </Row>
+      )}
+
+      {/* Classement — pages ou livres lus, mois ou année */}
+      <section className="flex flex-col gap-2.5">
+        <div className="flex items-end justify-between gap-2">
+          <div>
+            <p className="text-[12px] font-medium text-muted">Entre membres</p>
+            <h2 className="font-serif text-[20px] font-bold leading-tight text-ink">Classement {leaderboardPeriod === "year" ? "de l'année" : "du mois"}</h2>
+          </div>
+          <div className="flex gap-1.5">
+            <div className="flex overflow-hidden rounded-full border border-line text-[10.5px] font-semibold">
+              {(["month", "year"] as const).map((p) => (
+                <button key={p} onClick={() => setLeaderboardPeriod(p)} className={`px-2.5 py-1 transition-colors ${leaderboardPeriod === p ? "bg-violet text-cream" : "bg-card text-muted hover:text-ink"}`}>
+                  {p === "month" ? "Mois" : "Année"}
+                </button>
+              ))}
+            </div>
+            <div className="flex overflow-hidden rounded-full border border-line text-[10.5px] font-semibold">
+              {(["pages", "books"] as const).map((m) => (
+                <button key={m} onClick={() => setLeaderboardMetric(m)} className={`px-2.5 py-1 transition-colors ${leaderboardMetric === m ? "bg-violet text-cream" : "bg-card text-muted hover:text-ink"}`}>
+                  {m === "pages" ? "Pages" : "Livres"}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        {leaderboard === null ? (
+          <p className="px-1 text-[12.5px] text-muted">Chargement…</p>
+        ) : leaderboard.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-line bg-card p-6 text-center">
+            <p className="text-[12.5px] text-muted">
+              Personne n&apos;a encore {leaderboardMetric === "pages" ? "enregistré de lecture" : "terminé de livre"} {leaderboardPeriod === "year" ? "cette année" : "ce mois-ci"}.
+            </p>
+          </div>
         ) : (
-          <>
-            {invites.length > 0 && (
-              <section className="flex flex-col gap-2">
-                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">Invitations</h2>
-                <div className="flex flex-col gap-2">
-                  {invites.map((inv) => (
-                    <div key={inv.id} className="flex items-center gap-3 rounded-2xl border border-violet/40 bg-violet-soft p-3">
-                      <div
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-serif text-base font-black"
-                        style={{ backgroundColor: `color-mix(in srgb, ${clubThemeVar(inv.club.theme_color)} 30%, transparent)`, color: clubThemeVar(inv.club.theme_color) }}
-                      >
-                        {inv.club.name[0]?.toUpperCase()}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13px] font-semibold text-ink">{inv.club.name}</p>
-                        <p className="text-[11px] text-muted">Invité par {inv.inviterName}</p>
-                      </div>
-                      <button
-                        onClick={() => handleAcceptInvite(inv)}
-                        className="shrink-0 rounded-xl bg-violet px-3.5 py-2 text-[12px] font-bold text-cream transition-transform active:scale-95"
-                      >
-                        Accepter
-                      </button>
-                      <button
-                        onClick={() => handleDeclineInvite(inv)}
-                        className="shrink-0 rounded-xl border border-line bg-card px-3.5 py-2 text-[12px] font-medium text-muted transition-transform active:scale-95"
-                      >
-                        Décliner
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {recos !== null && recos.length > 0 && (
-                <section className="flex flex-col gap-2">
-                  <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">Recommandations</h2>
-                  <div className="flex flex-col gap-2">
-                    {recos.map((r) => (
-                      <div key={r.id} className="flex items-start gap-3 rounded-2xl border border-line bg-card p-3">
-                        <div className="flex h-14 w-10 shrink-0 items-center justify-center overflow-hidden rounded bg-input">
-                          {r.coverUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={r.coverUrl} alt={r.title} className="h-full w-full object-cover" />
-                          ) : (
-                            <span className="text-[10px] text-muted">?</span>
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-serif text-[14px] font-semibold text-ink">{r.title}</p>
-                          <p className="truncate text-[11px] text-muted">{r.author}</p>
-                          <div className="mt-1 flex items-center gap-1.5">
-                            <AvatarImg url={r.fromAvatar} name={r.fromName} className="h-4 w-4 text-[7px]" />
-                            <p className="truncate text-[11px] text-muted">Recommandé par {r.fromName}</p>
-                          </div>
-                          {r.message && <p className="mt-1 text-[11.5px] italic text-ink-2">« {r.message} »</p>}
-                          <div className="mt-2 flex gap-2">
-                            <button
-                              onClick={() => openAddReco(r)}
-                              className="rounded-xl bg-violet px-3 py-1.5 text-[11.5px] font-semibold text-cream transition-transform active:scale-95"
-                            >
-                              Ajouter à ma liste
-                            </button>
-                            <button
-                              onClick={() => handleDismissReco(r.id)}
-                              className="rounded-xl border border-line bg-card px-3 py-1.5 text-[11.5px] font-medium text-muted transition-transform active:scale-95"
-                            >
-                              Ignorer
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {nextReads !== null && nextReads.length > 0 && (
-                <section className="flex flex-col gap-2">
-                  <div>
-                    <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">Tes prochaines lectures</h2>
-                    <p className="text-[11px] text-muted">Basé sur tes genres et auteurs préférés</p>
-                  </div>
-                  <div className="-mx-5 flex gap-4 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">
-                    {nextReads.map((s) => (
-                      <button
-                        key={s.key}
-                        onClick={() => (s.bookId ? router.push(`/livre/${s.bookId}`) : setSelectedNextRead(s))}
-                        className="flex w-36 shrink-0 flex-col gap-2 text-left transition-transform active:scale-[0.98]"
-                      >
-                        {s.coverUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={s.coverUrl} alt={s.title} className="aspect-[3/4] w-full rounded-xl object-cover shadow-sm" />
-                        ) : (
-                          <div className="flex aspect-[3/4] w-full items-center justify-center rounded-xl bg-violet-soft">
-                            <span className="font-serif text-2xl font-black text-violet-deep">{s.title[0]?.toUpperCase()}</span>
-                          </div>
-                        )}
-                        <p className="line-clamp-2 text-[12.5px] font-semibold text-ink">{s.title}</p>
-                        {s.source === "community" && s.peerCount ? (
-                          <p className="truncate text-[11px] font-medium text-violet-deep">
-                            Aimé par {s.peerCount} lecteur{s.peerCount > 1 ? "s" : ""}
-                          </p>
-                        ) : (
-                          <p className="truncate text-[11px] text-muted">{s.author}</p>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {/* Activité de lecture — ce que lisent les membres suivis */}
-              <section className="flex flex-col gap-2">
-                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">Activité de lecture</h2>
-                {activity === null ? (
-                  <p className="px-1 text-[12.5px] text-muted">Chargement…</p>
-                ) : activity.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-line bg-card p-6 text-center">
-                    <p className="text-[12.5px] text-muted">Suis des membres pour voir ce qu&apos;ils lisent ici.</p>
-                    <Link href="/membres" className="mt-2 inline-block text-[12px] font-semibold text-violet-deep">
-                      Découvrir des membres →
-                    </Link>
-                  </div>
-                ) : (
-                  <div className="-mx-5 flex gap-4 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">
-                    {activity.map((a) => (
-                      <Link key={a.key} href={`/livre/${a.bookId}`} className="flex w-36 shrink-0 flex-col gap-2">
-                        <Cover id={a.bookId} title={a.title} coverUrl={a.coverUrl} className="aspect-[3/4] w-full shadow-sm" rounded="rounded-[4px]" />
-                        <p className="line-clamp-2 text-[12.5px] font-semibold text-ink">{a.title}</p>
-                        <p className="truncate text-[11px] text-muted">
-                          {a.userName} · {a.type === "completed" ? "a terminé" : "lit"}
-                        </p>
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </section>
-
-              {/* Classement — pages ou livres lus, mois ou année */}
-              <section className="flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                    Classement {leaderboardPeriod === "year" ? "de l'année" : "du mois"}
-                  </h2>
-                  <div className="flex gap-1.5">
-                    <div className="flex overflow-hidden rounded-full border border-line text-[10.5px] font-semibold">
-                      {(["month", "year"] as const).map((p) => (
-                        <button
-                          key={p}
-                          onClick={() => setLeaderboardPeriod(p)}
-                          className={`px-2.5 py-1 transition-colors ${
-                            leaderboardPeriod === p ? "bg-violet text-cream" : "bg-card text-muted hover:text-ink"
-                          }`}
-                        >
-                          {p === "month" ? "Mois" : "Année"}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="flex overflow-hidden rounded-full border border-line text-[10.5px] font-semibold">
-                      {(["pages", "books"] as const).map((m) => (
-                        <button
-                          key={m}
-                          onClick={() => setLeaderboardMetric(m)}
-                          className={`px-2.5 py-1 transition-colors ${
-                            leaderboardMetric === m ? "bg-violet text-cream" : "bg-card text-muted hover:text-ink"
-                          }`}
-                        >
-                          {m === "pages" ? "Pages" : "Livres"}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-                {leaderboard === null ? (
-                  <p className="px-1 text-[12.5px] text-muted">Chargement…</p>
-                ) : leaderboard.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-line bg-card p-6 text-center">
-                    <p className="text-[12.5px] text-muted">
-                      Personne n&apos;a encore {leaderboardMetric === "pages" ? "enregistré de lecture" : "terminé de livre"}{" "}
-                      {leaderboardPeriod === "year" ? "cette année" : "ce mois-ci"}.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="overflow-hidden rounded-2xl border border-line bg-card">
-                    {leaderboard.slice(0, 5).map((e, i) => {
-                      const isMe = e.userId === user?.id;
-                      return (
-                        <div key={e.userId} className={`flex items-center gap-3 px-3.5 py-2.5 ${isMe ? "bg-violet-soft" : ""}`}>
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center text-[12px] font-bold text-muted">{i + 1}</span>
-                          <AvatarImg url={e.avatarUrl} name={e.name} className="h-8 w-8 shrink-0 text-xs" />
-                          <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">
-                            {e.name}{isMe && <span className="ml-1.5 text-[10.5px] font-normal text-violet-deep">(toi)</span>}
-                          </p>
-                          <p className="shrink-0 text-[12.5px] font-bold text-ink">
-                            {e.score.toLocaleString("fr-FR")}{" "}
-                            <span className="text-[9.5px] font-medium uppercase tracking-wide text-muted">
-                              {leaderboardMetric === "pages" ? "pages" : e.score > 1 ? "livres" : "livre"}
-                            </span>
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-
-              {myClubs.length > 0 && (
-                <section className="flex flex-col gap-2">
-                  <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">Tes clubs</h2>
-                  <div className="grid grid-cols-2 gap-3">
-                    {myClubs.map((c) => (
-                      <ClubCard key={c.id} club={c} badge={c.role === "moderator" ? "Modérateur" : undefined} href={`/communaute/clubs/${c.id}`} />
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              <section className="flex flex-col gap-2">
-                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">Découvrir des clubs</h2>
-                {discoverClubs.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-line bg-card p-8 text-center">
-                    <p className="font-serif text-base text-ink">Aucun club public pour l&apos;instant.</p>
-                    <p className="mt-1 text-sm text-muted">Sois le premier à en créer un !</p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3">
-                    {discoverClubs.map((c) => (
-                      <div key={c.id} className="flex flex-col overflow-hidden rounded-2xl border border-line bg-card">
-                        <ClubCard club={c} href={`/communaute/clubs/${c.id}`} />
-                        <button
-                          onClick={() => handleJoinPublic(c)}
-                          className="border-t border-line py-2.5 text-[12.5px] font-bold text-violet-deep transition-colors active:bg-violet-soft"
-                        >
-                          Rejoindre
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-
-              {myClubs.length === 0 && invites.length === 0 && discoverClubs.length === 0 && (
-                <div className="rounded-2xl border border-dashed border-line bg-card p-8 text-center">
-                  <p className="font-serif text-base text-ink">Aucun club pour le moment.</p>
-                  <p className="mt-1 text-sm text-muted">Crée le premier book club de la communauté !</p>
-                </div>
-              )}
-            </>
-          )
+          <div className="overflow-hidden rounded-2xl border border-line bg-card">
+            {leaderboard.slice(0, 5).map((e, i) => {
+              const isMe = e.userId === user?.id;
+              return (
+                <Link key={e.userId} href={`/membre/${e.userId}`} className={`flex items-center gap-3 px-3.5 py-2.5 ${isMe ? "bg-violet-soft" : ""}`}>
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center text-[12px] font-bold text-muted">{i + 1}</span>
+                  <AvatarImg url={e.avatarUrl} name={e.name} className="h-8 w-8 shrink-0 text-xs" />
+                  <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">
+                    {e.name}{isMe && <span className="ml-1.5 text-[10.5px] font-normal text-violet-deep">(toi)</span>}
+                  </p>
+                  <p className="shrink-0 text-[12.5px] font-bold text-ink">
+                    {e.score.toLocaleString("fr-FR")}{" "}
+                    <span className="text-[9.5px] font-medium uppercase tracking-wide text-muted">{leaderboardMetric === "pages" ? "pages" : e.score > 1 ? "livres" : "livre"}</span>
+                  </p>
+                </Link>
+              );
+            })}
+          </div>
         )}
+      </section>
+
+      {searchOpen && (
+        <ExploreSearch
+          catalog={catalog}
+          onClose={() => setSearchOpen(false)}
+          onExternal={(b) => { setSearchOpen(false); setSelectedNextRead({ ...b, source: "external" }); }}
+        />
+      )}
 
       <AddToLibraryModal
         open={addReco !== null}

@@ -471,7 +471,7 @@ export default function AccueilPage() {
           book_id: log.bookId,
           book_title: log.bookTitle,
         });
-        notifyUser(log.user_id, "Swena", `${displayName} a aimé ton activité sur «${log.bookTitle || "ton livre"}»`, undefined, "likes");
+        notifyUser(log.user_id, "Swena", `${displayName} a aimé ton activité sur «${log.bookTitle || "ton livre"}»`, log.bookId ? `/livre/${log.bookId}` : undefined, "likes");
       }
     }
   }, [userId, likeMap]);
@@ -658,7 +658,7 @@ export default function AccueilPage() {
           noteModal.reviewerUserId,
           "Swena",
           `${displayName} a aimé ton activité sur «${noteModal.bookTitle || "ton livre"}»`,
-          undefined,
+          noteModal.bookId ? `/livre/${noteModal.bookId}` : undefined,
           "likes",
         );
       }
@@ -687,7 +687,7 @@ export default function AccueilPage() {
           noteModal.reviewerUserId,
           "Swena",
           `${displayName} a aimé ta critique sur «${noteModal.bookTitle || "ton livre"}»`,
-          undefined,
+          noteModal.bookId ? `/livre/${noteModal.bookId}` : undefined,
           "likes",
         );
       }
@@ -725,7 +725,7 @@ export default function AccueilPage() {
           noteModal.reviewerUserId,
           "Swena",
           `${displayName} a commenté ta note de lecture sur «${noteModal.bookTitle || "ton livre"}»`,
-          undefined,
+          noteModal.bookId ? `/livre/${noteModal.bookId}` : undefined,
           "comments",
         );
       }

@@ -12,6 +12,8 @@ import { clubThemeVar } from "../../../../lib/bookclubs";
 import { RoomIcon, ROOM_ICON_KEYS } from "../../../../components/RoomIcon";
 import { AvatarImg } from "../../../../components/ui";
 import { searchBooks, type BookSuggestion } from "../../../../lib/googleBooks";
+import Milestones, { formatMilestoneDate } from "../../../../components/club/Milestones";
+import { loadClubProgress, saveMyProgress, roomUnlocked } from "../../../../lib/clubProgress";
 
 interface MemberRow {
   user_id: string;
@@ -53,6 +55,10 @@ export default function ClubDetailPage() {
   const [currentBook, setCurrentBook] = useState<BookClubBook | null>(null);
   const [pastBooks, setPastBooks] = useState<BookClubBook[]>([]);
   const [milestones, setMilestones] = useState<BookClubMilestone[]>([]);
+  // Chapitres lus par membre (user_id → nombre) pour le livre du moment
+  const [progress, setProgress] = useState<Map<string, number>>(new Map());
+  const [justUnlocked, setJustUnlocked] = useState<number | null>(null);
+  const [savingProgress, setSavingProgress] = useState(false);
   const [showAddBook, setShowAddBook] = useState(false);
   const [bookQuery, setBookQuery] = useState("");
   const [bookResults, setBookResults] = useState<BookSuggestion[]>([]);
@@ -63,6 +69,8 @@ export default function ClubDetailPage() {
   const [showMilestoneForm, setShowMilestoneForm] = useState(false);
   const [milestoneChapter, setMilestoneChapter] = useState("");
   const [milestoneDate, setMilestoneDate] = useState("");
+  const [milestoneTime, setMilestoneTime] = useState("20:00");
+  const [milestoneError, setMilestoneError] = useState<string | null>(null);
   const [showChaptersForm, setShowChaptersForm] = useState(false);
   const [chaptersLater, setChaptersLater] = useState("");
   const [savingChapters, setSavingChapters] = useState(false);
@@ -184,8 +192,10 @@ export default function ClubDetailPage() {
           .eq("club_book_id", current.id)
           .order("chapter_number", { ascending: true });
         setMilestones((msRows ?? []) as BookClubMilestone[]);
+        if (user?.id) setProgress(await loadClubProgress(current.id, user.id));
       } else {
         setMilestones([]);
+        setProgress(new Map());
       }
     } else {
       setCurrentBook(null);
@@ -301,7 +311,7 @@ export default function ClubDetailPage() {
     if (!targets.length) return;
     supabase.from("notifications").insert(
       targets.map((uid) => ({ user_id: uid, type: "club_book_update", from_user_id: user.id, club_id: clubId, book_title: bookTitle }))
-    );
+    ).then(() => {});
     targets.forEach((uid) => notifyUser(uid, "Swena", body, `/communaute/clubs/${clubId}`, "clubs"));
   };
 
@@ -388,16 +398,42 @@ export default function ClubDetailPage() {
 
   const handleAddMilestone = async () => {
     if (!currentBook || !milestoneChapter || !milestoneDate) return;
-    await supabase.from("book_club_milestones").insert({
+    const at = new Date(`${milestoneDate}T${milestoneTime || "20:00"}:00`);
+    if (Number.isNaN(at.getTime())) { setMilestoneError("Date ou heure invalide."); return; }
+    if (at.getTime() <= Date.now()) { setMilestoneError("Choisis une date et une heure à venir."); return; }
+    setMilestoneError(null);
+    const row = {
       club_id: clubId,
       club_book_id: currentBook.id,
       chapter_number: Number(milestoneChapter),
       target_date: milestoneDate,
-    });
+    };
+    // target_at porte l'heure du jalon ; si la colonne n'existe pas encore en base, on enregistre la date seule.
+    const { error } = await supabase.from("book_club_milestones").insert({ ...row, target_at: at.toISOString() });
+    if (error) {
+      const { error: e2 } = await supabase.from("book_club_milestones").insert(row);
+      if (e2) { setMilestoneError("Le jalon n'a pas pu être enregistré."); return; }
+    }
     setMilestoneChapter("");
     setMilestoneDate("");
+    setMilestoneTime("20:00");
     setShowMilestoneForm(false);
     load();
+  };
+
+  // « J'ai lu le chapitre N » : avance d'un chapitre (ou recule avec delta = -1)
+  // et débloque le salon du chapitre lu.
+  const handleChapterRead = async (delta: 1 | -1) => {
+    if (!user?.id || !currentBook || savingProgress) return;
+    const cur = progress.get(user.id) ?? 0;
+    const total = currentBook.total_chapters ?? Infinity;
+    const next = Math.min(total, Math.max(0, cur + delta));
+    if (next === cur) return;
+    setSavingProgress(true);
+    setProgress((prev) => new Map(prev).set(user.id, next));
+    setJustUnlocked(delta === 1 ? next : null);
+    await saveMyProgress(clubId, currentBook.id, user.id, next);
+    setSavingProgress(false);
   };
 
   const handleDeleteMilestone = async (id: string) => {
@@ -458,7 +494,7 @@ export default function ClubDetailPage() {
             (c) => c.openlibrary_work_id === myWorkId || (c.isbn13 && workIds[c.isbn13] === myWorkId)
           );
           if (match) {
-            supabase.from("book_club_books").update({ openlibrary_work_id: myWorkId }).eq("id", book.id); // met en cache pour la prochaine fois
+            supabase.from("book_club_books").update({ openlibrary_work_id: myWorkId }).eq("id", book.id).then(() => {}); // met en cache pour la prochaine fois
             router.push(`/livre/${match.id}`);
             return;
           }
@@ -509,7 +545,7 @@ export default function ClubDetailPage() {
     return (
       <div className="animate-fadeIn flex flex-col items-center gap-3 py-16 text-center">
         <p className="font-serif text-lg text-ink">Club introuvable.</p>
-        <Link href="/communaute" className="text-sm font-semibold text-violet-deep">‹ Retour à la Communauté</Link>
+        <Link href="/communaute" className="text-sm font-semibold text-violet-deep">‹ Retour à Explorer</Link>
       </div>
     );
   }
@@ -617,64 +653,138 @@ export default function ClubDetailPage() {
       {/* Livre du moment + Historique — tuiles image plein cadre, façon Fable */}
       {isMember && (
         <section className="flex flex-col gap-2">
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              onClick={() => (currentBook ? handleViewBook(currentBook) : isModerator && openAddBook())}
-              className="relative flex h-36 flex-col justify-end overflow-hidden rounded-2xl text-left transition-transform active:scale-[0.98]"
-              style={{ backgroundColor: `color-mix(in srgb, ${theme} 14%, transparent)` }}
+          {currentBook ? (
+            <div
+              className="animate-fadeUp relative overflow-hidden rounded-3xl border border-line"
+              style={{ backgroundColor: `color-mix(in srgb, ${theme} 10%, var(--color-card))` }}
             >
-              {currentBook ? (
-                <>
+              {/* Fond : la couverture floutée, teintée aux couleurs du club */}
+              {currentBook.cover_url && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={currentBook.cover_url} alt="" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full scale-125 object-cover opacity-35 blur-2xl" />
+              )}
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{ background: `linear-gradient(160deg, color-mix(in srgb, ${theme} 22%, transparent) 0%, color-mix(in srgb, var(--color-card) 80%, transparent) 65%)` }}
+              />
+              <div className="relative flex gap-4 p-4">
+                <button
+                  onClick={() => handleViewBook(currentBook)}
+                  aria-label={`Fiche du livre ${currentBook.title}`}
+                  className="w-[5.5rem] shrink-0 self-start transition-transform active:scale-95"
+                >
                   {currentBook.cover_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={currentBook.cover_url} alt={currentBook.title} className="absolute inset-0 h-full w-full object-cover" />
+                    <img
+                      src={currentBook.cover_url}
+                      alt={currentBook.title}
+                      className="aspect-[2/3] w-full rounded-lg object-cover shadow-[0_10px_24px_-8px_rgba(0,0,0,0.45)] ring-1 ring-black/10"
+                    />
                   ) : (
-                    <div className="absolute inset-0 flex items-center justify-center" style={{ backgroundColor: theme }}>
-                      <span className="font-serif text-4xl font-black text-cream/90">{currentBook.title[0]?.toUpperCase()}</span>
-                    </div>
+                    <span className="flex aspect-[2/3] w-full items-center justify-center rounded-lg font-serif text-3xl font-black text-cream shadow-lg" style={{ backgroundColor: theme }}>
+                      {currentBook.title[0]?.toUpperCase()}
+                    </span>
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
-                  <div className="relative p-3">
-                    <p className="text-[9.5px] font-semibold uppercase tracking-wide text-cream/80">Livre du moment</p>
-                    <p className="truncate font-serif text-[15px] font-bold text-cream">{currentBook.title}</p>
-                  </div>
-                </>
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-1.5 p-3 text-center">
-                  <span className="text-[11.5px] text-muted">Aucun livre en cours</span>
-                  {isModerator && <span style={{ color: theme }} className="text-[11.5px] font-bold">+ Ajouter un livre</span>}
-                </div>
-              )}
-            </button>
+                </button>
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: theme }}>Livre du moment</p>
+                  <button onClick={() => handleViewBook(currentBook)} className="mt-0.5 text-left">
+                    <span className="line-clamp-2 font-serif text-[17px] font-bold leading-snug text-ink">{currentBook.title}</span>
+                  </button>
+                  {currentBook.author && <p className="truncate text-[12px] text-muted">{currentBook.author}</p>}
 
+                  {(() => {
+                    const total = currentBook.total_chapters;
+                    const mine = user?.id ? progress.get(user.id) ?? 0 : 0;
+                    if (!total) {
+                      return <p className="mt-auto pt-2 text-[11px] text-muted">Chapitres pas encore définis</p>;
+                    }
+                    const finished = mine >= total;
+                    return (
+                      <div className="mt-auto flex flex-col gap-2 pt-3">
+                        <div>
+                          <div className="flex items-baseline justify-between text-[11px]">
+                            <span className="font-semibold text-ink">{finished ? "Livre terminé" : mine === 0 ? "Pas encore commencé" : `Chapitre ${mine} lu`}</span>
+                            <span className="tabular-nums text-muted">{mine}/{total}</span>
+                          </div>
+                          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line/70">
+                            <div className="h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${(mine / total) * 100}%`, backgroundColor: theme }} />
+                          </div>
+                        </div>
+                        {!finished && (
+                          <button
+                            onClick={() => handleChapterRead(1)}
+                            disabled={savingProgress}
+                            style={{ backgroundColor: theme }}
+                            className="rounded-xl px-3 py-2 text-[12.5px] font-bold text-cream shadow-sm transition-transform active:scale-[0.97] disabled:opacity-60"
+                          >
+                            J&apos;ai lu le chapitre {mine + 1}
+                          </button>
+                        )}
+                        {mine > 0 && (
+                          <button onClick={() => handleChapterRead(-1)} disabled={savingProgress} className="self-start text-[10.5px] font-medium text-muted underline-offset-2 hover:underline">
+                            Annuler, je n&apos;ai pas fini le chapitre {mine}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+              {justUnlocked != null && (() => {
+                const room = rooms.find((r) => r.type === "chapter" && r.chapter_number === justUnlocked);
+                return (
+                  <div key={justUnlocked} className="animate-scaleIn relative mx-4 mb-4 flex items-center gap-2.5 rounded-2xl border border-line bg-paper/90 px-3 py-2.5">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-cream" style={{ backgroundColor: theme }}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 10.5V6.75a4.5 4.5 0 1 1 9 0v3.75M3.75 21.75h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H3.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+                      </svg>
+                    </span>
+                    <p className="min-w-0 flex-1 text-[12px] text-ink">
+                      {room ? <>Salon du chapitre {justUnlocked} débloqué</> : <>Chapitre {justUnlocked} lu, bravo</>}
+                    </p>
+                    {room && (
+                      <Link href={`/communaute/clubs/${clubId}/salons/${room.id}`} className="shrink-0 text-[12px] font-bold" style={{ color: theme }}>
+                        Ouvrir ›
+                      </Link>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+          ) : (
             <button
-              onClick={() => pastBooks.length > 0 && setShowHistoryList((v) => !v)}
-              className="relative flex h-36 flex-col justify-end overflow-hidden rounded-2xl text-left transition-transform active:scale-[0.98]"
+              onClick={() => isModerator && openAddBook()}
+              className="flex h-28 flex-col items-center justify-center gap-1.5 rounded-3xl border border-dashed border-line p-3 text-center"
               style={{ backgroundColor: `color-mix(in srgb, ${theme} 8%, transparent)` }}
             >
-              {pastBooks.length > 0 ? (
-                <>
-                  {pastBooks[0].cover_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={pastBooks[0].cover_url} alt={pastBooks[0].title} className="absolute inset-0 h-full w-full object-cover" />
-                  ) : (
-                    <div className="absolute inset-0 flex items-center justify-center" style={{ backgroundColor: `color-mix(in srgb, ${theme} 55%, var(--color-ink))` }}>
-                      <span className="font-serif text-4xl font-black text-cream/90">{pastBooks[0].title[0]?.toUpperCase()}</span>
-                    </div>
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
-                  <div className="relative p-3">
-                    <p className="text-[9.5px] font-semibold uppercase tracking-wide text-cream/80">Historique</p>
-                    <p className="font-serif text-[15px] font-bold text-cream">{pastBooks.length} livre{pastBooks.length > 1 ? "s" : ""}</p>
-                  </div>
-                </>
-              ) : (
-                <div className="flex h-full items-center justify-center p-3 text-center">
-                  <span className="text-[11.5px] text-muted">Pas encore d&apos;historique</span>
-                </div>
-              )}
+              <span className="text-[12px] text-muted">Aucun livre en cours</span>
+              {isModerator && <span style={{ color: theme }} className="text-[12px] font-bold">+ Choisir le livre du club</span>}
             </button>
-          </div>
+          )}
+
+          {pastBooks.length > 0 && (
+            <button
+              onClick={() => setShowHistoryList((v) => !v)}
+              className="flex items-center gap-3 rounded-2xl border border-line bg-card px-3.5 py-2.5 text-left transition-transform active:scale-[0.99]"
+            >
+              <span className="flex shrink-0 -space-x-3">
+                {pastBooks.slice(0, 3).map((b) => (
+                  b.cover_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={b.id} src={b.cover_url} alt="" className="h-10 w-7 rounded object-cover shadow ring-2 ring-card" />
+                  ) : (
+                    <span key={b.id} className="flex h-10 w-7 items-center justify-center rounded font-serif text-[11px] font-black text-cream ring-2 ring-card" style={{ backgroundColor: theme }}>{b.title[0]?.toUpperCase()}</span>
+                  )
+                ))}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] font-semibold text-ink">Déjà lus ensemble</span>
+                <span className="block text-[11px] text-muted">{pastBooks.length} livre{pastBooks.length > 1 ? "s" : ""}</span>
+              </span>
+              <span className={`shrink-0 text-muted transition-transform ${showHistoryList ? "rotate-90" : ""}`}>›</span>
+            </button>
+          )}
 
           {showHistoryList && pastBooks.length > 0 && (
             <div className="flex flex-col gap-1 rounded-2xl border border-line bg-card p-2">
@@ -755,8 +865,9 @@ export default function ClubDetailPage() {
           )}
 
           {showMilestoneForm && (
-            <div className="flex items-end gap-2 rounded-2xl border border-line bg-card p-3">
-              <div className="flex flex-1 flex-col gap-1">
+            <div className="animate-fadeUp flex flex-col gap-2 rounded-2xl border border-line bg-card p-3">
+            <div className="flex items-end gap-2">
+              <div className="flex w-20 shrink-0 flex-col gap-1">
                 <label className="text-[10px] font-semibold uppercase tracking-wider text-muted">Chapitre</label>
                 <input
                   type="number"
@@ -771,40 +882,40 @@ export default function ClubDetailPage() {
                 <input
                   type="date"
                   value={milestoneDate}
-                  onChange={(e) => setMilestoneDate(e.target.value)}
-                  className="w-full rounded-lg border border-line bg-input px-2.5 py-2 text-sm text-ink outline-none focus:border-violet"
+                  onChange={(e) => { setMilestoneDate(e.target.value); setMilestoneError(null); }}
+                  className="w-full min-w-0 rounded-lg border border-line bg-input px-2.5 py-2 text-base text-ink outline-none focus:border-violet md:text-sm"
                 />
               </div>
-              <button
-                onClick={handleAddMilestone}
-                disabled={!milestoneChapter || !milestoneDate}
-                style={{ backgroundColor: theme }}
-                className="rounded-lg px-3 py-2 text-[12px] font-bold text-cream transition-transform active:scale-95 disabled:opacity-40"
-              >
-                OK
-              </button>
+              <div className="flex w-[5.5rem] shrink-0 flex-col gap-1">
+                <label className="text-[10px] font-semibold uppercase tracking-wider text-muted">Heure</label>
+                <input
+                  type="time"
+                  value={milestoneTime}
+                  onChange={(e) => { setMilestoneTime(e.target.value); setMilestoneError(null); }}
+                  className="w-full min-w-0 rounded-lg border border-line bg-input px-2.5 py-2 text-base text-ink outline-none focus:border-violet md:text-sm"
+                />
+              </div>
+            </div>
+            {milestoneError && <p className="text-[11.5px] font-medium text-danger">{milestoneError}</p>}
+            <button
+              onClick={handleAddMilestone}
+              disabled={!milestoneChapter || !milestoneDate}
+              style={{ backgroundColor: theme }}
+              className="rounded-xl py-2.5 text-[12.5px] font-bold text-cream transition-transform active:scale-[0.98] disabled:opacity-40"
+            >
+              Lancer le compte à rebours
+            </button>
             </div>
           )}
 
           {milestones.length > 0 && (
-            <div className="flex flex-col gap-0.5 rounded-2xl border border-line bg-card p-1">
-              {milestones.map((ms) => (
-                <div key={ms.id} className="flex items-center gap-2 px-2.5 py-2">
-                  <span className="flex-1 text-[12px] font-medium text-ink">
-                    Chapitre {ms.chapter_number} — {new Date(ms.target_date).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}
-                  </span>
-                  {isModerator && (
-                    <button
-                      onClick={() => handleDeleteMilestone(ms.id)}
-                      aria-label="Supprimer ce jalon"
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-danger transition-transform active:scale-90"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
+            <Milestones
+              milestones={milestones}
+              theme={theme}
+              isModerator={isModerator}
+              totalChapters={currentBook?.total_chapters ?? null}
+              onDelete={handleDeleteMilestone}
+            />
           )}
         </section>
       )}
@@ -829,8 +940,24 @@ export default function ClubDetailPage() {
             <p className="px-1 text-[12.5px] text-muted">Aucun salon pour l&apos;instant.</p>
           ) : (
             <div className="overflow-hidden rounded-2xl border border-line bg-card">
-              {rooms.map((r) => (
-                <div key={r.id} className="flex items-center gap-2 pl-3.5 pr-2 py-2.5">
+              {rooms.map((r) => {
+                const open = !currentBook?.total_chapters || roomUnlocked(r, progress.get(user?.id ?? "") ?? 0);
+                const fresh = r.type === "chapter" && r.chapter_number === justUnlocked;
+                return (
+                <div key={r.id} className={`flex items-center gap-2 pl-3.5 pr-2 py-2.5 ${fresh ? "animate-scaleIn" : ""}`}>
+                  {!open ? (
+                    <div className="flex min-w-0 flex-1 items-center gap-3 py-1 opacity-55" title={`Lis le chapitre ${r.chapter_number} pour ouvrir ce salon`}>
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-dashed border-line text-muted">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+                        </svg>
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-semibold text-ink">{r.name}</span>
+                        <span className="block text-[10.5px] text-muted">Se débloque quand tu as lu le chapitre {r.chapter_number}</span>
+                      </span>
+                    </div>
+                  ) : (
                   <Link href={`/communaute/clubs/${clubId}/salons/${r.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-1">
                     <span
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
@@ -845,13 +972,14 @@ export default function ClubDetailPage() {
                           Chapitre {r.chapter_number}
                           {(() => {
                             const ms = milestones.find((m) => m.chapter_number === r.chapter_number);
-                            return ms ? ` — ${new Date(ms.target_date).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}` : "";
+                            return ms ? ` — ${formatMilestoneDate(ms)}` : "";
                           })()}
                         </span>
                       )}
                     </span>
                   </Link>
-                  {!!unreadCounts.get(r.id) && (
+                  )}
+                  {open && !!unreadCounts.get(r.id) && (
                     <span
                       style={{ backgroundColor: theme }}
                       className="shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold text-cream"
@@ -868,10 +996,11 @@ export default function ClubDetailPage() {
                       ✕
                     </button>
                   ) : (
-                    <span className="shrink-0 px-1 text-muted">›</span>
+                    <span className="shrink-0 px-1 text-muted">{open ? "›" : ""}</span>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -888,7 +1017,13 @@ export default function ClubDetailPage() {
                 <p className="truncate text-[13px] font-semibold text-ink">
                   {m.display_name}{m.user_id === user?.id && <span className="ml-1 text-[10.5px] font-normal text-muted">(toi)</span>}
                 </p>
-                {m.role === "moderator" && <p className="text-[10.5px] font-medium" style={{ color: theme }}>Modérateur</p>}
+                {(m.role === "moderator" || (currentBook?.total_chapters && progress.has(m.user_id))) && (
+                  <p className="text-[10.5px] font-medium text-muted">
+                    {m.role === "moderator" && <span style={{ color: theme }}>Modérateur</span>}
+                    {m.role === "moderator" && currentBook?.total_chapters && progress.has(m.user_id) && " · "}
+                    {currentBook?.total_chapters && progress.has(m.user_id) && `chapitre ${progress.get(m.user_id)}/${currentBook.total_chapters}`}
+                  </p>
+                )}
               </div>
               {isModerator && m.user_id !== user?.id && (
                 <div className="flex shrink-0 gap-1.5">

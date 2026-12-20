@@ -78,6 +78,8 @@ export interface BookClubMilestone {
   club_book_id: string;
   chapter_number: number;
   target_date: string;
+  /** Date et heure précises du jalon (colonne ajoutée après coup : absente sur les anciens jalons). */
+  target_at?: string | null;
   created_at: string;
 }
 

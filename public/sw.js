@@ -23,15 +23,19 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = event.notification.data?.url || "/accueil";
+  const target = new URL(url, self.location.origin).href;
+  // Appli déjà ouverte : on la ramène au premier plan et on lui demande d'ouvrir la page liée
+  // (message, club, livre…). client.navigate échoue sur certains mobiles (iOS, onglet non
+  // contrôlé) : c'est l'appli qui fait la navigation (écouteur dans AppShell).
   event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
-      for (const client of list) {
-        if (client.url.includes(self.location.origin) && "focus" in client) {
-          client.navigate(url);
-          return client.focus();
-        }
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (list) => {
+      const client = list.find((c) => c.url.startsWith(self.location.origin));
+      if (client) {
+        try { await client.focus(); } catch {}
+        client.postMessage({ type: "swena:navigate", url });
+        return;
       }
-      return clients.openWindow(url);
+      return clients.openWindow(target);
     })
   );
 });

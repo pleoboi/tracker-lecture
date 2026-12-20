@@ -145,7 +145,7 @@ export default function MembrePage() {
       setIsFollowing(true);
       setFollowersCount((n) => n + 1);
       const senderName = user?.user_metadata?.display_name || user?.email?.split("@")[0] || "";
-      notifyUser(memberId, "Swena", `${senderName} s'est abonné à toi`, undefined, "follows");
+      notifyUser(memberId, "Swena", `${senderName} s'est abonné à toi`, `/membre/${user.id}`, "follows");
     }
     setLoadingFollow(false);
   };
@@ -435,7 +435,7 @@ export default function MembrePage() {
                   message: text,
                 });
                 const senderName = user?.user_metadata?.display_name || user?.email?.split("@")[0] || "";
-                notifyUser(memberId, "Swena", `${senderName} vous a envoyé un message : "${text}"`, undefined, "messages");
+                notifyUser(memberId, "Swena", `${senderName} vous a envoyé un message : "${text}"`, `/membre/${user.id}`, "messages");
                 setSendingMessage(false);
                 setShowMessageModal(false);
                 setToast("Message envoyé.");

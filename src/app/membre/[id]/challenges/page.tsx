@@ -329,7 +329,7 @@ export default function MemberChallengesPage() {
         );
         const senderName = user?.user_metadata?.display_name || user?.email?.split("@")[0] || "";
         inviteIds.forEach((uid) =>
-          notifyUser(uid, "Swena", `${senderName} t'invite à rejoindre le challenge «${challengeForm.title.trim()}»`, undefined, "challenges"),
+          notifyUser(uid, "Swena", `${senderName} t'invite à rejoindre le challenge «${challengeForm.title.trim()}»`, `/membre/${uid}/challenges`, "challenges"),
         );
       }
     }
