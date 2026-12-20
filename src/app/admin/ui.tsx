@@ -1,6 +1,7 @@
 "use client";
 
 /** Petits éléments partagés par les pages de Swena Admin. */
+import { CANONICAL_GENRES } from "../../lib/genres";
 
 export function PageTitle({ title, hint, right }: { title: string; hint?: string; right?: React.ReactNode }) {
   return (
@@ -65,6 +66,44 @@ export function Btn({ children, onClick, tone = "default", disabled, small }: { 
     <button onClick={onClick} disabled={disabled} className={`shrink-0 rounded-lg border font-semibold transition-colors disabled:opacity-40 ${small ? "px-2.5 py-1 text-[11.5px]" : "px-3 py-1.5 text-[12.5px]"} ${t}`}>
       {children}
     </button>
+  );
+}
+
+/**
+ * Choix des genres en touchant des pastilles : les genres retenus en haut (toucher pour retirer),
+ * puis tous les autres (toucher pour ajouter). `suggested` : genres proposés, signalés d'un point.
+ */
+export function GenrePicker({ value, onChange, suggested = [] }: { value: string[]; onChange: (v: string[]) => void; suggested?: string[] }) {
+  const rest = CANONICAL_GENRES.filter((g) => !value.includes(g));
+  const sorted = [...rest.filter((g) => suggested.includes(g)), ...rest.filter((g) => !suggested.includes(g))];
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div>
+        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">Genres retenus</div>
+        <div className="flex min-h-[30px] flex-wrap gap-1.5">
+          {value.length === 0 && <span className="text-[12px] text-muted">Aucun : touche un genre ci-dessous pour l&apos;ajouter.</span>}
+          {value.map((g) => (
+            <button key={g} type="button" onClick={() => onChange(value.filter((x) => x !== g))}
+              className="flex items-center gap-1 rounded-full border border-violet bg-violet-soft px-2.5 py-1 text-[12px] font-semibold text-violet-deep">
+              {g}
+              <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">Ajouter</div>
+        <div className="flex flex-wrap gap-1.5">
+          {sorted.map((g) => (
+            <button key={g} type="button" onClick={() => onChange([...value, g])}
+              className="flex items-center gap-1 rounded-full border border-line px-2.5 py-1 text-[12px] font-semibold text-ink-2 hover:border-violet hover:text-ink">
+              {suggested.includes(g) && <span className="h-1.5 w-1.5 rounded-full bg-violet" aria-label="proposé" />}
+              {g}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 

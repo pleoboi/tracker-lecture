@@ -2,9 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { adminJson } from "../../../lib/adminFetch";
-import { CANONICAL_GENRES } from "../../../lib/genres";
 import CoverPickerModal from "../../../components/CoverPickerModal";
-import { PageTitle, Tabs, Empty, Btn } from "../ui";
+import { PageTitle, Tabs, Empty, Btn, GenrePicker } from "../ui";
 
 type Book = {
   key: string; title: string; author: string; ids: string[]; members: number; genre: string;
@@ -35,18 +34,11 @@ function measure(url: string): Promise<string | null> {
 function GenreEditor({ book, onSave, onCancel }: { book: Book; onSave: (g: string) => Promise<void>; onCancel: () => void }) {
   const [sel, setSel] = useState<string[]>(() => book.genre.split(",").map((s) => s.trim()).filter(Boolean));
   const [saving, setSaving] = useState(false);
-  const toggle = (g: string) => setSel((s) => (s.includes(g) ? s.filter((x) => x !== g) : [...s, g]));
   return (
     <div className="mt-3 rounded-lg border border-line bg-input/60 p-3">
-      <div className="flex flex-wrap gap-1.5">
-        {CANONICAL_GENRES.map((g) => (
-          <button key={g} onClick={() => toggle(g)} className={`rounded-full border px-2.5 py-1 text-[11.5px] font-semibold ${sel.includes(g) ? "border-violet bg-violet-soft text-violet-deep" : "border-line text-ink-2"}`}>
-            {g}
-          </button>
-        ))}
-      </div>
-      <div className="mt-3 flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-[12px] text-muted">{sel.join(", ") || "Choisis au moins un genre"}</span>
+      <GenrePicker value={sel} onChange={setSel} />
+      <div className="mt-3 flex items-center justify-end gap-2">
+        {!sel.length && <span className="min-w-0 flex-1 truncate text-[12px] text-muted">Choisis au moins un genre</span>}
         <Btn small onClick={onCancel}>Annuler</Btn>
         <Btn small tone="primary" disabled={!sel.length || saving} onClick={async () => { setSaving(true); await onSave(sel.join(", ")); setSaving(false); }}>
           {saving ? "Enregistrement…" : `Enregistrer${book.ids.length > 1 ? ` (${book.ids.length} copies)` : ""}`}

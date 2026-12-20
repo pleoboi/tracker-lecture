@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { adminJson } from "../../../lib/adminFetch";
-import { PageTitle, Tabs, Empty, Btn } from "../ui";
+import { PageTitle, Tabs, Empty, Btn, GenrePicker } from "../ui";
 
 type Item = {
   key: string; title: string; author: string; ids: number[];
@@ -213,10 +213,13 @@ export default function AdminGenresHardcover() {
                   </div>
                   <div className="mt-2">
                     {editing ? (
-                      <input
-                        autoFocus value={edit[it.key]} onChange={(e) => setEdit({ ...edit, [it.key]: e.target.value })}
-                        className="w-full rounded-lg border border-violet bg-paper px-2.5 py-1.5 text-[13px] outline-none"
-                      />
+                      <div className="rounded-lg border border-line bg-paper/60 p-2.5">
+                        <GenrePicker
+                          value={split(edit[it.key])}
+                          onChange={(v) => setEdit({ ...edit, [it.key]: v.join(", ") })}
+                          suggested={[...split(it.proposed ?? ""), ...split(it.current)]}
+                        />
+                      </div>
                     ) : (
                       <Diff current={tab === "done" ? it.before : it.current} proposed={it.proposed ?? ""} />
                     )}
@@ -228,7 +231,7 @@ export default function AdminGenresHardcover() {
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
                       {editing ? (
                         <>
-                          <Btn small tone="primary" disabled={!!busy} onClick={() => { void apply([{ key: it.key, genre: edit[it.key] }], it.key); const n = { ...edit }; delete n[it.key]; setEdit(n); }}>Enregistrer</Btn>
+                          <Btn small tone="primary" disabled={!!busy || !split(edit[it.key]).length} onClick={() => { void apply([{ key: it.key, genre: edit[it.key] }], it.key); const n = { ...edit }; delete n[it.key]; setEdit(n); }}>Enregistrer</Btn>
                           <Btn small onClick={() => { const n = { ...edit }; delete n[it.key]; setEdit(n); }}>Annuler</Btn>
                         </>
                       ) : (
