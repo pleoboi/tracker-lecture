@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin, fetchAllRows } from "../../../../lib/adminAuth.server";
-import { normalizeGenres } from "../../../../lib/genres";
+import { CANONICAL_GENRES } from "../../../../lib/genres";
 import proposals from "./proposals.json";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,8 @@ export async function GET(req: NextRequest) {
       ids: live.map((r) => r.id),
       current,
       cover: live.map((r) => r.cover_url).find(Boolean) ?? null,
-      applied: !!p.proposed && live.length > 0 && live.every((r) => (r.genre ?? "") === p.proposed),
+      // Traité : genres proposés appliqués, ou genres modifiés à la main depuis la proposition
+      applied: !!p.proposed && live.length > 0 && (live.every((r) => (r.genre ?? "") === p.proposed) || (current !== "" && current !== p.before)),
       coverApplied: !!p.hcCover && live.length > 0 && live.every((r) => r.cover_url === p.hcCover),
     };
   }).filter((p) => p.ids.length);
@@ -46,7 +47,10 @@ export async function POST(req: NextRequest) {
   for (const it of body.items ?? []) {
     const p = byKey.get(it.key);
     if (!p) continue;
-    const g = (typeof it.genre === "string" ? normalizeGenres(it.genre).genre : p.proposed ?? "").trim();
+    // Choix fait à la main : appliqué tel quel (genres connus seulement), sans rien rajouter
+    const g = typeof it.genre === "string"
+      ? [...new Set(it.genre.split(",").map((x) => x.trim()).filter((x) => (CANONICAL_GENRES as readonly string[]).includes(x)))].join(", ")
+      : (p.proposed ?? "").trim();
     if (!g) continue;
     byGenre.set(g, [...(byGenre.get(g) ?? []), ...p.ids]);
   }

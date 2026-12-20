@@ -220,18 +220,20 @@ export default function AdminGenresHardcover() {
                           suggested={[...split(it.proposed ?? ""), ...split(it.current)]}
                         />
                       </div>
+                    ) : tab === "done" ? (
+                      <Diff current={it.before} proposed={it.current} />
                     ) : (
-                      <Diff current={tab === "done" ? it.before : it.current} proposed={it.proposed ?? ""} />
+                      <Diff current={it.current} proposed={it.proposed ?? ""} />
                     )}
                   </div>
                   <div className="mt-1.5 text-[11px] text-muted">
-                    Actuel : {(tab === "done" ? it.before : it.current) || "aucun genre"} · Votes : {it.hcGenres.join(", ")}
+                    {tab === "done" ? "Avant" : "Actuel"} : {(tab === "done" ? it.before : it.current) || "aucun genre"} · Votes : {it.hcGenres.join(", ")}
                   </div>
                   {tab !== "done" && (
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
                       {editing ? (
                         <>
-                          <Btn small tone="primary" disabled={!!busy || !split(edit[it.key]).length} onClick={() => { void apply([{ key: it.key, genre: edit[it.key] }], it.key); const n = { ...edit }; delete n[it.key]; setEdit(n); }}>Enregistrer</Btn>
+                          <Btn small tone="primary" disabled={!!busy || !split(edit[it.key]).length} onClick={() => { void apply([{ key: it.key, genre: edit[it.key] }], it.key); const n = { ...edit }; delete n[it.key]; setEdit(n); }}>Valider ces genres</Btn>
                           <Btn small onClick={() => { const n = { ...edit }; delete n[it.key]; setEdit(n); }}>Annuler</Btn>
                         </>
                       ) : (
