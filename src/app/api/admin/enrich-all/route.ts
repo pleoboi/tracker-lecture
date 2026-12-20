@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { mapVolume } from "../../../../lib/googleBooks";
+import { requireAdmin } from "../../../../lib/adminAuth.server";
 
 export const dynamic = "force-dynamic";
 // Vercel hobby plan : 10s max. On traite 5 livres par appel (5 × ~1s = 5s).
@@ -42,6 +43,9 @@ function sleep(ms: number) {
 }
 
 export async function POST(req: NextRequest) {
+  // Modifie les livres de tous les membres : administrateur seulement (jeton de session vérifié)
+  const auth = await requireAdmin(req);
+  if ("error" in auth) return auth.error;
   if (!SERVICE_KEY) {
     return NextResponse.json(
       {

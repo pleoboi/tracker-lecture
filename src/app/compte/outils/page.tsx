@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { canonicalBooks } from "@/lib/canonicalBook";
 import Link from "next/link";
 import { supabase } from "../../../lib/supabase";
+import { adminFetch } from "../../../lib/adminFetch";
 import { useAuth } from "../../../lib/auth-context";
 import type { Book } from "../../../lib/types";
 import { Button } from "../../../components/ui";
@@ -855,6 +856,9 @@ function EnrichLibrary({ userId, onDone }: { userId: string; onDone: () => void 
   const [mode, setMode] = useState<"club" | "own" | "update" | null>(null);
   const [result, setResult] = useState<{ updated: number; noMatch: number } | null>(null);
   const [serviceKeyMissing, setServiceKeyMissing] = useState(false);
+  // Enrichir tout le club modifie les livres de tous les membres : réservé à l'admin
+  const { user } = useAuth();
+  const isAdmin = !!user?.email && user.email === process.env.NEXT_PUBLIC_ADMIN_EMAIL;
 
   // ── Enrichissement via route admin (tous les livres) ──────────────────────
   const handleEnrichAll = async () => {
@@ -871,9 +875,8 @@ function EnrichLibrary({ userId, onDone }: { userId: string; onDone: () => void 
     while (true) {
       let res: Response;
       try {
-        res = await fetch("/api/admin/enrich-all", {
+        res = await adminFetch("/api/admin/enrich-all", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ offset, limit: LIMIT }),
         });
       } catch {
@@ -1013,11 +1016,13 @@ function EnrichLibrary({ userId, onDone }: { userId: string; onDone: () => void 
 
   return (
     <div className="flex flex-col gap-2">
-      <Button onClick={handleEnrichAll} className="w-full text-sm">
-        🌐 Enrichir tous les livres du club
-      </Button>
-      <Button variant="ghost" onClick={handleEnrichOwn} className="w-full text-sm">
-        🖼️ Enrichir mes livres uniquement
+      {isAdmin && (
+        <Button onClick={handleEnrichAll} className="w-full text-sm">
+          Enrichir tous les livres du club
+        </Button>
+      )}
+      <Button variant={isAdmin ? "ghost" : undefined} onClick={handleEnrichOwn} className="w-full text-sm">
+        {isAdmin ? "Enrichir mes livres uniquement" : "Enrichir mes livres"}
       </Button>
     </div>
   );
