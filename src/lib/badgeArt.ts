@@ -35,6 +35,7 @@ export const ARTWORKS: Record<string, Artwork> = {
   fuji:      { key: "fuji",      title: "Vent du sud, ciel clair (Fuji rouge)",         by: "Hokusai, vers 1831" },
   neige:     { key: "neige",     title: "Neige du soir à Kanbara",                      by: "Hiroshige, vers 1834" },
   averse:    { key: "averse",    title: "Averse soudaine à Shōno",                      by: "Hiroshige, vers 1834" },
+  bebe:      { key: "bebe",      title: "Le Nouveau-né",                                by: "Matthijs Naiveu, 1675" },
 };
 
 /** Famille d'un badge : « builder-3 » devient « builder ». */
@@ -48,7 +49,7 @@ const BY_FAMILY: Record<string, string> = {
   "genre-policier": "veillee", "genre-aventure": "andes", "genre-jeunesse": "enfants", "genre-manga": "fuji",
   "genre-classique": "lecteur", "genre-histoire": "ruines", "genre-biographie": "portrait", "genre-devperso": "sommet",
   "genre-philosophie": "philosophe", "genre-psychologie": "veillee", "genre-essai": "philosophe", "genre-guerre": "bataille",
-  "time-night": "navire", "time-dawn": "aube",
+  "time-night": "navire", "time-dawn": "aube", evan: "bebe",
   "event-dec31": "clair", "event-jan1": "neige", "event-feb14": "amour", "event-mar8": "portrait", "event-sep1": "automne", "event-oct31": "magdalene",
   "perf-ritual": "moisson", "perf-unending": "marcheur", "perf-climbing": "sommet", "perf-brick": "tour", "perf-brick2": "ruines",
   "perf-shorts": "averse", "perf-week1000": "cypres", "perf-century": "cypres", "perf-100days": "moisson", "perf-comeback": "tempete",

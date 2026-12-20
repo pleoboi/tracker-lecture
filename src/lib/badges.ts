@@ -109,6 +109,11 @@ export const BADGE_DEFS: BadgeDef[] = [
   // ── Badges horaires ──────────────────────────────────────────────────────
   { id:"time-dawn",  name:"Lecteur de l'Aube",  description:"Session enregistrée entre 4h et 7h du matin",    type:"time_of_day", tier:2, targetValue:1, points:25, iconKey:"sunrise", isSpecial:true },
   { id:"time-night", name:"Oiseau de Nuit",     description:"Session enregistrée entre 22h et 4h du matin",   type:"time_of_day", tier:2, targetValue:1, points:25, iconKey:"moon",    isSpecial:true },
+  // Le Evan : sessions enregistrées en pleine nuit, entre 2h et 4h (heure de Paris)
+  { id:"evan-1", name:"Le Evan", description:"1 session enregistrée entre 2h et 4h du matin",   type:"time_of_day", tier:1, targetValue:1,  points:15,  iconKey:"moon", isSpecial:true },
+  { id:"evan-2", name:"Le Evan", description:"5 sessions enregistrées entre 2h et 4h du matin",  type:"time_of_day", tier:2, targetValue:5,  points:35,  iconKey:"moon", isSpecial:true },
+  { id:"evan-3", name:"Le Evan", description:"10 sessions enregistrées entre 2h et 4h du matin", type:"time_of_day", tier:3, targetValue:10, points:70,  iconKey:"moon", isSpecial:true },
+  { id:"evan-4", name:"Le Evan", description:"50 sessions enregistrées entre 2h et 4h du matin", type:"time_of_day", tier:4, targetValue:50, points:150, iconKey:"moon", isSpecial:true },
 
   // ── Défis de performance ─────────────────────────────────────────────────
   { id:"perf-ritual",   name:"Le Rituel",          description:"15+ pages par jour pendant 30 jours consécutifs",       type:"performance", tier:3, targetValue:1, points:75,  iconKey:"flame",     isSpecial:true },

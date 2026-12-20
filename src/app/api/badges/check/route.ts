@@ -193,6 +193,11 @@ export async function POST(req: NextRequest) {
   const logHours = recentLogs.map((r) => Number(hourFmt.format(new Date(r.created_at))) % 24);
   if (can("time-dawn")  && logHours.some((h) => h >= 4 && h < 7))  award("time-dawn");
   if (can("time-night") && logHours.some((h) => h >= 22 || h < 4)) award("time-night");
+  // Le Evan : nombre de sessions enregistrées entre 2h et 4h du matin (1, 5, 10, 50)
+  const evanCount = logHours.filter((h) => h >= 2 && h < 4).length;
+  for (const [id, n] of [["evan-1", 1], ["evan-2", 5], ["evan-3", 10], ["evan-4", 50]] as const) {
+    if (can(id) && evanCount >= n) award(id);
+  }
 
   // ── Performance : Le Rituel (30 jours consécutifs 15+ pages) ─────────────
   const dayTotals = new Map<string, number>();
