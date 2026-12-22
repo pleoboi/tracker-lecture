@@ -1070,7 +1070,7 @@ export default function AccueilPage() {
               Voir tout →
             </Link>
           </div>
-          <div className="flex gap-3 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch]">
+          <div className="flex gap-3 no-scrollbar overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch]">
             {members.map((m) => (
               <Link
                 key={m.id}

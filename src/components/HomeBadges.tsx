@@ -186,7 +186,7 @@ export default function HomeBadges({ userId }: { userId: string }) {
             <h2 className="font-serif text-lg font-medium text-ink">Derniers badges de tes amis</h2>
             <Link href={`/membre/${userId}/badges`} className="text-xs font-medium text-violet-deep">Mes badges →</Link>
           </div>
-          <div className="flex gap-3 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch]">
+          <div className="flex gap-3 no-scrollbar overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch]">
             {friends.map((b) => (
               <button
                 key={`${b.userId}-${b.def.id}`}

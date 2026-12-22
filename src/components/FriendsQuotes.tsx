@@ -42,7 +42,7 @@ export default function FriendsQuotes({ userId }: { userId: string }) {
   return (
     <section className="flex flex-col gap-3">
       <h2 className="font-serif text-lg font-semibold italic text-ink">Citations du club</h2>
-      <div className="-mx-5 flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 pb-1 pt-9 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
+      <div className="-mx-5 flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 pb-1 pt-9 no-scrollbar md:mx-0 md:px-0">
         {quotes.map((q, i) => (
           <div key={q.id} className="relative w-[250px] shrink-0 snap-start rounded-[26px] bg-violet-soft px-4 pb-3 pt-2">
             {hump(i % 2 ? "10%" : "4%", 104, i % 2 === 1)}

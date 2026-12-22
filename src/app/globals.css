@@ -142,6 +142,19 @@ button:not(:disabled),
   .animate-tick { animation: none; }
 }
 
+/* Le nuage de la citation s'ouvre : il grossit depuis le bas avec un petit rebond */
+@keyframes cloudOpen {
+  from { opacity: 0; transform: translateY(24px) scale(0.55); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.animate-cloudOpen {
+  animation: cloudOpen 0.5s cubic-bezier(0.34, 1.4, 0.5, 1) backwards;
+  transform-origin: 50% 80%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-cloudOpen { animation: none; }
+}
+
 /* Scale-in pour badges / éléments qui apparaissent */
 @keyframes scaleIn {
   from { opacity: 0; transform: scale(0.88); }

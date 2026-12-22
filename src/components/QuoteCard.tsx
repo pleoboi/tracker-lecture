@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
+import { CLOUD } from "./SwenaLogo";
 import { AvatarImg } from "./ui";
 import { BOOK_PANEL } from "./BookSheet";
 import { toggleQuoteLike, type Quote } from "../lib/quotes";
@@ -20,6 +22,7 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
   const [liked, setLiked] = useState(quote.liked);
   const [likes, setLikes] = useState(quote.likes);
   const [confirm, setConfirm] = useState(false);
+  const [open, setOpen] = useState(false);
   const mine = me === quote.user_id;
 
   const like = async () => {
@@ -36,9 +39,71 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
     onChange?.();
   };
 
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", k);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = prev; };
+  }, [open]);
+
+  const likeBtn = (
+    <button
+      onClick={() => void like()}
+      disabled={!me}
+      aria-label={liked ? "Retirer mon like" : "Liker la citation"}
+      className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-semibold transition-[transform,color,background-color] duration-[140ms] ease-[cubic-bezier(0.32,0.72,0,1)] hover:scale-105 active:scale-90 ${
+        liked ? "bg-violet-soft text-violet-deep" : "text-muted hover:bg-card hover:text-ink"}`}
+    >
+      <Heart on={liked} />
+      {likes > 0 && likes}
+    </button>
+  );
+
+  const cloud = open && typeof document !== "undefined" ? createPortal(
+    <div className="fixed inset-0 z-[300] flex items-center justify-center p-5" role="dialog" aria-modal="true" aria-label="Citation">
+      <button type="button" aria-label="Fermer" onClick={() => setOpen(false)} className="animate-fadeIn absolute inset-0 bg-ink/55" />
+      <div className="animate-cloudOpen relative w-full max-w-[420px]" style={{ marginTop: 56 }}>
+        <svg viewBox="0 0 155 87.23" className="pointer-events-none absolute bottom-full left-[6%]" style={{ width: 150, marginBottom: -45 }} aria-hidden="true"><path d={CLOUD[1]} fill="var(--color-violet-soft)" /></svg>
+        <svg viewBox="0 0 155 87.23" className="pointer-events-none absolute bottom-full right-[8%]" style={{ width: 190, marginBottom: -57, transform: "scaleX(-1)" }} aria-hidden="true"><path d={CLOUD[1]} fill="var(--color-violet-soft)" /></svg>
+        <div className="relative flex max-h-[70vh] flex-col gap-3 overflow-y-auto rounded-[30px] bg-violet-soft p-6">
+          <p className="font-serif text-[17px] font-medium italic leading-relaxed text-ink">« {quote.body} »</p>
+          <p className="text-[12.5px] text-muted">
+            <span className="font-semibold text-ink-2">{quote.book_title}</span>
+            {quote.book_author ? ` · ${quote.book_author}` : ""}
+            {quote.page ? ` · p. ${quote.page}` : ""}
+          </p>
+          <div className="flex items-center gap-2">
+            {showMember && (
+              <Link href={`/membre/${quote.user_id}`} className="flex min-w-0 items-center gap-2 text-[12.5px] text-muted hover:text-ink">
+                <AvatarImg url={quote.author_avatar} name={quote.author_name ?? "?"} className="h-6 w-6 shrink-0 text-[10px]" />
+                <span className="truncate">{mine ? "Toi" : quote.author_name}</span>
+              </Link>
+            )}
+            <div className="ml-auto flex items-center gap-1">
+              {likeBtn}
+              <button onClick={() => setOpen(false)} className="rounded-full px-3 py-1 text-[12.5px] font-semibold text-muted hover:bg-card hover:text-ink">Fermer</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  ) : null;
+
   return (
+    <>
+    {cloud}
     <article className={`flex flex-col ${plain ? "gap-1.5" : compact ? "gap-1.5 rounded-2xl border border-line p-3 bg-card" : `gap-3 p-4 ${BOOK_PANEL}`}`}>
-      <p className={`font-serif font-medium italic text-ink ${compact ? "line-clamp-4 text-[13px] leading-snug" : "text-[15px] leading-relaxed"}`}>« {quote.body} »</p>
+      {compact ? (
+        <button type="button" onClick={() => setOpen(true)} aria-label="Lire la citation en entier" className="text-left">
+          <span className="line-clamp-4 block font-serif text-[13px] font-medium italic leading-snug text-ink">« {quote.body} »</span>
+          <span className="mt-0.5 block text-[11px] font-semibold text-violet-deep">Lire en entier</span>
+        </button>
+      ) : (
+        <p className="font-serif text-[15px] font-medium italic leading-relaxed text-ink">« {quote.body} »</p>
+      )}
 
       {showBook && (
         <p className="text-[12px] text-muted">
@@ -70,18 +135,10 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
               <button onClick={() => setConfirm(true)} aria-label="Supprimer la citation" className="rounded-full px-2.5 py-1 text-[12px] text-muted transition-colors hover:bg-card hover:text-ink">Supprimer</button>
             )
           )}
-          <button
-            onClick={() => void like()}
-            disabled={!me}
-            aria-label={liked ? "Retirer mon like" : "Liker la citation"}
-            className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-semibold transition-[transform,color,background-color] duration-[140ms] ease-[cubic-bezier(0.32,0.72,0,1)] hover:scale-105 active:scale-90 ${
-              liked ? "bg-violet-soft text-violet-deep" : "text-muted hover:bg-card hover:text-ink"}`}
-          >
-            <Heart on={liked} />
-            {likes > 0 && likes}
-          </button>
+          {likeBtn}
         </div>
       </div>
     </article>
+    </>
   );
 }
