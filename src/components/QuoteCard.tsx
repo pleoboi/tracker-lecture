@@ -99,7 +99,6 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
       {compact ? (
         <button type="button" onClick={() => setOpen(true)} aria-label="Lire la citation en entier" className="text-left">
           <span className="line-clamp-4 block font-serif text-[13px] font-medium italic leading-snug text-ink">« {quote.body} »</span>
-          <span className="mt-0.5 block text-[11px] font-semibold text-violet-deep">Lire en entier</span>
         </button>
       ) : (
         <p className="font-serif text-[15px] font-medium italic leading-relaxed text-ink">« {quote.body} »</p>
