@@ -98,17 +98,17 @@ export function ChampionRankingView({ rows, meId, onNavigate }: { rows: Row[]; m
 }
 
 /** Classement de tous les membres de Swena selon leur nombre de jours « Champion du jour ». */
-export function ChampionRankingList({ onNavigate }: { onNavigate?: () => void }) {
+export function ChampionRankingList({ onNavigate, friendsOnly = false }: { onNavigate?: () => void; friendsOnly?: boolean }) {
   const { user } = useAuth();
   const [rows, setRows] = useState<Row[] | null>(null);
 
   useEffect(() => {
-    if (rows) return;
+    setRows(null);
     (async () => {
       const [logs, { data: profs }, inScope] = await Promise.all([
         fetchAllReadingLogsForChampionDays(),
         supabase.from("user_profiles").select("id, display_name, avatar_url"),
-        championScope(user?.id),
+        championScope(user?.id, friendsOnly),
       ]);
       const wins = computeChampionRanking(logs);
       const names = new Map(((profs ?? []) as { id: string; display_name: string; avatar_url: string | null }[]).map((p) => [p.id, p]));
@@ -119,7 +119,7 @@ export function ChampionRankingList({ onNavigate }: { onNavigate?: () => void })
           .sort((a, b) => b.days - a.days || a.name.localeCompare(b.name)),
       );
     })();
-  }, [rows, user?.id]);
+  }, [user?.id, friendsOnly]);
 
   if (!rows) return <p className="py-10 text-center text-xs font-medium uppercase tracking-wider text-muted">Chargement…</p>;
   return <ChampionRankingView rows={rows} meId={user?.id} onNavigate={onNavigate} />;

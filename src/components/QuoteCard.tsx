@@ -9,6 +9,9 @@ import { BOOK_PANEL } from "./BookSheet";
 import { toggleQuoteLike, type Quote } from "../lib/quotes";
 import { supabase } from "../lib/supabase";
 
+/** Aperçu des citations en nuage : au-delà, texte coupé avec « … » (un appui ouvre la citation entière). */
+const PREVIEW_MAX = 110;
+
 const Heart = ({ on }: { on: boolean }) => (
   <svg viewBox="0 0 24 24" className="h-4 w-4" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8">
     <path strokeLinecap="round" strokeLinejoin="round" d="M12 20.5s-7.5-4.6-9.2-9.3C1.7 8 3.6 5 6.7 5c1.9 0 3.5 1 5.3 3 1.8-2 3.4-3 5.3-3 3.1 0 5 3 3.9 6.2-1.7 4.7-9.2 9.3-9.2 9.3Z" />
@@ -97,8 +100,8 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
     {cloud}
     <article className={`flex flex-col ${plain ? "gap-1.5" : compact ? "gap-1.5 rounded-2xl border border-line p-3 bg-card" : `gap-3 p-4 ${BOOK_PANEL}`}`}>
       {compact ? (
-        <button type="button" onClick={() => setOpen(true)} aria-label="Lire la citation en entier" className="text-left">
-          <span className="line-clamp-4 block font-serif text-[13px] font-medium italic leading-snug text-ink">« {quote.body} »</span>
+        <button type="button" onClick={() => setOpen(true)} aria-label="Lire la citation en entier" className="cursor-pointer text-left font-serif text-[13px] font-medium italic leading-snug text-ink">
+          {quote.body.length > PREVIEW_MAX ? `« ${quote.body.slice(0, PREVIEW_MAX).trimEnd()}… ` : `« ${quote.body} »`}
         </button>
       ) : (
         <p className="font-serif text-[15px] font-medium italic leading-relaxed text-ink">« {quote.body} »</p>

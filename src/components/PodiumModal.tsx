@@ -65,6 +65,7 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
   const [me, setMe] = useState<{ rank: number; total: number; entry: PodiumEntry } | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"day" | "all">("day");
+  const [friendsOnly, setFriendsOnly] = useState(false);
   const { user } = useAuth();
 
   useEffect(() => {
@@ -79,7 +80,7 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
       const [{ data: logsData }, { data: profilesData }, inScope] = await Promise.all([
         supabase.from("reading_logs").select("user_id, pages_read").eq("date", date),
         supabase.from("user_profiles").select("id, display_name, avatar_url"),
-        championScope(user?.id),
+        championScope(user?.id, friendsOnly),
       ]);
 
       type LogRow = { user_id: string; pages_read: number };
@@ -111,7 +112,7 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
       setLoading(false);
     };
     load();
-  }, [date, demo, user]);
+  }, [date, demo, user, friendsOnly]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -172,8 +173,17 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
               </button>
             ))}
           </div>
+          {!demo && user && (
+            <div className="mb-4 grid grid-cols-2 gap-1 rounded-full border border-line bg-card p-1">
+              {([false, true] as const).map((f) => (
+                <button key={String(f)} type="button" onClick={() => setFriendsOnly(f)} className={`rounded-full py-1.5 text-[12.5px] font-semibold transition-colors ${friendsOnly === f ? "bg-violet text-cream" : "text-muted hover:text-ink"}`}>
+                  {f ? "Mes amis" : "Tout le monde"}
+                </button>
+              ))}
+            </div>
+          )}
           {tab === "all" ? (
-            <ChampionRankingList onNavigate={onClose} />
+            <ChampionRankingList onNavigate={onClose} friendsOnly={friendsOnly} />
           ) : (
           <>
           {/* Navigation de date */}
@@ -203,7 +213,7 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
             <div className="flex h-44 items-center justify-center text-xs font-medium text-muted">Chargement…</div>
           ) : podium.length === 0 ? (
             <div className="flex h-44 items-center justify-center rounded-2xl border border-dashed border-line bg-card text-sm text-muted">
-              Aucune lecture enregistrée ce jour-là.
+              {friendsOnly ? "Ni toi ni tes amis n'avez lu ce jour-là." : "Aucune lecture enregistrée ce jour-là."}
             </div>
           ) : (
             <>
