@@ -4,11 +4,12 @@ import { useState, useEffect, useCallback } from "react";
 import { canonicalBook } from "@/lib/canonicalBook";
 import BookReviewsQuotes from "@/components/BookReviewsQuotes";
 import BookSaga from "@/components/BookSaga";
-import { titleLike } from "@/lib/bookMatch";
+import { titleLike, coreTitle, sameAuthor } from "@/lib/bookMatch";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { supabase } from "../../../lib/supabase";
+import { startReread } from "../../../lib/reread";
 import { useAuth } from "../../../lib/auth-context";
 import type { Book, ReadingLog, ReadSession } from "../../../lib/types";
 import { pct, isCompleted, isAbandoned, readingStats, formatDate, formatDateLong, todayISO } from "../../../lib/books";
@@ -72,6 +73,10 @@ interface MemberEntry {
   isFollowed: boolean;
   progress: number;
   pages: number;
+  /** Nombre de lectures terminées (1re lecture + relectures archivées) */
+  reads: number;
+  /** Relit le livre en ce moment */
+  rereading: boolean;
 }
 
 // Certains résumés (import Goodreads, saisie manuelle) contiennent encore des
@@ -251,6 +256,9 @@ export default function BookDetailPage() {
   const [readSessions, setReadSessions] = useState<ReadSession[]>([]);
   const [addingRelecture, setAddingRelecture] = useState(false);
   const [relectureDraft, setRelectureDraft] = useState({ date_started: "", date_read: "" });
+  // Panneau « Relire » : commencer une relecture maintenant, ou noter une relecture passée
+  const [relectureMode, setRelectureMode] = useState<"choice" | "past">("choice");
+  const [startingReread, setStartingReread] = useState(false);
   const [savingRelecture, setSavingRelecture] = useState(false);
 
   // Mark as read (no date)
@@ -355,12 +363,29 @@ export default function BookDetailPage() {
     // Étape D : activité des autres membres
     const { data: otherBooks } = await supabase
       .from("books")
-      .select("user_id, rating, notes, status, date_read, progress, pages")
+      .select("id, title, author, user_id, rating, notes, status, date_read, progress, pages")
       .ilike("title", titleLike(urlBook.title, true))
       .neq("user_id", userId);
 
-    if (otherBooks?.length) {
-      const uids = [...new Set((otherBooks as any[]).map((ob) => ob.user_id))] as string[];
+    // La recherche par morceau de titre ramène aussi « Le Messie de Dune » pour « Dune » : on ne
+    // garde que le même livre (même titre de base et même tome, auteur compatible), une fiche par membre.
+    const wanted = coreTitle(urlBook.title);
+    const sameBook = ((otherBooks ?? []) as any[]).filter((ob) => coreTitle(ob.title) === wanted && sameAuthor(ob.author, urlBook.author));
+    const perUser = new Map<string, any>();
+    for (const ob of sameBook) {
+      const cur = perUser.get(ob.user_id);
+      if (!cur || (cur.status !== "completed" && ob.status === "completed")) perUser.set(ob.user_id, ob);
+    }
+    const others = [...perUser.values()];
+    // Relectures archivées de chacun (pour afficher « ×2 », « relit »)
+    const rereadCount = new Map<number, number>();
+    if (others.length) {
+      const { data: rs } = await supabase.from("book_read_sessions").select("book_id").in("book_id", others.map((o) => o.id));
+      for (const r of (rs ?? []) as { book_id: number }[]) rereadCount.set(r.book_id, (rereadCount.get(r.book_id) ?? 0) + 1);
+    }
+
+    if (others.length) {
+      const uids = [...new Set(others.map((ob) => ob.user_id))] as string[];
       const [{ data: profiles }, { data: followRows }] = await Promise.all([
         supabase.from("user_profiles").select("id, display_name, avatar_url").in("id", uids),
         supabase.from("user_follows").select("following_id").eq("follower_id", userId),
@@ -368,7 +393,7 @@ export default function BookDetailPage() {
       const followedSet = new Set(((followRows as any[]) || []).map((r) => r.following_id));
 
       setMemberActivity(
-        (otherBooks as any[])
+        others
           .filter((ob) => ob.status !== "abandoned")
           .map((ob) => {
             const p = (profiles as any[])?.find((x) => x.id === ob.user_id);
@@ -383,6 +408,8 @@ export default function BookDetailPage() {
               isFollowed: followedSet.has(ob.user_id),
               progress: ob.progress || 0,
               pages: ob.pages || 0,
+              reads: (rereadCount.get(ob.id) ?? 0) + (ob.status === "completed" ? 1 : 0),
+              rereading: ob.status === "reading" && (rereadCount.get(ob.id) ?? 0) > 0,
             };
           })
           .sort((a, b) => {
@@ -694,21 +721,38 @@ export default function BookDetailPage() {
     setEditingGenre(false);
   };
 
+  // Relecture passée : la fiche du livre garde toujours la lecture la plus récente, les
+  // précédentes vont dans book_read_sessions (on ne perd plus la date de la 1re lecture).
   const addRelecture = async () => {
     if (!activeBook || !userId || !relectureDraft.date_read || savingRelecture) return;
     setSavingRelecture(true);
-    const newSession = {
-      book_id: activeBook.id,
-      user_id: userId,
-      date_started: relectureDraft.date_started || null,
-      date_read: relectureDraft.date_read,
-    };
-    await supabase.from("book_read_sessions").insert(newSession);
-    await supabase.from("books").update({ date_read: relectureDraft.date_read }).eq("id", activeBook.id);
-    updateActiveBook({ ...activeBook, date_read: relectureDraft.date_read });
+    const past = { date_started: relectureDraft.date_started || null, date_read: relectureDraft.date_read };
+    const newer = !activeBook.date_read || past.date_read > activeBook.date_read;
+    if (newer) {
+      if (activeBook.date_read) {
+        await supabase.from("book_read_sessions").insert({ book_id: activeBook.id, user_id: userId, date_started: activeBook.date_started ?? null, date_read: activeBook.date_read });
+      }
+      await supabase.from("books").update(past).eq("id", activeBook.id);
+      updateActiveBook({ ...activeBook, ...past });
+    } else {
+      await supabase.from("book_read_sessions").insert({ book_id: activeBook.id, user_id: userId, ...past });
+    }
     setSavingRelecture(false);
     setAddingRelecture(false);
     setRelectureDraft({ date_started: "", date_read: "" });
+    setRelectureMode("choice");
+    load();
+  };
+
+  // Relecture maintenant : la lecture terminée est archivée, le livre repasse en cours à la page 0
+  const beginReread = async () => {
+    if (!activeBook || !userId || startingReread) return;
+    setStartingReread(true);
+    const ok = await startReread(activeBook.id, userId);
+    setStartingReread(false);
+    if (!ok) { alert("La relecture n'a pas pu être lancée. Réessaie."); return; }
+    setAddingRelecture(false);
+    setRelectureMode("choice");
     load();
   };
 
@@ -1052,6 +1096,11 @@ export default function BookDetailPage() {
                         )}
                       </div>
                       <span className="max-w-[44px] truncate text-[9.5px] text-muted">{m.displayName.split(" ")[0]}</span>
+                      {(m.rereading || m.reads > 1) && (
+                        <span className="rounded-full bg-violet-soft px-1.5 text-[8.5px] font-bold leading-[14px] text-violet-deep" title={m.rereading ? "Relecture en cours" : `Lu ${m.reads} fois`}>
+                          {m.rereading ? "relit" : `×${m.reads}`}
+                        </span>
+                      )}
                       {(m.rating ?? 0) > 0 && (
                         <span className="text-[9px] font-bold leading-none text-gold">{"★".repeat(Math.max(1, Math.round(m.rating!)))}</span>
                       )}
@@ -1252,68 +1301,72 @@ export default function BookDetailPage() {
               </div>
             )}
 
-            {/* Historique des relectures */}
-            {done && (activeBook!.date_started || activeBook!.date_read || readSessions.length > 0) && (
-              <div className="flex flex-col gap-1.5">
-                <p className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">
-                  Lectures
-                </p>
-                {/* Session originale */}
-                <div className="flex items-center gap-2 py-0.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet text-[9px] font-bold text-cream">1</span>
-                  <div className="min-w-0 flex-1">
-                    {activeBook!.date_started && (
-                      <span className="text-[11px] text-muted">
-                        {formatDate(activeBook!.date_started)} →{" "}
-                      </span>
-                    )}
-                    <span className="text-[11.5px] font-medium text-ink">
-                      {activeBook!.date_read ? formatDate(activeBook!.date_read) : "Date inconnue"}
-                    </span>
-                    {activeBook!.import_source === "goodreads" && (
-                      <span className="ml-1.5 rounded-md bg-[#f4f0e8] dark:bg-card px-1.5 py-0.5 text-[9.5px] font-medium text-muted">
-                        Goodreads
-                      </span>
-                    )}
-                  </div>
-                </div>
-                {/* Sessions supplémentaires */}
-                {readSessions.map((s, i) => (
-                  <div key={s.id} className="flex items-center gap-2 py-0.5">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet text-[9px] font-bold text-cream">
-                      {i + 2}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      {s.date_started && (
-                        <span className="text-[11px] text-muted">
-                          {formatDate(s.date_started)} →{" "}
+            {/* Historique des lectures : relectures archivées puis la lecture actuelle, dans l'ordre */}
+            {(() => {
+              const cur = activeBook!;
+              const reading = !done && cur.status === "reading";
+              const entries = [
+                ...readSessions.map((s) => ({ key: `s-${s.id}`, start: s.date_started, end: s.date_read as string | null, now: false, goodreads: false })),
+                ...((done && (cur.date_started || cur.date_read)) || (reading && readSessions.length > 0)
+                  ? [{ key: "cur", start: cur.date_started ?? null, end: done ? cur.date_read ?? null : null, now: reading, goodreads: cur.import_source === "goodreads" && readSessions.length === 0 }]
+                  : []),
+              ];
+              if (!entries.length || (entries.length === 1 && !done)) return null;
+              return (
+                <div className="flex flex-col gap-1.5">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Lectures</p>
+                  {entries.map((e, i) => (
+                    <div key={e.key} className="flex items-center gap-2 py-0.5">
+                      <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${e.now ? "border border-violet text-violet-deep" : "bg-violet text-cream"}`}>{i + 1}</span>
+                      <div className="min-w-0 flex-1">
+                        {e.start && <span className="text-[11px] text-muted">{formatDate(e.start)} →{" "}</span>}
+                        <span className="text-[11.5px] font-medium text-ink">
+                          {e.now ? "en cours" : e.end ? formatDate(e.end) : "Date inconnue"}
                         </span>
-                      )}
-                      <span className="text-[11.5px] font-medium text-ink">
-                        {formatDate(s.date_read)}
-                      </span>
-                      <span className="ml-1.5 rounded-md bg-violet-soft px-1.5 py-0.5 text-[9.5px] font-medium text-violet-deep">
-                        Relecture
-                      </span>
+                        {i > 0 && (
+                          <span className="ml-1.5 rounded-md bg-violet-soft px-1.5 py-0.5 text-[9.5px] font-medium text-violet-deep">Relecture</span>
+                        )}
+                        {e.goodreads && (
+                          <span className="ml-1.5 rounded-md bg-[#f4f0e8] dark:bg-card px-1.5 py-0.5 text-[9.5px] font-medium text-muted">Goodreads</span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              );
+            })()}
 
-            {/* Bouton Relire + formulaire inline */}
+            {/* Relire : maintenant (le livre repasse en cours) ou noter une relecture passée */}
             {isOwner && done && (
               <div>
                 {!addingRelecture ? (
                   <button
-                    onClick={() => setAddingRelecture(true)}
+                    onClick={() => { setAddingRelecture(true); setRelectureMode("choice"); }}
                     className="text-[12px] font-semibold text-violet-deep hover:underline"
                   >
                     ↺ Relire ce livre
                   </button>
+                ) : relectureMode === "choice" ? (
+                  <div className="flex flex-col gap-2.5 rounded-2xl border border-violet/20 bg-violet-soft p-3.5">
+                    <p className="text-[12.5px] font-semibold text-ink">Relire ce livre</p>
+                    <Button onClick={beginReread} disabled={startingReread} className="py-2.5 text-sm">
+                      {startingReread ? "…" : "Commencer une relecture maintenant"}
+                    </Button>
+                    <p className="-mt-1 text-[11px] leading-snug text-muted">
+                      Le livre repasse en cours à la page 0. Ta lecture précédente reste dans l&apos;historique, avec ta note et ta review.
+                    </p>
+                    <div className="flex gap-2">
+                      <Button variant="ghost" onClick={() => setRelectureMode("past")} className="flex-1 py-2 text-[12.5px]">
+                        Noter une relecture passée
+                      </Button>
+                      <Button variant="ghost" onClick={() => setAddingRelecture(false)} className="py-2 text-[12.5px]">
+                        Annuler
+                      </Button>
+                    </div>
+                  </div>
                 ) : (
                   <div className="flex flex-col gap-3 rounded-2xl border border-violet/20 bg-violet-soft p-3.5">
-                    <p className="text-[12.5px] font-semibold text-ink">Nouvelle période de lecture</p>
+                    <p className="text-[12.5px] font-semibold text-ink">Relecture déjà terminée</p>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <p className="mb-1 text-[10.5px] font-medium text-muted">Début (optionnel)</p>
@@ -1321,7 +1374,7 @@ export default function BookDetailPage() {
                           type="date"
                           value={relectureDraft.date_started}
                           onChange={(e) => setRelectureDraft({ ...relectureDraft, date_started: e.target.value })}
-                          className="w-full rounded-xl border border-line bg-input px-3 py-2 text-sm text-ink outline-none focus:border-violet"
+                          className="w-full rounded-xl border border-line bg-input px-3 py-2 text-base text-ink outline-none focus:border-violet md:text-sm"
                         />
                       </div>
                       <div>
@@ -1330,13 +1383,13 @@ export default function BookDetailPage() {
                           type="date"
                           value={relectureDraft.date_read}
                           onChange={(e) => setRelectureDraft({ ...relectureDraft, date_read: e.target.value })}
-                          className="w-full rounded-xl border border-line bg-input px-3 py-2 text-sm text-ink outline-none focus:border-violet"
+                          className="w-full rounded-xl border border-line bg-input px-3 py-2 text-base text-ink outline-none focus:border-violet md:text-sm"
                         />
                       </div>
                     </div>
                     <div className="flex gap-2">
-                      <Button variant="ghost" onClick={() => { setAddingRelecture(false); setRelectureDraft({ date_started: "", date_read: "" }); }} className="flex-1 py-2 text-sm">
-                        Annuler
+                      <Button variant="ghost" onClick={() => { setRelectureMode("choice"); setRelectureDraft({ date_started: "", date_read: "" }); }} className="flex-1 py-2 text-sm">
+                        ‹ Retour
                       </Button>
                       <Button onClick={addRelecture} disabled={savingRelecture || !relectureDraft.date_read} className="flex-1 py-2 text-sm">
                         {savingRelecture ? "…" : "Enregistrer"}
@@ -1428,7 +1481,7 @@ export default function BookDetailPage() {
       {/* Le club : qui a lu, qui lit, qui veut lire */}
       {clubSheet && (() => {
         const me: ReadonlyArray<MemberEntry> = activeBook && ((clubSheet === "completed" && isCompleted(activeBook)) || (clubSheet !== "completed" && activeBook.status === clubSheet))
-          ? [{ userId: userId ?? "", displayName: "Toi", avatarUrl: null, rating: activeBook.rating || null, review: null, status: activeBook.status, dateRead: activeBook.date_read ?? null, isFollowed: false, progress: activeBook.progress, pages: activeBook.pages }]
+          ? [{ userId: userId ?? "", displayName: "Toi", avatarUrl: null, rating: activeBook.rating || null, review: null, status: activeBook.status, dateRead: activeBook.date_read ?? null, isFollowed: false, progress: activeBook.progress, pages: activeBook.pages, reads: readSessions.length + (isCompleted(activeBook) ? 1 : 0), rereading: activeBook.status === "reading" && readSessions.length > 0 }]
           : [];
         const list = [...me, ...memberActivity.filter((m) => m.status === clubSheet)];
         const tabs = [

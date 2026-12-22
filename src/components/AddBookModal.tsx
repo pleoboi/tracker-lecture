@@ -6,6 +6,8 @@ import { canonicalBook } from "@/lib/canonicalBook";
 import { titleLike } from "@/lib/bookMatch";
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
+import { startReread } from "../lib/reread";
+import { useRouter } from "next/navigation";
 import { useAuth } from "../lib/auth-context";
 import { searchBooks, type BookSuggestion } from "../lib/googleBooks";
 import type { Book } from "../lib/types";
@@ -111,6 +113,21 @@ export default function AddBookModal({
   const [showCoverPicker, setShowCoverPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Livre déjà lu et déjà dans la bibliothèque : on propose de le relire plutôt que de bloquer
+  const [rereadId, setRereadId] = useState<number | null>(null);
+  const [rereading, setRereading] = useState(false);
+  const router = useRouter();
+  const doReread = async () => {
+    if (!user || rereadId == null || rereading) return;
+    setRereading(true);
+    const ok = await startReread(rereadId, user.id);
+    setRereading(false);
+    if (!ok) { setError("La relecture n'a pas pu être lancée. Réessaie."); return; }
+    const id = rereadId;
+    setRereadId(null);
+    onClose();
+    router.push(`/livre/${id}`);
+  };
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const [genreOpen, setGenreOpen] = useState(false);
   const [coverSuggestions, setCoverSuggestions] = useState<string[]>([]);
@@ -316,19 +333,27 @@ export default function AddBookModal({
     if (!user) return false;
     setSaving(true);
     setError(null);
+    setRereadId(null);
 
     const canon = await canonicalBook(b.title, b.author);
     b = { ...b, title: canon.title, author: canon.author ?? b.author };
 
     const { data: existing } = await supabase
       .from("books")
-      .select("id")
+      .select("id, status, progress, pages")
       .eq("user_id", user.id)
       .ilike("title", titleLike(b.title))
       .limit(1);
 
     if (existing && existing.length > 0) {
-      setError("Ce livre est déjà dans ta bibliothèque.");
+      const ex = existing[0] as { id: number; status: string; progress: number; pages: number };
+      const read = ex.status === "completed" || (ex.status !== "abandoned" && ex.pages > 0 && ex.progress >= ex.pages);
+      if (read) {
+        setError("Tu as déjà lu ce livre : il est dans ta bibliothèque.");
+        setRereadId(ex.id);
+      } else {
+        setError("Ce livre est déjà dans ta bibliothèque.");
+      }
       setSaving(false);
       return false;
     }
@@ -817,6 +842,11 @@ export default function AddBookModal({
             {step === 1 ? renderStatusFields(false, "status") : renderStatusFields(true, "details")}
 
             {error && <p className="text-xs font-medium text-danger">{error}</p>}
+            {rereadId != null && (
+              <button type="button" onClick={doReread} disabled={rereading} className="self-start rounded-xl bg-violet px-3.5 py-2 text-[12.5px] font-bold text-cream transition-transform active:scale-95 disabled:opacity-60">
+                {rereading ? "…" : "Le relire maintenant"}
+              </button>
+            )}
 
             <div className="flex gap-3">
               <Button variant="ghost" onClick={() => (step === 2 ? setStep(1) : setSelected(null))} className="flex-1">
@@ -1021,6 +1051,11 @@ export default function AddBookModal({
           {step === 3 && renderStatusFields(true, "details")}
 
           {error && <p className="text-xs font-medium text-danger">{error}</p>}
+            {rereadId != null && (
+              <button type="button" onClick={doReread} disabled={rereading} className="self-start rounded-xl bg-violet px-3.5 py-2 text-[12.5px] font-bold text-cream transition-transform active:scale-95 disabled:opacity-60">
+                {rereading ? "…" : "Le relire maintenant"}
+              </button>
+            )}
           <div className="flex gap-3">
             <Button variant="ghost" onClick={() => (step === 1 ? setManual(false) : setStep((step - 1) as 1 | 2))} className="flex-1">
               {step === 1 ? "‹ Recherche" : "‹ Retour"}
@@ -1197,6 +1232,11 @@ export default function AddBookModal({
         {scanning && <p className="text-xs font-medium text-muted">Recherche du livre scanné…</p>}
         {loading && <p className="text-xs font-medium text-muted">Recherche en cours…</p>}
         {error && <p className="text-xs font-medium text-danger">{error}</p>}
+            {rereadId != null && (
+              <button type="button" onClick={doReread} disabled={rereading} className="self-start rounded-xl bg-violet px-3.5 py-2 text-[12.5px] font-bold text-cream transition-transform active:scale-95 disabled:opacity-60">
+                {rereading ? "…" : "Le relire maintenant"}
+              </button>
+            )}
 
         <div className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
 
