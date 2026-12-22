@@ -84,7 +84,7 @@ export default function AdminDashboard() {
   const alerts = [
     { n: c.noGenre, label: "livres sans genre", href: "/admin/catalogue?tab=genre" },
     { n: c.noCover, label: "livres sans couverture", href: "/admin/catalogue?tab=cover" },
-    { n: data.feedbackOpen, label: "retours de membres", href: "/admin/moderation?tab=feedback" },
+    { n: data.feedbackOpen, label: "suggestions à traiter", href: "/admin/suggestions" },
   ].filter((x) => x.n > 0);
 
   return (

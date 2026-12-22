@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "../../../lib/supabase-server";
 import { adminSupabase } from "../../../lib/push.server";
 import { feedbackHtml, feedbackSubject } from "../../../lib/feedbackMail";
+import { notifyAdmin } from "../../../lib/adminNotify.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -65,6 +66,16 @@ export async function POST(req: NextRequest) {
   }
 
   const { error: dbError } = await adminSupabase.from("user_feedback").insert({ user_id: user.id, kind, message, page, user_agent: ua, images: stored });
+
+  // Alerte push sur Swena Admin dès qu'un retour est enregistré (le mail seul ne suffisait pas : il peut ne pas arriver)
+  if (!dbError) {
+    const KIND_PUSH: Record<string, string> = { bug: "Bug signalé", idee: "Nouvelle idée", retour: "Nouvel avis" };
+    await notifyAdmin({
+      title: `${KIND_PUSH[kind] ?? "Nouveau retour"} · ${name}`,
+      body: message.length > 110 ? message.slice(0, 110) + "…" : message,
+      url: "/admin/suggestions",
+    });
+  }
 
   // Mail vers la boîte perso (Resend). Sans clé configurée, le retour reste seulement en base.
   let emailed = false;

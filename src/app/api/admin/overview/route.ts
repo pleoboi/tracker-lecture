@@ -102,6 +102,6 @@ export async function GET(req: NextRequest) {
       noGenre: books.filter((b) => !b.genre?.trim()).length,
       noCover: books.filter((b) => !b.cover_url?.trim()).length,
     },
-    feedbackOpen: fb.filter((f) => !f.status || !["done", "closed", "resolved", "traite", "traité"].includes(f.status)).length,
+    feedbackOpen: fb.filter((f) => !f.status || !["done", "discarded", "closed", "resolved", "traite", "traité"].includes(f.status)).length,
   });
 }

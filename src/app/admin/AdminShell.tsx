@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { adminJson } from "../../lib/adminFetch";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "../../lib/auth-context";
@@ -12,6 +13,7 @@ const NAV: { href: string; label: string; icon: React.ReactNode }[] = [
   { href: "/admin", label: "Tableau de bord", icon: <path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 4v4h6V4z" /> },
   { href: "/admin/catalogue", label: "Catalogue", icon: <path d="M5 4h4v16H5zM10 4h4v16h-4zM15.5 5l3.5-1 3 15-3.5 1z" /> },
   { href: "/admin/moderation", label: "Modération", icon: <path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" /> },
+  { href: "/admin/suggestions", label: "Suggestions", icon: <path d="M4 5h16v11H9l-5 4zM8.5 9.5h7M8.5 12.5h4" /> },
   { href: "/admin/membres", label: "Membres", icon: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.5a3.5 3.5 0 010 7M18.5 14.8c1.8.7 2.8 2.4 3 5.2" /></> },
   { href: "/admin/outils", label: "Outils", icon: <path d="M14.7 6.3a4 4 0 015 5L12 19l-4 1 1-4 7.7-7.7M13 8l3 3" /> },
 ];
@@ -33,6 +35,20 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   }, []);
 
   const allowed = !!user?.email && !!ADMIN_EMAIL && user.email === ADMIN_EMAIL;
+
+  // Pastille : nombre de suggestions à traiter (mise à jour à chaque changement de page, au retour sur l'appli et après un traitement)
+  const [openSuggestions, setOpenSuggestions] = useState(0);
+  const refreshOpen = useCallback(() => {
+    adminJson<{ open: number }>("/api/admin/suggestions?count=1").then((d) => setOpenSuggestions(d.open)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!allowed) return;
+    refreshOpen();
+    window.addEventListener("focus", refreshOpen);
+    window.addEventListener("swena-admin:suggestions", refreshOpen);
+    return () => { window.removeEventListener("focus", refreshOpen); window.removeEventListener("swena-admin:suggestions", refreshOpen); };
+  }, [allowed, pathname, refreshOpen]);
+  const badge = (href: string) => (href === "/admin/suggestions" ? openSuggestions : 0);
 
   return (
     <div className="min-h-dvh bg-paper text-ink">
@@ -71,6 +87,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" className="h-4 w-4">{n.icon}</svg>
                 {n.label}
+                {badge(n.href) > 0 && <span className="ml-auto rounded-full bg-danger px-1.5 text-[10.5px] font-bold leading-[18px] text-white">{badge(n.href)}</span>}
               </Link>
             ))}
           </nav>
@@ -79,10 +96,13 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       )}
 
       {allowed && (
-        <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-paper/95 backdrop-blur md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+        <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line bg-paper/95 backdrop-blur md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] font-semibold ${isActive(pathname, n.href) ? "text-violet-deep" : "text-muted"}`}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" className="h-5 w-5">{n.icon}</svg>
+              <span className="relative">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" className="h-5 w-5">{n.icon}</svg>
+                {badge(n.href) > 0 && <span className="absolute -right-2 -top-1.5 rounded-full bg-danger px-1 text-[9px] font-bold leading-[14px] text-white">{badge(n.href)}</span>}
+              </span>
               {n.label === "Tableau de bord" ? "Accueil" : n.label}
             </Link>
           ))}

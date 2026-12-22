@@ -86,7 +86,7 @@ export default function AdminModeration() {
   };
 
   const loading = <div className="py-16 text-center text-sm text-muted">Chargement…</div>;
-  const openFb = feedback?.filter((f) => f.status !== "done") ?? [];
+  const openFb = feedback?.filter((f) => f.status !== "done" && f.status !== "discarded") ?? [];
 
   return (
     <div>
