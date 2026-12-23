@@ -9,6 +9,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { compressImage } from "../lib/image";
+import GifPicker from "./chat/GifPicker";
 
 const MAX_IMAGE_MB = 8;
 
@@ -91,6 +92,7 @@ export default function RichTextEditor({ value, onChange, placeholder, autoFocus
   const [uploading, setUploading] = useState(0);
   const [imgError, setImgError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [gifOpen, setGifOpen] = useState(false);
 
   // Insère les images à l'endroit du curseur (copier-coller) ou du dépôt (glisser-déposer)
   const insertFiles = (view: EditorView, files: File[], pos?: number) => {
@@ -263,6 +265,9 @@ export default function RichTextEditor({ value, onChange, placeholder, autoFocus
             <path d="M21 16l-5-5-8 9" />
           </svg>
         </ToolBtn>
+        <ToolBtn active={gifOpen} onClick={() => setGifOpen((v) => !v)} title="Ajouter un GIF ou un sticker">
+          <span style={{ fontSize: "10px", lineHeight: 1, fontWeight: 800, letterSpacing: "0.02em" }}>GIF</span>
+        </ToolBtn>
         <input
           ref={fileRef}
           type="file"
@@ -275,7 +280,7 @@ export default function RichTextEditor({ value, onChange, placeholder, autoFocus
             if (editor) insertFiles(editor.view, files);
           }}
         />
-        {compact && uploading === 0 && <span className="ml-1 text-[11px] text-muted">Photo ou GIF : colle-les directement</span>}
+        {compact && uploading === 0 && <span className="ml-1 text-[11px] text-muted">Photo ou GIF : colle-les ou choisis-en un</span>}
         {uploading > 0 && <span className="ml-auto text-[11px] font-semibold text-muted">Envoi de l&apos;image…</span>}
       </div>
       {imgError && <p className="px-3 pt-2 text-[12px] font-semibold text-danger">{imgError}</p>}
@@ -284,6 +289,14 @@ export default function RichTextEditor({ value, onChange, placeholder, autoFocus
       <div className={compact ? "px-3 pb-1 pt-2.5" : "px-3 py-2.5"}>
         <EditorContent editor={editor} />
       </div>
+      {gifOpen && (
+        <div className="order-last overflow-hidden rounded-b-xl">
+          <GifPicker
+            onClose={() => setGifOpen(false)}
+            onPick={(g) => { setGifOpen(false); editor.chain().focus().setImage({ src: g.url, alt: g.title }).run(); }}
+          />
+        </div>
+      )}
     </div>
   );
 }

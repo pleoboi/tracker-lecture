@@ -1,7 +1,7 @@
 "use client";
 
 import { TIER_META, type BadgeDef, type BadgeTier } from "../lib/badges";
-import { artFor, artUrl } from "../lib/badgeArt";
+import { artFor, artUrl, artThumbUrl } from "../lib/badgeArt";
 
 /**
  * Badge en marque-page d'art, coupe classique : une vraie œuvre du domaine public en bande sur du
@@ -78,7 +78,7 @@ export default function BookmarkBadge({ def, unlocked, progress, size = 56 }: {
           className="relative"
           style={{
             aspectRatio: "2 / 3.9",
-            backgroundImage: `url(${artUrl(art)})`,
+            backgroundImage: `url(${w <= 84 ? artThumbUrl(art) : artUrl(art)})`,
             backgroundSize: "cover",
             backgroundPosition: "center",
             borderRadius: 2,

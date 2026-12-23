@@ -9,6 +9,7 @@ import {
 } from "../lib/badges";
 import BookmarkBadge from "./BookmarkArt";
 import { artFor } from "../lib/badgeArt";
+import { championScope } from "../lib/championScope";
 
 // ── Gradients par (type, palier) [top, bottom] ───────────────────────────────
 const TYPE_GRADIENT: Record<BadgeType, [string, string][]> = {
@@ -377,6 +378,17 @@ function LeaderboardView({ currentUserId, limit }: { currentUserId?: string; lim
   const [entries, setEntries] = useState<
     { id: string; display_name: string; avatar_url: string | null; totalPoints: number; badgeCount: number }[]
   >([]);
+  const [scope, setScope] = useState<"all" | "friends">("all");
+  const [shown, setShown] = useState(limit ?? 5);
+  const [inScope, setInScope] = useState<((id: string) => boolean) | null>(null);
+
+  // Amis = abonnements réciproques (toi compris), comme sur le podium
+  useEffect(() => {
+    if (scope !== "friends" || !currentUserId) { setInScope(null); return; }
+    let alive = true;
+    championScope(currentUserId, true).then((f) => { if (alive) setInScope(() => f); });
+    return () => { alive = false; };
+  }, [scope, currentUserId]);
 
   useEffect(() => {
     const load = async () => {
@@ -403,59 +415,73 @@ function LeaderboardView({ currentUserId, limit }: { currentUserId?: string; lim
     load();
   }, []);
 
-  if (!entries.length) return <p className="py-4 text-center text-sm text-muted">Aucun classement disponible.</p>;
+  const list = scope === "friends" && inScope ? entries.filter((e) => inScope(e.id)) : entries;
+  const toggle = currentUserId ? (
+    <div className="mb-3 grid grid-cols-2 gap-1 rounded-full border border-line bg-card p-1">
+      {(["all", "friends"] as const).map((k) => (
+        <button key={k} type="button" onClick={() => { setScope(k); setShown(limit ?? 5); }} className={`rounded-full py-1.5 text-[12.5px] font-semibold transition-colors ${scope === k ? "bg-violet text-cream" : "text-muted hover:text-ink"}`}>
+          {k === "all" ? "Tout le monde" : "Mes amis"}
+        </button>
+      ))}
+    </div>
+  ) : null;
 
-  const visible = limit ? entries.slice(0, limit) : entries;
+  if (!entries.length) return <p className="py-4 text-center text-sm text-muted">Aucun classement disponible.</p>;
+  if (scope === "friends" && !inScope) return <div>{toggle}<p className="py-4 text-center text-sm text-muted">Chargement…</p></div>;
+
+  const visible = list.slice(0, shown);
 
   // Find current user rank even if outside visible limit
-  const myRank = currentUserId ? entries.findIndex((e) => e.id === currentUserId) : -1;
-  const myEntry = myRank >= 0 ? entries[myRank] : null;
-  const myAbsent = limit && myRank >= limit && myEntry;
+  const myRank = currentUserId ? list.findIndex((e) => e.id === currentUserId) : -1;
+  const myEntry = myRank >= 0 ? list[myRank] : null;
+  const myAbsent = myRank >= shown && myEntry;
 
-  const rankIcon = (r: number) => {
-    if (r === 1) return <span className="text-[#d4a017] text-base leading-none">★</span>;
-    if (r === 2) return <span className="text-[#8a9ab5] text-base leading-none">★</span>;
-    if (r === 3) return <span className="text-[#c97d41] text-base leading-none">★</span>;
-    return <span className="text-[12px] font-bold text-muted">{r}</span>;
-  };
+  const Avatar = ({ e, size }: { e: typeof entries[0]; size: number }) => (
+    e.avatar_url
+      // eslint-disable-next-line @next/next/no-img-element
+      ? <img src={e.avatar_url} alt={e.display_name} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />
+      : <span className="flex shrink-0 items-center justify-center rounded-full bg-violet font-serif font-bold text-cream" style={{ width: size, height: size, fontSize: size * 0.4 }}>{e.display_name[0]?.toUpperCase()}</span>
+  );
 
-  const Row = ({ e, rank }: { e: typeof entries[0]; rank: number }) => {
+  const Line = ({ e, rank }: { e: typeof entries[0]; rank: number }) => {
     const isMe = e.id === currentUserId;
     return (
-      <div className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 border ${
-        isMe ? "bg-violet-soft border-violet/30" : "bg-card border-line"
-      }`}>
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center">{rankIcon(rank)}</span>
-        {e.avatar_url
-          // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={e.avatar_url} alt={e.display_name} className="h-7 w-7 shrink-0 rounded-full object-cover" />
-          : <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet font-serif text-[11px] font-bold text-cream">
-              {e.display_name[0]?.toUpperCase()}
-            </span>
-        }
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[12.5px] font-semibold text-ink">
-            {e.display_name}{isMe && <span className="ml-1.5 text-[10px] font-normal text-violet-deep">(toi)</span>}
-          </p>
-          <p className="text-[10px] text-muted">{e.badgeCount} marque-page{e.badgeCount !== 1 ? "s" : ""}</p>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="font-serif text-[15px] font-black text-ink">{e.totalPoints.toLocaleString("fr-FR")}</p>
-          <p className="text-[8.5px] font-medium uppercase tracking-widest text-muted">pts</p>
-        </div>
-      </div>
+      <li className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${isMe ? "bg-violet-soft" : ""}`}>
+        <span className={`w-6 shrink-0 text-center font-serif text-[15px] font-black ${rank <= 3 ? "text-violet-deep" : "text-muted"}`}>{rank}</span>
+        <Avatar e={e} size={34} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14px] font-semibold text-ink">{e.display_name}{isMe && <span className="ml-1.5 text-[11px] font-medium text-violet-deep">toi</span>}</span>
+          <span className="block text-[11px] text-muted">{e.badgeCount} badge{e.badgeCount !== 1 ? "s" : ""}</span>
+        </span>
+        <span className="shrink-0 text-right">
+          <span className="block font-serif text-[16px] font-black leading-tight text-ink">{e.totalPoints.toLocaleString("fr-FR")}</span>
+          <span className="block text-[10px] uppercase tracking-[0.14em] text-muted">pts</span>
+        </span>
+      </li>
     );
   };
 
+  const hasMore = visible.length < list.length;
   return (
-    <div className="flex flex-col gap-2">
-      {visible.map((e, i) => <Row key={e.id} e={e} rank={i + 1} />)}
-      {myAbsent && (
-        <>
-          <div className="flex items-center gap-2 px-2"><div className="flex-1 border-t border-dashed border-line" /><span className="text-[10px] text-muted">···</span><div className="flex-1 border-t border-dashed border-line" /></div>
-          <Row e={myEntry} rank={myRank + 1} />
-        </>
+    <div>
+    {toggle}
+    <div className="rounded-3xl border border-line bg-card p-2">
+      {list.length <= 1 && scope === "friends" && <p className="px-3 py-3 text-center text-[12.5px] text-muted">Tu n&apos;as pas encore d&apos;ami (abonnement réciproque).</p>}
+      <ul className="flex flex-col">
+        {visible.map((e, i) => <Line key={e.id} e={e} rank={i + 1} />)}
+        {myAbsent && myEntry && (
+          <>
+            <li aria-hidden className="px-3 py-1 text-center text-[11px] tracking-[0.3em] text-muted">···</li>
+            <Line e={myEntry} rank={myRank + 1} />
+          </>
+        )}
+      </ul>
+      {hasMore && (
+        <button type="button" onClick={() => setShown((n) => n + 5)} className="mt-1 w-full rounded-xl py-2.5 text-[13px] font-semibold text-violet-deep transition-colors hover:bg-violet-soft">
+          Voir plus
+        </button>
       )}
+    </div>
     </div>
   );
 }
@@ -478,6 +504,17 @@ const TYPE_ORDER: BadgeType[] = [
   "monthly_books", "monthly", "monthly_goal", "champion_month",
 ];
 
+/** Squelette affiché le temps du premier chargement (pas de page blanche). */
+function BadgesSkeleton() {
+  return (
+    <div className="flex animate-pulse flex-col gap-7" aria-busy="true" aria-label="Chargement des badges">
+      <div className="h-[230px] rounded-3xl bg-card" />
+      <div className="flex gap-4 overflow-hidden">{[0, 1, 2, 3].map((i) => <div key={i} className="h-[190px] w-[96px] shrink-0 rounded-xl bg-card" />)}</div>
+      <div className="flex flex-col gap-2.5">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="h-[58px] rounded-2xl bg-card" />)}</div>
+    </div>
+  );
+}
+
 export function BadgesHub({ memberId, currentUserId, onClose, embedded }: {
   memberId: string; currentUserId?: string;
   // Utilisé en overlay plein écran (modale, avec son propre bouton retour) —
@@ -499,6 +536,7 @@ export function BadgesHub({ memberId, currentUserId, onClose, embedded }: {
   const [sprintBonus,     setSprintBonus]     = useState(0);
   const [challengeBonus,  setChallengeBonus]  = useState(0);
   const [quizBonus,       setQuizBonus]       = useState(0);
+  const [openTypes,      setOpenTypes]      = useState<Set<BadgeType>>(new Set());
 
   useEffect(() => {
     if (embedded) return; // page normale : pas de verrouillage du scroll du body
@@ -521,28 +559,15 @@ export function BadgesHub({ memberId, currentUserId, onClose, embedded }: {
   }, [loading, embedded]);
 
   useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      let newlyAwarded: BadgeDef[] = [];
-      const res = await fetch("/api/badges/check", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: memberId }),
-      }).catch(() => null);
-      if (res?.ok && currentUserId === memberId) {
-        const data = await res.json();
-        newlyAwarded = ((data.awarded ?? []) as { id: string }[])
-          .map((a) => BADGE_DEFS.find((d) => d.id === a.id))
-          .filter((d): d is BadgeDef => d !== undefined);
-      }
-
+    let alive = true;
+    const fetchAll = async () => {
       const [profileRes, ubRes, computedStats] = await Promise.all([
         supabase.from("user_profiles").select("display_name, avatar_url, sprint_eclair_count, sprint_bonus_points, challenge_bonus_points, quiz_bonus_points").eq("id", memberId).single(),
         supabase.from("user_badges").select("badge_id, unlocked_at").eq("user_id", memberId)
           .order("unlocked_at", { ascending: false }),
         fetchBadgeStats(memberId),
       ]);
-
+      if (!alive) return;
       const prof = profileRes.data as { display_name: string; avatar_url: string | null; sprint_eclair_count?: number; sprint_bonus_points?: number; challenge_bonus_points?: number; quiz_bonus_points?: number } | null;
       setProfile(prof);
       setSprintCount(prof?.sprint_eclair_count ?? 0);
@@ -551,22 +576,41 @@ export function BadgesHub({ memberId, currentUserId, onClose, embedded }: {
       setQuizBonus(prof?.quiz_bonus_points ?? 0);
       setUnlocked((ubRes.data ?? []) as { badge_id: string; unlocked_at: string }[]);
       setStats(computedStats);
-      setAwardQueue(newlyAwarded);
-      setLoading(false);
     };
-    load();
+    const load = async () => {
+      setLoading(true);
+      // 1. On affiche tout de suite ce qui est déjà en base...
+      await fetchAll();
+      if (!alive) return;
+      setLoading(false);
+      // 2. ... puis on vérifie en arrière-plan s'il y a de nouveaux badges (c'est le plus long)
+      const res = await fetch("/api/badges/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: memberId }),
+      }).catch(() => null);
+      if (!alive || !res?.ok) return;
+      const data = await res.json().catch(() => null);
+      const awarded = ((data?.awarded ?? []) as { id: string }[])
+        .map((a) => BADGE_DEFS.find((d) => d.id === a.id))
+        .filter((d): d is BadgeDef => d !== undefined);
+      if (awarded.length) {
+        await fetchAll();
+        if (alive && currentUserId === memberId) setAwardQueue(awarded);
+      }
+    };
+    void load();
+    return () => { alive = false; };
   }, [memberId, currentUserId]);
 
   const unlockedSet = new Set(unlocked.map((u) => u.badge_id));
   const totalPoints = getTotalPoints(unlockedSet) + sprintBonus + challengeBonus + quizBonus;
   const lvl         = getLevelProgress(totalPoints);
 
-  // ── Grille dédupliquée : une seule carte par famille, palier le plus haut en couleur ──
+  // ── Familles de badges : une carte par famille (palier le plus haut obtenu, ou le premier à gagner) ──
   const now = new Date();
   const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
-  // Regroupe les defs par famille (même name+type → une famille)
-  // Exception : badges mensuels → chacun est sa propre famille
   const familyMap = new Map<string, BadgeDef[]>();
   for (const def of BADGE_DEFS) {
     const isMonthly = def.type === "monthly" || def.type === "monthly_books" || def.type === "monthly_goal" || def.type === "champion_month";
@@ -580,41 +624,49 @@ export function BadgesHub({ memberId, currentUserId, onClose, embedded }: {
     familyMap.set(key, arr);
   }
 
-  type GridItem = { def: BadgeDef; isUnlocked: boolean; unlockedAt?: string };
-  const gridItems: GridItem[] = [];
-  for (const [, tiers] of familyMap) {
-    const sorted = [...tiers].sort((a, b) => a.tier - b.tier);
-    let bestIdx = -1;
-    for (let i = sorted.length - 1; i >= 0; i--) {
-      if (unlockedSet.has(sorted[i].id)) { bestIdx = i; break; }
+  type Family = {
+    key: string; type: BadgeType; tiers: BadgeDef[];
+    shown: BadgeDef; isUnlocked: boolean; unlockedAt?: string;
+    next: BadgeDef | null; progress: number; statVal: number; complete: boolean; got: number;
+  };
+  const families: Family[] = [];
+  for (const [key, list] of familyMap) {
+    const tiers = [...list].sort((x, y) => x.tier - y.tier);
+    let best = -1;
+    for (let i = tiers.length - 1; i >= 0; i--) if (unlockedSet.has(tiers[i].id)) { best = i; break; }
+    const next = best + 1 < tiers.length ? tiers[best + 1] : null;
+    const shown = best >= 0 ? tiers[best] : tiers[0];
+    let statVal = -1;
+    let progress = 0;
+    if (next && stats) {
+      statVal = getStatValue(next, stats);
+      if (statVal >= 0) progress = Math.min(1, statVal / next.targetValue);
     }
-    if (bestIdx >= 0) {
-      // Affiche seulement le palier le plus élevé obtenu (en couleur)
-      const best = sorted[bestIdx];
-      gridItems.push({ def: best, isUnlocked: true, unlockedAt: unlocked.find((u) => u.badge_id === best.id)?.unlocked_at });
-      // + tous les paliers encore verrouillés au-dessus
-      for (let i = bestIdx + 1; i < sorted.length; i++) {
-        gridItems.push({ def: sorted[i], isUnlocked: false });
-      }
-    } else {
-      // Rien débloqué : affiche tous les paliers verrouillés
-      for (const def of sorted) {
-        gridItems.push({ def, isUnlocked: false });
-      }
-    }
+    families.push({
+      key, type: tiers[0].type, tiers, shown, isUnlocked: best >= 0,
+      unlockedAt: best >= 0 ? unlocked.find((u) => u.badge_id === shown.id)?.unlocked_at : undefined,
+      next, progress, statVal, complete: !next, got: tiers.filter((d) => unlockedSet.has(d.id)).length,
+    });
   }
 
-  // Regroupe par type pour l'affichage
-  const byType = new Map<BadgeType, GridItem[]>();
-  for (const item of gridItems) {
-    const arr = byType.get(item.def.type) ?? [];
-    arr.push(item);
-    byType.set(item.def.type, arr);
+  const byType = new Map<BadgeType, Family[]>();
+  for (const f of families) {
+    const arr = byType.get(f.type) ?? [];
+    arr.push(f);
+    byType.set(f.type, arr);
   }
 
-  // Stats collection
-  const totalFamilies = familyMap.size;
-  const unlockedFamilies = [...familyMap.values()].filter((tiers) => tiers.some((d) => unlockedSet.has(d.id))).length;
+  // Derniers badges obtenus (tous paliers confondus), et ceux qu'on est le plus près de décrocher
+  const recent = unlocked.slice(0, 8)
+    .map((u) => ({ def: BADGE_DEFS.find((d) => d.id === u.badge_id), at: u.unlocked_at }))
+    .filter((r): r is { def: BadgeDef; at: string } => !!r.def);
+  const almost = families
+    .filter((f) => f.next && f.statVal >= 0 && f.progress > 0 && f.progress < 1)
+    .sort((x, y) => y.progress - x.progress)
+    .slice(0, 8);
+
+  const totalFamilies = families.length;
+  const unlockedFamilies = families.filter((f) => f.isUnlocked).length;
   const collectionPct = totalFamilies > 0 ? Math.round((unlockedFamilies / totalFamilies) * 100) : 0;
 
   const wrapperClass = embedded ? "flex flex-col" : "fixed inset-0 z-[80] flex flex-col bg-paper";
@@ -642,154 +694,149 @@ export function BadgesHub({ memberId, currentUserId, onClose, embedded }: {
       )}
 
       {loading ? (
-        <div className="flex flex-1 items-center justify-center py-16">
-          <p className="text-sm text-muted">Chargement…</p>
-        </div>
+        <BadgesSkeleton />
       ) : (
-        <div ref={embedded ? undefined : scrollRef} className={contentClass}>
+        <div ref={embedded ? undefined : scrollRef} className={`${contentClass} gap-7 ${embedded ? "" : "px-5 pt-4"}`}>
 
-          {/* ── Section 1 : Tableau de bord ── */}
-          <div className="border-b border-line px-5 py-4">
+          {/* ── En-tête : niveau, prestige, collection ── */}
+          <section className="rounded-3xl border border-line bg-card p-5">
             <div className="flex items-center gap-4">
-              {/* Avatar + niveau */}
               <div className="relative shrink-0">
                 {profile?.avatar_url
                   // eslint-disable-next-line @next/next/no-img-element
-                  ? <img src={profile.avatar_url} alt={profile.display_name ?? ""}
-                      className="h-14 w-14 rounded-full object-cover ring-2 ring-violet/30" />
-                  : <span className="flex h-14 w-14 items-center justify-center rounded-full bg-violet
-                      font-serif text-xl font-bold text-cream ring-2 ring-violet/30">
-                      {profile?.display_name?.[0]?.toUpperCase()}
-                    </span>
-                }
-                <span className="absolute -bottom-1 -right-1 flex h-[22px] w-[22px] items-center justify-center
-                  rounded-full bg-violet font-mono text-[11px] font-black text-cream ring-2 ring-paper">
-                  {lvl.level}
-                </span>
+                  ? <img src={profile.avatar_url} alt={profile.display_name ?? ""} className="h-16 w-16 rounded-full object-cover ring-2 ring-violet/30" />
+                  : <span className="flex h-16 w-16 items-center justify-center rounded-full bg-violet font-serif text-2xl font-bold text-cream ring-2 ring-violet/30">{profile?.display_name?.[0]?.toUpperCase()}</span>}
+                <span className="absolute -bottom-1 -right-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-violet px-1 font-mono text-[11px] font-black text-cream ring-2 ring-card">{lvl.level}</span>
               </div>
-
-              {/* Progression XP */}
               <div className="min-w-0 flex-1">
-                <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                  <p className="truncate text-[13px] font-semibold text-ink">{profile?.display_name}</p>
-                  <span className="shrink-0 rounded-full bg-violet-soft px-2 py-0.5 text-[9.5px] font-bold text-violet-deep">
-                    {lvl.title}
-                  </span>
-                </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-input">
-                  <div className="h-full rounded-full bg-gradient-to-r from-violet to-violet-deep transition-all duration-700"
-                    style={{ width: `${lvl.pct}%` }} />
-                </div>
-                <p className="mt-0.5 text-[10px] text-muted">
-                  {lvl.toNext > 0
-                    ? <>{lvl.toNext} pts avant <span className="font-semibold text-ink">{lvl.nextTitle}</span></>
-                    : <span className="font-semibold text-violet-deep">Niveau maximum</span>
-                  }
-                </p>
+                <p className="truncate font-serif text-[18px] font-bold leading-tight text-ink">{profile?.display_name}</p>
+                <p className="text-[12px] font-semibold text-violet-deep">{lvl.title}</p>
               </div>
-
-              {/* Score de prestige */}
               <div className="shrink-0 text-right">
-                <p className="font-serif text-[22px] font-black leading-none text-ink">{totalPoints.toLocaleString("fr-FR")}</p>
-                <p className="text-[8.5px] font-semibold uppercase tracking-widest text-muted">prestige</p>
+                <p className="font-serif text-[28px] font-black leading-none text-ink">{totalPoints.toLocaleString("fr-FR")}</p>
+                <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">prestige</p>
               </div>
             </div>
-
-            {/* Barre de complétion collection */}
-            <div className="mt-3 rounded-2xl border border-line bg-card px-4 py-3">
-              <div className="mb-1.5 flex items-center justify-between">
-                <p className="text-[11px] font-semibold text-ink">Collection</p>
-                <p className="text-[11px] font-bold text-violet-deep">{unlockedFamilies} / {totalFamilies}</p>
-              </div>
+            <div className="mt-4">
               <div className="h-2 overflow-hidden rounded-full bg-input">
-                <div className="h-full rounded-full bg-gradient-to-r from-violet-soft to-violet transition-all duration-700"
-                  style={{ width: `${collectionPct}%` }} />
+                <div className="h-full rounded-full bg-gradient-to-r from-violet to-violet-deep transition-[width] duration-700" style={{ width: `${lvl.pct}%` }} />
               </div>
-              <p className="mt-1 text-[9.5px] text-muted">{collectionPct}% de la collection débloquée</p>
+              <p className="mt-1.5 text-[11.5px] text-muted">
+                {lvl.toNext > 0 ? <>{lvl.toNext} pts avant <span className="font-semibold text-ink">{lvl.nextTitle}</span></> : <span className="font-semibold text-violet-deep">Niveau maximum</span>}
+              </p>
             </div>
-          </div>
+            <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
+              <div className="min-w-0 flex-1">
+                <p className="text-[12px] font-semibold text-ink">Collection · <span className="text-violet-deep">{unlockedFamilies} / {totalFamilies}</span></p>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-input">
+                  <div className="h-full rounded-full bg-violet transition-[width] duration-700" style={{ width: `${collectionPct}%` }} />
+                </div>
+              </div>
+              <p className="shrink-0 font-serif text-[20px] font-black text-ink">{collectionPct}%</p>
+            </div>
+          </section>
 
-          {/* ── Section 2 : Classement du club ── */}
-          <div className="border-b border-line px-5 py-4">
-            <p className="mb-3 text-[10.5px] font-semibold uppercase tracking-wider text-muted">Classement du club</p>
+          {/* ── Classement ── */}
+          <section className="">
+            <h2 className="mb-3 font-serif text-[17px] font-bold text-ink">Classement</h2>
             <LeaderboardView currentUserId={currentUserId} limit={5} />
-          </div>
+          </section>
 
-          {/* ── Section 3 : Grille des marque-pages ── */}
-          <div className="px-4 pt-4">
-            <p className="mb-4 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
-              Ma collection
-            </p>
-            <p className="mb-3 text-[9.5px] text-muted">
-              Progression calculée depuis le 20 juin 2026.
-            </p>
+          {/* ── Derniers badges obtenus ── */}
+          {recent.length > 0 && (
+            <section>
+              <h2 className="mb-3 font-serif text-[17px] font-bold text-ink">Derniers badges</h2>
+              <div className="-mx-5 flex snap-x gap-4 overflow-x-auto px-5 pb-1 no-scrollbar">
+                {recent.map(({ def, at }) => (
+                  <button key={def.id} type="button" onClick={() => setSelected(def)} className="flex w-[96px] shrink-0 snap-start flex-col items-center gap-2 text-center transition-transform active:scale-95">
+                    <BookmarkBadge def={def} unlocked size={150} />
+                    <span className="line-clamp-2 text-[11.5px] font-semibold leading-tight text-ink">{def.name}</span>
+                    <span className="text-[10.5px] text-muted">{new Date(at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
-            <div className="flex flex-col gap-6">
+          {/* ── Presque là ── */}
+          {almost.length > 0 && (
+            <section>
+              <h2 className="mb-3 font-serif text-[17px] font-bold text-ink">Presque là</h2>
+              <div className="-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-1 no-scrollbar">
+                {almost.map((f) => (
+                  <button key={f.key} type="button" onClick={() => setSelected(f.next!)} className="flex w-[210px] shrink-0 snap-start items-center gap-3 rounded-2xl border border-line bg-card p-3 text-left transition-transform active:scale-[0.98]">
+                    <BookmarkBadge def={f.next!} unlocked={false} progress={f.progress} size={96} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-semibold text-ink">{f.next!.name}</span>
+                      <span className="block text-[11px] text-muted">{TIER_META[f.next!.tier as BadgeTier].label}</span>
+                      <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-input">
+                        <span className="block h-full rounded-full bg-violet" style={{ width: `${Math.round(f.progress * 100)}%` }} />
+                      </span>
+                      <span className="mt-1 block text-[11px] font-semibold text-violet-deep">{f.statVal.toLocaleString("fr-FR")} / {f.next!.targetValue.toLocaleString("fr-FR")}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* ── Collection, par catégorie ── */}
+          <section>
+            <div className="mb-3 flex items-end justify-between gap-3">
+              <h2 className="font-serif text-[17px] font-bold text-ink">Collection</h2>
+              <p className="text-[11px] text-muted">Progression depuis le 20 juin 2026</p>
+            </div>
+            <div className="flex flex-col gap-2.5">
               {TYPE_ORDER.map((type) => {
-                const items = byType.get(type);
-                if (!items?.length) return null;
+                const list = byType.get(type);
+                if (!list?.length) return null;
+                const got = list.filter((f) => f.isUnlocked).length;
+                const open = openTypes.has(type);
                 return (
-                  <div key={type}>
-                    <p className="mb-2.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
-                      {TYPE_LABEL[type]}
-                    </p>
-                    <div className="grid grid-cols-3 gap-3">
-                      {items.map(({ def, isUnlocked, unlockedAt: ubAt }) => {
-                        const isSprintEclair = def.id === "sprint-eclair";
-                        const cumulCount = isSprintEclair ? sprintCount : 0;
-                        const statVal = stats && !isUnlocked ? getStatValue(def, stats) : -1;
-                        const isNumeric = statVal >= 0;
-                        const pct = isNumeric ? Math.min(100, (statVal / def.targetValue) * 100) : 0;
-
-                        return (
-                          <button key={def.id} onClick={() => setSelected(def)}
-                            className="group flex flex-col items-center gap-1 focus:outline-none">
-                            <div className={`relative transition-transform group-hover:scale-105 ${!isUnlocked ? "opacity-30 grayscale" : ""}`}>
-                              <BookmarkBadge def={def} unlocked={isUnlocked} unlockedAt={ubAt} size={72} />
-                              {!isUnlocked && (
-                                <div className="absolute inset-0 flex items-end justify-center pb-3">
-                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="h-4 w-4 text-ink">
-                                    <rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                                  </svg>
-                                </div>
-                              )}
-                              {isUnlocked && cumulCount > 1 && (
-                                <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center
-                                  rounded-full bg-amber-500 font-mono text-[9px] font-black text-white ring-2 ring-paper">
-                                  {cumulCount}
+                  <div key={type} className="overflow-hidden rounded-2xl border border-line bg-card">
+                    <button type="button" aria-expanded={open} onClick={() => setOpenTypes((cur) => { const n = new Set(cur); if (n.has(type)) n.delete(type); else n.add(type); return n; })}
+                      className="flex w-full items-center gap-3 px-4 py-3.5 text-left">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[14px] font-semibold text-ink">{TYPE_LABEL[type]}</span>
+                        <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-input">
+                          <span className="block h-full rounded-full bg-violet" style={{ width: `${Math.round((got / list.length) * 100)}%` }} />
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-[12px] font-semibold text-muted">{got} / {list.length}</span>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`h-4 w-4 shrink-0 text-muted transition-transform duration-[200ms] ${open ? "rotate-180" : ""}`} aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                    </button>
+                    {open && (
+                      <div className="grid grid-cols-3 gap-x-2 gap-y-5 border-t border-line px-3 pb-5 pt-4">
+                        {list.map((f) => {
+                          const cumul = f.shown.id === "sprint-eclair" ? sprintCount : 0;
+                          return (
+                            <button key={f.key} type="button" onClick={() => setSelected(f.shown)} className="flex flex-col items-center gap-1.5 text-center transition-transform active:scale-95">
+                              <div className="relative">
+                                <BookmarkBadge def={f.shown} unlocked={f.isUnlocked} progress={f.isUnlocked ? undefined : f.progress} size={110} />
+                                {f.isUnlocked && cumul > 1 && (
+                                  <span className="absolute -right-1 top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-violet px-1 font-mono text-[10px] font-black text-cream ring-2 ring-card">{cumul}</span>
+                                )}
+                              </div>
+                              <span className="line-clamp-2 text-[11.5px] font-semibold leading-tight text-ink">{f.shown.name}</span>
+                              {f.tiers.length > 1 && (
+                                <span className="flex gap-1" aria-label={`${f.got} palier${f.got > 1 ? "s" : ""} sur ${f.tiers.length}`}>
+                                  {f.tiers.map((d, i) => <span key={i} className={`h-1.5 w-1.5 rounded-full ${unlockedSet.has(d.id) ? "bg-violet" : "bg-line"}`} />)}
                                 </span>
                               )}
-                            </div>
-                            <p className="text-center text-[10px] font-semibold leading-tight text-ink">
-                              {def.name}{isUnlocked && cumulCount > 1 ? ` × ${cumulCount}` : ""}
-                            </p>
-                            {isUnlocked ? (
-                              <p className={`text-[9px] font-bold ${TIER_META[def.tier as BadgeTier].textClass}`}>
-                                {TIER_META[def.tier as BadgeTier].label}
-                              </p>
-                            ) : isNumeric ? (
-                              <div className="w-full px-0.5">
-                                <div className="h-[3px] overflow-hidden rounded-full bg-line">
-                                  <div className="h-full rounded-full bg-violet/60" style={{ width: `${pct}%` }} />
-                                </div>
-                                <p className="mt-0.5 text-center text-[8.5px] text-muted">
-                                  {statVal.toLocaleString("fr-FR")} / {def.targetValue.toLocaleString("fr-FR")}
-                                </p>
-                              </div>
-                            ) : (
-                              <p className="line-clamp-2 text-center text-[8.5px] leading-tight text-muted px-0.5">
-                                {def.description}
-                              </p>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
+                              <span className="text-[10.5px] leading-tight text-muted">
+                                {f.complete ? "Complet" : f.statVal >= 0 ? `${f.statVal.toLocaleString("fr-FR")} / ${f.next!.targetValue.toLocaleString("fr-FR")}` : f.isUnlocked ? TIER_META[f.shown.tier as BadgeTier].label : "À débloquer"}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
-          </div>
+          </section>
+
         </div>
       )}
 

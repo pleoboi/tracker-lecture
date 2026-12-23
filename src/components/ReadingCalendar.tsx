@@ -7,7 +7,7 @@ import type { Book } from "../lib/types";
 import { localISO } from "../lib/books";
 import { Cover } from "./ui";
 
-type LogLite = { date: string; book_id: number };
+type LogLite = { date: string; book_id: number; pages_read?: number | null };
 
 const MONTHS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
 const DAYS = ["L", "M", "M", "J", "V", "S", "D"];
@@ -47,6 +47,13 @@ export default function ReadingCalendar({ open, onClose, logs, books }: { open: 
     return map;
   }, [logs, books]);
 
+  // Pages lues, par jour et par livre
+  const pagesByDayBook = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of logs) m.set(`${l.date}|${l.book_id}`, (m.get(`${l.date}|${l.book_id}`) ?? 0) + (l.pages_read ?? 0));
+    return m;
+  }, [logs]);
+
   if (!open || typeof document === "undefined") return null;
 
   const first = new Date(cursor.y, cursor.m, 1);
@@ -72,6 +79,7 @@ export default function ReadingCalendar({ open, onClose, logs, books }: { open: 
   };
   const isCurrent = cursor.y === Number(today.slice(0, 4)) && cursor.m === Number(today.slice(5, 7)) - 1;
   const sel = selected && selected.startsWith(prefix) && byDay.has(selected) ? ordered(selected)[0] : null;
+  const selPages = sel && selected ? pagesByDayBook.get(`${selected}|${sel.id}`) ?? 0 : 0;
 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex justify-center bg-paper">
@@ -140,6 +148,7 @@ export default function ReadingCalendar({ open, onClose, logs, books }: { open: 
             <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-card px-3.5 py-2.5">
               <div className="min-w-0">
                 <p className="truncate text-[13px] font-semibold text-ink">{sel.title}</p>
+                {selPages > 0 && <p className="text-[12px] font-semibold text-violet-deep">{selPages.toLocaleString("fr-FR")} page{selPages > 1 ? "s" : ""} lue{selPages > 1 ? "s" : ""} ce jour-là</p>}
                 <p className="text-[11px] text-muted">
                   {new Date(selected + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
                   {(byDay.get(selected)?.length ?? 0) > 1 ? " · touche pour voir l'autre livre" : ""}

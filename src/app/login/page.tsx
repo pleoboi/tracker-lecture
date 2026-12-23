@@ -95,6 +95,12 @@ function LoginForm() {
               placeholder="••••••••"
               className="rounded-xl border border-line bg-paper px-3.5 py-3 text-sm text-ink outline-none placeholder:text-muted focus:border-violet"
             />
+            <Link
+              href={`/mot-de-passe-oublie${email ? `?email=${encodeURIComponent(email)}` : ""}`}
+              className="self-end text-[12.5px] font-semibold text-violet-deep underline decoration-violet/40 underline-offset-2"
+            >
+              Mot de passe oublié ?
+            </Link>
           </div>
 
           {error && (

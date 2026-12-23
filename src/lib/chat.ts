@@ -17,21 +17,27 @@ export const MAX_MESSAGE = 1000;
 // (« ⟦livre:12⟧Je te recommande… », « ⟦photo:chemin⟧légende ») pour ne pas toucher à la base.
 const TAG = /^⟦(livre|manga):(\d+)⟧/;
 const PHOTO_TAG = /^⟦photo:([0-9a-f-]{36}\/[0-9]+-[0-9a-f]+\.jpg)⟧/;
+/** GIF ou sticker : adresse Giphy (https://mediaN.giphy.com/…). */
+const GIF_TAG = /^⟦gif:(https:\/\/media\d*\.giphy\.com\/[^\s⟦⟧]+)⟧/;
+export const gifMessage = (url: string) => `⟦gif:${url}⟧`;
 export const bookMessage = (bookId: number, text: string) => `⟦livre:${bookId}⟧${text}`;
 export const mangaMessage = (mangaId: number, text: string) => `⟦manga:${mangaId}⟧${text}`;
 export const photoMessage = (path: string, text = "") => `⟦photo:${path}⟧${text}`;
-export function parseMessage(body: string): { bookId: number | null; mangaId: number | null; photo: string | null; text: string } {
+export function parseMessage(body: string): { bookId: number | null; mangaId: number | null; photo: string | null; gif: string | null; text: string } {
+  const g = body.match(GIF_TAG);
+  if (g) return { bookId: null, mangaId: null, photo: null, gif: g[1], text: body.slice(g[0].length) };
   const p = body.match(PHOTO_TAG);
-  if (p) return { bookId: null, mangaId: null, photo: p[1], text: body.slice(p[0].length) };
+  if (p) return { bookId: null, mangaId: null, photo: p[1], gif: null, text: body.slice(p[0].length) };
   const m = body.match(TAG);
-  if (!m) return { bookId: null, mangaId: null, photo: null, text: body };
+  if (!m) return { bookId: null, mangaId: null, photo: null, gif: null, text: body };
   const id = Number(m[2]);
-  return { bookId: m[1] === "livre" ? id : null, mangaId: m[1] === "manga" ? id : null, photo: null, text: body.slice(m[0].length) };
+  return { bookId: m[1] === "livre" ? id : null, mangaId: m[1] === "manga" ? id : null, photo: null, gif: null, text: body.slice(m[0].length) };
 }
 
 /** Texte court d'un message pour les listes et les notifications. */
 export function messagePreview(body: string): string {
   const p = parseMessage(body);
+  if (p.gif) return "GIF";
   if (p.photo) return p.text ? `Photo · ${p.text}` : "Photo";
   return p.text;
 }

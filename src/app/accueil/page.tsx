@@ -10,6 +10,7 @@ import { Cover, ProgressBar, Button, AvatarImg } from "../../components/ui";
 import AddBookModal from "../../components/AddBookModal";
 import LogReadingModal from "../../components/LogReadingModal";
 import PodiumModal from "../../components/PodiumModal";
+import InstallBanner from "../../components/InstallBanner";
 import { championScope } from "../../lib/championScope";
 import ShareInviteCard from "../../components/ShareInviteCard";
 import FeedbackCard from "../../components/FeedbackCard";
@@ -777,6 +778,8 @@ export default function AccueilPage() {
     <div
       className="flex flex-col gap-7 pt-4"
     >
+      <InstallBanner />
+
       {/* Pull-to-refresh indicator */}
       <div
         className="flex items-center justify-center -mt-4 overflow-hidden"

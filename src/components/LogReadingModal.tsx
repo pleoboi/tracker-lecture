@@ -622,13 +622,7 @@ export default function LogReadingModal({
           </div>
 
           {/* Review */}
-          <textarea
-            value={reviewText}
-            onChange={(e) => setReviewText(e.target.value)}
-            rows={3}
-            placeholder="Qu'as-tu pensé de ce livre ? (optionnel)"
-            className="w-full rounded-xl border border-line bg-input px-3 py-2.5 text-sm text-ink outline-none placeholder:text-muted focus:border-violet dark:bg-input dark:text-ink"
-          />
+          <RichTextEditor compact value={reviewText} onChange={setReviewText} placeholder="Qu'as-tu pensé de ce livre ? (optionnel)" />
 
           {/* Note avec slider décimal */}
           <div className="flex flex-col items-center gap-2.5">

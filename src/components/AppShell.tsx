@@ -115,7 +115,7 @@ const mangaMobileNavLeft  = [mangaHomeItem, mangaCommunityItem];
 const mangaMobileNavRight = [mangaStatsItem, allNavItems[5]];
 
 // Pages publiques : elles ont leur propre en-tête et pied de page (SiteChrome)
-const NO_SHELL_PATHS = ["/login", "/register", "/", "/email-sent", "/bienvenue", "/faq", "/conditions", "/confidentialite", "/mentions-legales"];
+const NO_SHELL_PATHS = ["/login", "/register", "/mot-de-passe-oublie", "/nouveau-mot-de-passe", "/", "/email-sent", "/bienvenue", "/faq", "/installer", "/conditions", "/confidentialite", "/mentions-legales"];
 
 function isActive(pathname: string, href: string, userId?: string) {
   if (href === "/accueil") return pathname === "/accueil";
@@ -471,9 +471,9 @@ function BottomNav({ pathname, onPlus, userId, manga }: { pathname: string; onPl
       <nav
         className="relative mx-auto flex max-w-[340px] items-end rounded-[24px] border border-line px-2 pt-1.5 pb-2"
         style={{
-          background: "color-mix(in srgb, var(--color-card) 92%, transparent)",
-          backdropFilter: "blur(20px) saturate(1.4)",
-          WebkitBackdropFilter: "blur(20px) saturate(1.4)",
+          // Fond plein, sans backdrop-filter : un élément fixe avec backdrop-filter se décroche et "saute"
+          // au milieu de l'écran quand la barre d'adresse de Safari iOS apparaît ou disparaît au scroll.
+          background: "var(--color-card)",
           boxShadow: "0 8px 32px color-mix(in srgb, var(--color-ink) 10%, transparent), 0 1px 0 color-mix(in srgb, var(--color-violet) 8%, transparent) inset",
         }}
       >

@@ -65,6 +65,7 @@ export async function proxy(request: NextRequest) {
   // Pages légales : doivent rester consultables sans compte (obligation LCEN/RGPD).
   if (
     reqPath === "/faq" ||
+    reqPath === "/installer" ||
     reqPath === "/mentions-legales" ||
     reqPath === "/confidentialite" ||
     reqPath === "/conditions"
@@ -100,7 +101,7 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const { pathname } = request.nextUrl;
-  const isAuthPage = pathname === "/login" || pathname === "/register";
+  const isAuthPage = pathname === "/login" || pathname === "/register" || pathname === "/mot-de-passe-oublie";
   const isLanding = pathname === "/";
 
   // Compte tout neuf sans choix d'univers : page Bienvenue d'abord (une seule fois)

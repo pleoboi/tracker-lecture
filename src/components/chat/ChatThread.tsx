@@ -6,10 +6,11 @@ import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../lib/auth-context";
 import Link from "next/link";
 import {
-  MAX_MESSAGE, REACTIONS, getPhotoUrl, markConversationRead, parseMessage, photoMessage, sendDirectMessage,
+  MAX_MESSAGE, REACTIONS, getPhotoUrl, gifMessage, markConversationRead, parseMessage, photoMessage, sendDirectMessage,
   shrinkImage, uploadChatPhoto, type DirectMessage, type Reaction,
 } from "../../lib/chat";
 import QuickActions from "./QuickActions";
+import GifPicker from "./GifPicker";
 
 type Attached = { id: number; title: string; cover_url: string | null };
 const attachCache = new Map<string, Attached | null>();
@@ -137,6 +138,7 @@ export default function ChatThread({ otherId, otherName, compact = false, manga 
   // Photo en attente d'envoi
   const [photo, setPhoto] = useState<{ file: File; preview: string } | null>(null);
   const [attachMenu, setAttachMenu] = useState(false);
+  const [gifOpen, setGifOpen] = useState(false);
   const galleryInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
   const touch = useMemo(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches, []);
@@ -172,6 +174,15 @@ export default function ChatThread({ otherId, otherName, compact = false, manga 
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [msgs.length, loaded]);
+
+  // Le clavier s'ouvre ou se ferme : on recolle le fil sur le dernier message
+  useEffect(() => {
+    const v = window.visualViewport;
+    if (!v) return;
+    const down = () => requestAnimationFrame(() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight; });
+    v.addEventListener("resize", down);
+    return () => v.removeEventListener("resize", down);
+  }, []);
 
   // Réactions : chargées avec le fil, puis rafraîchies toutes les 10 s (celles de l'autre personne)
   useEffect(() => { idsRef.current = msgs.map((m) => m.id); }, [msgs]);
@@ -294,10 +305,14 @@ export default function ChatThread({ otherId, otherName, compact = false, manga 
                 <div className={`group relative flex items-end gap-1.5 ${mine ? "flex-row-reverse" : "flex-row"}`}>
                   <div
                     onDoubleClick={() => { if (reactionsOn) void react(m, "👍"); }}
-                    className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl leading-snug ${parsed.photo && !parsed.text ? "p-1.5" : bubble} ${
+                    className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl leading-snug ${(parsed.photo || parsed.gif) && !parsed.text ? "p-1.5" : bubble} ${
                       mine ? "rounded-br-md bg-violet text-cream" : "rounded-bl-md border border-line bg-card text-ink"}`}
                   >
                     <BookAttachment body={m.body} mine={mine} />
+                    {parsed.gif && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={parsed.gif} alt="GIF" loading="lazy" draggable={false} className={`max-h-[200px] w-auto max-w-full rounded-xl ${parsed.text ? "mb-1.5" : ""}`} />
+                    )}
                     {parsed.photo && <div className={parsed.text ? "mb-1.5" : ""}><PhotoAttachment path={parsed.photo} /></div>}
                     {parsed.text}
                     <span className={`ml-2 inline-block align-bottom text-[10px] ${mine ? "text-cream/70" : "text-muted"}`}>{time}</span>
@@ -365,6 +380,13 @@ export default function ChatThread({ otherId, otherName, compact = false, manga 
         </div>
       )}
 
+      {gifOpen && (
+        <GifPicker
+          onClose={() => setGifOpen(false)}
+          onPick={(g) => { setGifOpen(false); void deliver(gifMessage(g.url)); }}
+        />
+      )}
+
       <div className={`relative flex items-end gap-2 ${compact ? "px-3 pb-2.5 pt-1" : "pt-1"}`}>
         <input ref={galleryInput} type="file" accept="image/*" className="sr-only" onChange={pickPhoto} aria-hidden tabIndex={-1} />
         <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="sr-only" onChange={pickPhoto} aria-hidden tabIndex={-1} />
@@ -397,6 +419,17 @@ export default function ChatThread({ otherId, otherName, compact = false, manga 
           )}
         </div>
 
+        <button
+          type="button"
+          onClick={() => setGifOpen((v) => !v)}
+          aria-label="GIF et stickers"
+          aria-expanded={gifOpen}
+          title="GIF et stickers"
+          className={`flex h-[40px] shrink-0 items-center justify-center rounded-2xl border px-2.5 text-[12px] font-extrabold tracking-wide transition-[color,border-color,transform] duration-[140ms] active:scale-95 ${gifOpen ? "border-violet bg-violet-soft text-violet-deep" : "border-line bg-input text-muted hover:border-violet hover:text-violet-deep"}`}
+        >
+          GIF
+        </button>
+
         <textarea
           ref={input}
           value={text}
@@ -407,6 +440,7 @@ export default function ChatThread({ otherId, otherName, compact = false, manga 
           className="max-h-28 min-h-[40px] flex-1 resize-none rounded-2xl border border-line bg-input px-3.5 py-2 text-[14px] text-ink outline-none focus:border-violet"
         />
         <button
+          onPointerDown={(e) => e.preventDefault()}
           onClick={() => void send()}
           disabled={(!text.trim() && !photo) || sending}
           className="h-[40px] shrink-0 rounded-2xl bg-violet px-4 text-[13.5px] font-bold text-cream transition-transform active:scale-95 disabled:opacity-40"

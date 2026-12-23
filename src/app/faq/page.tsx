@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { SiteHeader, SiteFooter, CONTACT_EMAIL } from "../../components/SiteChrome";
 
 export const metadata: Metadata = {
@@ -29,7 +30,12 @@ const QUESTIONS: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: "Comment installer Swena sur mon téléphone ?",
-    a: "Sur iPhone : bouton Partager, puis « Sur l'écran d'accueil ». Sur Android : menu ⋮, puis « Ajouter à l'écran d'accueil ». L'application s'ouvre ensuite comme une vraie app.",
+    a: (
+      <>
+        Sur iPhone : bouton Partager, puis « Sur l&apos;écran d&apos;accueil ». Sur Android : menu ⋮, puis « Ajouter à l&apos;écran d&apos;accueil ». L&apos;application s&apos;ouvre ensuite comme une vraie app.{" "}
+        <Link href="/installer" className="font-semibold text-violet-deep underline underline-offset-2">Voir le guide pas à pas</Link>.
+      </>
+    ),
   },
   {
     q: "Qui peut voir mes lectures ?",

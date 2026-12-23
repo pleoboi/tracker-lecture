@@ -8,7 +8,7 @@ import { localISO, shiftDateISO } from "../lib/books";
 import { BOOK_PANEL } from "./BookSheet";
 
 /** Série de jours de lecture : jours d'affilée, record et 14 derniers jours (même bloc que côté manga). */
-export default function ReadingStreak({ dates, isOwn = true, logs, books }: { dates: string[]; isOwn?: boolean; logs?: { date: string; book_id: number }[]; books?: Book[] }) {
+export default function ReadingStreak({ dates, isOwn = true, logs, books }: { dates: string[]; isOwn?: boolean; logs?: { date: string; book_id: number; pages_read?: number | null }[]; books?: Book[] }) {
   const [calOpen, setCalOpen] = useState(false);
   const hasCal = !!logs && !!books;
   const streaks = useMemo(() => computeStreaks(dates, localISO()), [dates]);

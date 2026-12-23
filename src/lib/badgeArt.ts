@@ -82,3 +82,6 @@ export function artFor(def: Pick<BadgeDef, "id" | "type">): Artwork {
 }
 
 export const artUrl = (a: Artwork) => `/badges/${a.key}.webp`;
+
+/** Miniature (150 x 375) pour les petits badges : dix fois plus légère que l'original. */
+export const artThumbUrl = (a: Artwork) => `/badges/t/${a.key}.webp`;
