@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { CLOUD } from "./SwenaLogo";
+import CloudBubble from "./CloudBubble";
 import { AvatarImg } from "./ui";
 import { BOOK_PANEL } from "./BookSheet";
 import { toggleQuoteLike, type Quote } from "../lib/quotes";
@@ -67,10 +67,9 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
   const cloud = open && typeof document !== "undefined" ? createPortal(
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-5" role="dialog" aria-modal="true" aria-label="Citation">
       <button type="button" aria-label="Fermer" onClick={() => setOpen(false)} className="animate-fadeIn absolute inset-0 bg-ink/55" />
-      <div className="animate-cloudOpen relative w-full max-w-[420px]" style={{ marginTop: 56 }}>
-        <svg viewBox="0 0 155 87.23" className="pointer-events-none absolute bottom-full left-[6%]" style={{ width: 150, marginBottom: -45 }} aria-hidden="true"><path d={CLOUD[1]} fill="var(--color-violet-soft)" /></svg>
-        <svg viewBox="0 0 155 87.23" className="pointer-events-none absolute bottom-full right-[8%]" style={{ width: 190, marginBottom: -57, transform: "scaleX(-1)" }} aria-hidden="true"><path d={CLOUD[1]} fill="var(--color-violet-soft)" /></svg>
-        <div className="relative flex max-h-[70vh] flex-col gap-3 overflow-y-auto rounded-[30px] bg-violet-soft p-6">
+      <div className="animate-cloudOpen relative w-full max-w-[360px]">
+        <CloudBubble variant="b">
+        <div className="relative flex max-h-[60vh] flex-col gap-3 overflow-y-auto px-6 pb-6">
           <p className="font-serif text-[17px] font-medium italic leading-relaxed text-ink">« {quote.body} »</p>
           <p className="text-[12.5px] text-muted">
             <span className="font-semibold text-ink-2">{quote.book_title}</span>
@@ -90,6 +89,7 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
             </div>
           </div>
         </div>
+        </CloudBubble>
       </div>
     </div>,
     document.body,

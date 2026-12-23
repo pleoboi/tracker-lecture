@@ -600,7 +600,7 @@ export default function MangaDetailPage() {
               {ePanel && (
                 <label className="mb-2 flex cursor-pointer items-start gap-2 text-[12.5px] font-semibold text-ink">
                   <input type="checkbox" checked={eSpoiler} onChange={(e) => setESpoiler(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--color-violet)]" />
-                  <span>Cette planche contient un gros spoil<span className="block text-[11px] font-normal text-muted">Elle sera floutée pour les autres membres.</span></span>
+                  <span>Cette planche contient un spoiler<span className="block text-[11px] font-normal text-muted">Elle sera floutée pour les autres membres.</span></span>
                 </label>
               )}
               <label className="flex cursor-pointer flex-col items-center gap-0.5 rounded-xl border-2 border-dashed border-line bg-card px-4 py-3 text-[12.5px] font-semibold text-muted hover:border-ink hover:text-ink">

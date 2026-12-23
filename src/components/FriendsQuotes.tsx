@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { hydrateQuotes, type Quote } from "../lib/quotes";
 import QuoteCard from "./QuoteCard";
-import { CLOUD } from "./SwenaLogo";
+import CloudBubble from "./CloudBubble";
 
 const DAYS = 3;
 
@@ -33,24 +33,16 @@ export default function FriendsQuotes({ userId }: { userId: string }) {
   }, [userId]);
 
   if (!quotes?.length) return null;
-  // Chaque citation dans son petit nuage : les bosses du nuage Swena dépassent du haut de la bulle
-  const hump = (left: string, w: number, flip = false) => (
-    <svg viewBox="0 0 155 87.23" className="pointer-events-none absolute bottom-full" style={{ left, width: w, marginBottom: -w * 0.3, transform: flip ? "scaleX(-1)" : undefined }} aria-hidden="true">
-      <path d={CLOUD[1]} fill="var(--color-violet-soft)" />
-    </svg>
-  );
   return (
     <section className="flex flex-col gap-3">
       <h2 className="font-serif text-lg font-semibold italic text-ink">Citations du club</h2>
-      <div className="-mx-5 flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 pb-1 pt-9 no-scrollbar md:mx-0 md:px-0">
-        {quotes.map((q, i) => (
-          <div key={q.id} className="relative w-[250px] shrink-0 snap-start rounded-[26px] bg-violet-soft px-4 pb-3 pt-2">
-            {hump(i % 2 ? "10%" : "4%", 104, i % 2 === 1)}
-            {hump(i % 2 ? "50%" : "42%", 128, i % 2 === 0)}
-            <div className="relative">
+      <div className="-mx-5 flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 pb-1 pt-1 no-scrollbar md:mx-0 md:px-0">
+        {quotes.map((q) => (
+          <CloudBubble key={q.id} variant="a" className="w-[250px] shrink-0 snap-start">
+            <div className="relative px-4 pb-3">
               <QuoteCard quote={q} me={userId} compact plain />
             </div>
-          </div>
+          </CloudBubble>
         ))}
       </div>
     </section>

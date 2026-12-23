@@ -16,7 +16,8 @@ import { searchBooks } from "../../lib/googleBooks";
 import type { Book } from "../../lib/types";
 import { tagBookSeries } from "../../lib/seriesTag";
 import { GENRES } from "../../components/BibliothequeView";
-import { loadCatalog, mostRead, topRated, sagas, topAuthors, shortReads, longReads, recentlyAdded, becauseYouRead, myTopGenres, inGenre, authorPhotos, type CatalogBook } from "../../lib/explore";
+import { loadCatalog, authorPhotos, type CatalogBook } from "../../lib/explore";
+import { buildFeed, type Shelf } from "../../lib/exploreFeed";
 import { Row, RowSkeleton, BookTile, RankTile, SagaTile, AuthorTile, Scroller, TILE_TITLE } from "../../components/explore/ExploreUI";
 import ExploreSearch from "../../components/explore/ExploreSearch";
 
@@ -144,15 +145,22 @@ function ClubCard({ club, badge, href }: { club: BookClub; badge?: string; href:
   );
 }
 
-/** Rangée « En ce moment dans le rayon X ». */
-function GenreRow({ genre, catalog }: { genre: string; catalog: CatalogBook[] }) {
-  const list = inGenre(catalog, genre, 15);
-  if (list.length < 3) return null;
+/** Un rayon du fil personnalisé (voir lib/exploreFeed). */
+function ShelfRow({ shelf, photos }: { shelf: Shelf; photos: Map<string, string> }) {
   return (
-    <Row kicker="En ce moment dans le rayon" title={genre} href={`/communaute/parcourir?par=genre&genre=${encodeURIComponent(genre)}`}>
-      {list.map((b) => <BookTile key={b.key} b={b} meta={b.ratingCount ? "rating" : "author"} />)}
+    <Row kicker={shelf.kicker} title={shelf.title} href={shelf.href}>
+      {shelf.kind === "rank" && shelf.books?.map((b, i) => <RankTile key={b.key} b={b} rank={i + 1} />)}
+      {shelf.kind === "books" && shelf.books?.map((b) => <BookTile key={b.key} b={b} meta={shelf.meta} />)}
+      {shelf.kind === "sagas" && shelf.sagas?.map((s) => <SagaTile key={`${s.name}|${s.author}`} s={s} />)}
+      {shelf.kind === "authors" && shelf.authors?.map((a) => <AuthorTile key={a.key} a={a} photo={photos.get(a.key)} />)}
     </Row>
   );
+}
+
+/** Mémoire des rayons montrés aux dernières visites : le fil tourne au lieu de se répéter. */
+const SEEN_KEY = "swena_explore_seen";
+function readSeen(): string[][] {
+  try { const v = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]"); return Array.isArray(v) ? v.slice(0, 3) : []; } catch { return []; }
 }
 
 export default function CommunautePage() {
@@ -164,7 +172,6 @@ export default function CommunautePage() {
   const [invites, setInvites] = useState<InviteWithClub[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [catalog, setCatalog] = useState<CatalogBook[] | null>(null);
-  const [seedId, setSeedId] = useState<number | null>(null);
   const [photos, setPhotos] = useState<Map<string, string>>(new Map());
 
   const [activity, setActivity] = useState<ActivityItem[] | null>(null);
@@ -471,27 +478,28 @@ export default function CommunautePage() {
 
   useEffect(() => { load(); }, [load]);
 
-  // Catalogue de la communauté + dernier livre terminé (pour « Parce que tu as terminé… »)
+  // Catalogue de la communauté
   useEffect(() => {
     if (!user?.id) return;
     let alive = true;
     void loadCatalog(user.id).then((c) => { if (alive) setCatalog(c); });
-    void supabase.from("books").select("id").eq("user_id", user.id).eq("status", "completed").not("date_read", "is", null)
-      .order("date_read", { ascending: false }).limit(1)
-      .then(({ data }) => { if (alive) setSeedId((data?.[0] as { id: number } | undefined)?.id ?? null); });
     return () => { alive = false; };
   }, [user]);
 
-  const seed = useMemo(() => catalog?.find((b) => b.id === seedId) ?? null, [catalog, seedId]);
-  const because = useMemo(() => (catalog && seed ? becauseYouRead(catalog, seed) : []), [catalog, seed]);
-  const top = useMemo(() => (catalog ? mostRead(catalog) : []), [catalog]);
-  const rated = useMemo(() => (catalog ? topRated(catalog) : []), [catalog]);
-  const sagaList = useMemo(() => (catalog ? sagas(catalog) : []), [catalog]);
-  const authors = useMemo(() => (catalog ? topAuthors(catalog) : []), [catalog]);
-  const short = useMemo(() => (catalog ? shortReads(catalog) : []), [catalog]);
-  const long = useMemo(() => (catalog ? longReads(catalog) : []), [catalog]);
-  const recent = useMemo(() => (catalog ? recentlyAdded(catalog) : []), [catalog]);
-  const genreRows = useMemo(() => (catalog ? myTopGenres(catalog, 3) : []), [catalog]);
+  // Fil personnalisé : calculé une fois par visite, varie avec le jour et ce qui a déjà été montré
+  const userId = user?.id;
+  const feed = useMemo(
+    () => (catalog && userId ? buildFeed(catalog, userId, { day: new Date().toISOString().slice(0, 10), seen: readSeen() }) : null),
+    [catalog, userId],
+  );
+  const savedFeed = useRef<unknown>(null);
+  useEffect(() => {
+    if (!feed || savedFeed.current === feed) return; // une seule fois par fil (le mode strict rejoue les effets)
+    savedFeed.current = feed;
+    const ids = [...(feed.hero ? [feed.hero.id] : []), ...feed.shelves.map((s) => s.id)];
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify([ids, ...readSeen()].slice(0, 3))); } catch { /* facultatif */ }
+  }, [feed]);
+  const authors = useMemo(() => feed?.shelves.find((s) => s.kind === "authors")?.authors ?? [], [feed]);
 
   // Photos des auteurs du moment (fiches créées au besoin, 4 au plus par visite)
   useEffect(() => {
@@ -602,13 +610,13 @@ export default function CommunautePage() {
         </section>
       )}
 
-      {/* Parce que tu as terminé… : mis en avant */}
-      {seed && because.length > 0 && (
+      {/* Mise en avant : le meilleur « Parce que tu as aimé… » du jour */}
+      {feed?.hero?.books && (
         <section className="-mx-5 overflow-hidden px-5 py-5 md:mx-0 md:rounded-3xl md:px-6" style={{ background: "linear-gradient(160deg, color-mix(in srgb, var(--color-violet) 22%, var(--color-card)) 0%, var(--color-card) 70%)" }}>
-          <p className="text-[11.5px] font-bold uppercase tracking-wider text-violet-deep">Parce que tu as terminé {seed.title}</p>
-          <h2 className="mt-1 font-serif text-[22px] font-bold leading-tight text-ink">Tu aimeras peut-être</h2>
+          <p className="text-[11.5px] font-bold uppercase tracking-wider text-violet-deep">{feed.hero.kicker}</p>
+          <h2 className="mt-1 font-serif text-[22px] font-bold leading-tight text-ink">{feed.hero.title}</h2>
           <div className="mt-3">
-            <Scroller>{because.map((b) => <BookTile key={b.key} b={b} size="lg" meta="readers" />)}</Scroller>
+            <Scroller>{feed.hero.books.map((b) => <BookTile key={b.key} b={b} size="lg" meta="readers" />)}</Scroller>
           </div>
         </section>
       )}
@@ -674,58 +682,10 @@ export default function CommunautePage() {
         </Row>
       )}
 
-      {!catalog ? (
+      {!feed ? (
         <><RowSkeleton /><RowSkeleton /></>
       ) : (
-        <>
-          {top.length > 0 && (
-            <Row kicker="Les livres les plus présents dans les bibliothèques" title="Top 10 sur Swena" href="/communaute/parcourir?par=populaires">
-              {top.map((b, i) => <RankTile key={b.key} b={b} rank={i + 1} />)}
-            </Row>
-          )}
-
-          {sagaList.length > 0 && (
-            <Row kicker="Des séries suivies par les membres" title="Sagas à démarrer" href="/communaute/parcourir?par=sagas">
-              {sagaList.map((s) => <SagaTile key={`${s.name}|${s.author}`} s={s} />)}
-            </Row>
-          )}
-
-          {rated.length > 0 && (
-            <Row kicker="Note moyenne des membres" title="Les mieux notés" href="/communaute/parcourir?par=mieux-notes">
-              {rated.map((b) => <BookTile key={b.key} b={b} meta="rating" />)}
-            </Row>
-          )}
-
-          {authors.length > 0 && (
-            <Row kicker="Les plus lus en ce moment" title="Les auteurs du moment" href="/communaute/parcourir?par=auteurs">
-              {authors.map((a) => <AuthorTile key={a.key} a={a} photo={photos.get(a.key)} />)}
-            </Row>
-          )}
-
-          {genreRows[0] && <GenreRow genre={genreRows[0]} catalog={catalog} />}
-
-          {short.length > 0 && (
-            <Row kicker="Court, à finir en une fois" title="Pour une soirée" href="/communaute/parcourir?par=courts">
-              {short.map((b) => <BookTile key={b.key} b={b} meta="pages" />)}
-            </Row>
-          )}
-
-          {genreRows[1] && <GenreRow genre={genreRows[1]} catalog={catalog} />}
-
-          {long.length > 0 && (
-            <Row kicker="Des centaines de pages devant toi" title="Des pavés à dévorer" href="/communaute/parcourir?par=paves">
-              {long.map((b) => <BookTile key={b.key} b={b} meta="pages" />)}
-            </Row>
-          )}
-
-          {recent.length > 0 && (
-            <Row kicker="Les dernières entrées sur Swena" title="Ajoutés récemment" href="/communaute/parcourir?par=recents">
-              {recent.map((b) => <BookTile key={b.key} b={b} />)}
-            </Row>
-          )}
-
-          {genreRows[2] && <GenreRow genre={genreRows[2]} catalog={catalog} />}
-        </>
+        feed.shelves.map((sh) => <ShelfRow key={sh.id} shelf={sh} photos={photos} />)
       )}
 
       {!loading && (

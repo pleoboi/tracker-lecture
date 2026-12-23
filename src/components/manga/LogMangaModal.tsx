@@ -306,7 +306,7 @@ export default function LogMangaModal({
                     <button type="button" onClick={() => setPanelUrl("")} className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-[11px] text-white" aria-label="Retirer la planche">✕</button>
                     <label className="mt-2 flex cursor-pointer items-start gap-2 text-[12.5px] font-semibold text-ink">
                       <input type="checkbox" checked={panelSpoiler} onChange={(e) => setPanelSpoiler(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--color-violet)]" />
-                      <span>Cette planche contient un gros spoil<span className="block text-[11px] font-normal text-muted">Elle sera floutée pour les autres membres.</span></span>
+                      <span>Cette planche contient un spoiler<span className="block text-[11px] font-normal text-muted">Elle sera floutée pour les autres membres.</span></span>
                     </label>
                   </div>
                 ) : (

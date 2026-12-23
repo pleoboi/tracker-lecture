@@ -437,9 +437,15 @@ function BottomNav({ pathname, onPlus, userId, manga }: { pathname: string; onPl
       const el = document.activeElement as HTMLElement | null;
       return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
     };
-    const check = () => setKeyboardOpen(window.innerHeight - vv.height > 150 && editing());
+    // Zone visible rétrécie de plus de 150 px sans zoom = clavier à l'écran
+    const shrunk = () => vv.scale <= 1.02 && window.innerHeight - vv.height > 150;
+    const check = () => setKeyboardOpen(shrunk() && editing());
+    // Quand la zone visible change, on se fie à elle seule : même sans champ actif (focus perdu sur un
+    // bouton, un GIF…), iOS colle sinon la barre fixe au-dessus du clavier, soit au milieu de l'écran.
+    const onViewport = () => setKeyboardOpen(shrunk());
     check();
-    vv.addEventListener("resize", check);
+    vv.addEventListener("resize", onViewport);
+    vv.addEventListener("scroll", onViewport);
     const later = () => { setTimeout(check, 150); };
     window.addEventListener("focusout", later);
     window.addEventListener("focusin", later);
@@ -447,7 +453,8 @@ function BottomNav({ pathname, onPlus, userId, manga }: { pathname: string; onPl
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
     return () => {
-      vv.removeEventListener("resize", check);
+      vv.removeEventListener("resize", onViewport);
+      vv.removeEventListener("scroll", onViewport);
       window.removeEventListener("focusout", later);
       window.removeEventListener("focusin", later);
       window.removeEventListener("pageshow", check);

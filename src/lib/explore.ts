@@ -25,6 +25,11 @@ export type CatalogBook = {
   addedAt: string;
   mine: boolean;
   myStatus: string | null;
+  /** Ma note (0 = pas notée) et la date de mon dernier mouvement sur ce livre : base du profil de goût. */
+  myRating: number;
+  myAt: string | null;
+  /** Qui a ce livre, avec statut et note : sert à trouver les lecteurs aux goûts proches des miens. */
+  byUser: { u: string; r: number; s: string }[];
 };
 
 type Row = {
@@ -38,7 +43,7 @@ const MANGA_RE = /\bmanga|manhwa|manhua|webtoon/i;
 
 export const GENERIC_GENRES = new Set(["Roman", "Fiction", "Non-Fiction"]);
 
-const norm = (s: string) => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+export const norm = (s: string) => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const workKey = (title: string, author: string | null) =>
   `${norm(title.replace(/\(.*?\)/g, "")).replace(/^(l|le|la|les|un|une|des|the|a|an) /, "")}|${norm(author ?? "").split(" ").pop() ?? ""}`;
 
@@ -65,7 +70,7 @@ export function loadCatalog(userId: string): Promise<CatalogBook[]> {
   return promise;
 }
 
-function buildCatalog(rows: Row[], userId: string): CatalogBook[] {
+export function buildCatalog(rows: Row[], userId: string): CatalogBook[] {
   const groups = new Map<string, Row[]>();
   for (const r of rows) {
     if (!r.title?.trim()) continue;
@@ -100,15 +105,18 @@ function buildCatalog(rows: Row[], userId: string): CatalogBook[] {
       addedAt: g.map((r) => r.created_at).sort()[0],
       mine: !!mineRow,
       myStatus: mineRow?.status ?? null,
+      myRating: mineRow?.rating ?? 0,
+      myAt: mineRow ? ([mineRow.created_at, mineRow.date_read, mineRow.date_started].filter(Boolean) as string[]).sort().at(-1) ?? null : null,
+      byUser: g.map((r) => ({ u: r.user_id, r: r.rating ?? 0, s: r.status })),
     });
   }
   return out;
 }
 
 const byPopularity = (a: CatalogBook, b: CatalogBook) => b.readers - a.readers || b.ratingAvg - a.ratingAvg || b.ratingCount - a.ratingCount;
-const notMine = (b: CatalogBook) => !b.mine;
-const withCover = (b: CatalogBook) => !!b.cover;
-const specific = (genres: string[]) => genres.filter((g) => !GENERIC_GENRES.has(g));
+export const notMine = (b: CatalogBook) => !b.mine;
+export const withCover = (b: CatalogBook) => !!b.cover;
+export const specific =(genres: string[]) => genres.filter((g) => !GENERIC_GENRES.has(g));
 
 export const mostRead = (c: CatalogBook[], n = 10) => c.filter(withCover).sort(byPopularity).slice(0, n);
 
