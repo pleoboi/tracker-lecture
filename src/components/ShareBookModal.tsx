@@ -32,7 +32,6 @@ export default function ShareBookModal({ card, onClose }: { card: ShareCardInput
   }, [onClose]);
 
   const fileName = `swena-${card.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "lecture"}.png`;
-  const text = `${card.title}${card.author ? ` — ${card.author}` : ""} · sur Swena`;
   const say = (t: string) => { setNote(t); setTimeout(() => setNote(null), 6000); };
 
   async function toStory() {
@@ -40,24 +39,19 @@ export default function ShareBookModal({ card, onClose }: { card: ShareCardInput
     say("Image copiée. Dans la story, touche l'écran puis « Coller ».");
     const r = await openInstagramStory(blob);
     if (r === "copy-failed") {
-      const s = await shareImage(blob, fileName, text);
+      const s = await shareImage(blob, fileName);
       say(s === "downloaded" ? "Image enregistrée : ajoute-la à ta story." : "");
     }
   }
   async function copyOnly() {
     if (!blob) return;
     try { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); say("Image copiée."); }
-    catch { await shareImage(blob, fileName, text); }
+    catch { await shareImage(blob, fileName); }
   }
   async function share() {
     if (!blob) return;
-    // L'image est aussi copiée : si l'appli voulue (Snapchat…) n'est pas dans le menu, on la colle dedans.
-    const copied = navigator.clipboard?.write
-      ? navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]).then(() => true, () => false)
-      : Promise.resolve(false);
-    const r = await shareImage(blob, fileName, text);
+    const r = await shareImage(blob, fileName);
     if (r === "downloaded") say("Image enregistrée.");
-    else if (await copied) say("Image aussi copiée : tu peux la coller dans n'importe quelle appli.");
   }
 
   return (

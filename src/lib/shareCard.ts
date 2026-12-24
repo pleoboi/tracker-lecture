@@ -216,12 +216,13 @@ export async function openInstagramStory(blob: Blob): Promise<"opened" | "copy-f
   return "opened";
 }
 
-/** Menu de partage du téléphone (Instagram, WhatsApp, Messages…) avec l'image ; sinon, téléchargement. */
-export async function shareImage(blob: Blob, fileName: string, text: string): Promise<"shared" | "downloaded" | "cancelled"> {
+/** Menu de partage du téléphone (Instagram, WhatsApp, Messages, Copier…) avec l'image seule ; sinon, téléchargement. */
+export async function shareImage(blob: Blob, fileName: string): Promise<"shared" | "downloaded" | "cancelled"> {
   const file = new File([blob], fileName, { type: "image/png" });
   try {
     if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], text });
+      // Image seule, sans texte : avec un texte, le bouton « Copier » du menu copiait « Titre - Auteur - sur Swena » au lieu de l'image.
+      await navigator.share({ files: [file] });
       return "shared";
     }
   } catch (e) {
