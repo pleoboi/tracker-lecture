@@ -5,6 +5,13 @@ import { createPortal } from "react-dom";
 import { supabase } from "../lib/supabase";
 import { uploadProfileImage } from "../lib/uploadImage";
 import ImageCropper from "./ImageCropper";
+import { tooSmall, MIN_BANNER } from "../lib/imageSize";
+
+const BANNER_PRESETS = [
+  { src: "/banners/moisson.webp", label: "Les Moissonneurs, Bruegel" },
+  { src: "/banners/navire.webp", label: "Navire au clair de lune, Aïvazovski" },
+  { src: "/banners/vague.webp", label: "La Grande Vague, Hokusai" },
+];
 
 type Universe = "books" | "manga";
 type Row = {
@@ -78,10 +85,16 @@ export default function ProfileEditModal({
   const shownAvatar = avatar ?? (manga ? row?.avatar_url ?? null : null);
   const shownBanner = banner ?? (manga ? row?.banner_url ?? null : null);
 
-  const pick = (kind: "avatar" | "banner") => (e: React.ChangeEvent<HTMLInputElement>) => {
+  const pick = (kind: "avatar" | "banner") => async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = "";
-    if (f) setCrop({ file: f, kind });
+    if (!f) return;
+    if (kind === "banner") {
+      const msg = await tooSmall(f, MIN_BANNER.w, MIN_BANNER.h);
+      if (msg) { setError(msg); return; }
+    }
+    setError(null);
+    setCrop({ file: f, kind });
   };
 
   const onCropped = async (blob: Blob) => {
@@ -188,6 +201,22 @@ export default function ProfileEditModal({
               )}
             </div>
           </div>
+
+          {!manga && (
+            <div className="mt-4">
+              <p className="mb-2 text-[12px] font-semibold text-muted">Ou choisis un visuel pour ta bannière</p>
+              <div className="grid grid-cols-3 gap-2">
+                {BANNER_PRESETS.map((p) => (
+                  <button key={p.src} type="button" onClick={() => setBanner(p.src)} aria-label={p.label} aria-pressed={banner === p.src}
+                    className={`relative overflow-hidden rounded-xl transition-transform active:scale-[0.97] ${banner === p.src ? "ring-2 ring-violet" : "ring-1 ring-line"}`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={p.src} alt="" className="aspect-[3/1] w-full object-cover" />
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[10.5px] text-muted">Œuvres du domaine public (The Met, Open Access) : Bruegel, Aïvazovski, Hokusai. Images de 1500 × 500 px.</p>
+            </div>
+          )}
 
           <input ref={avatarInput} type="file" accept="image/*" className="sr-only" onChange={pick("avatar")} />
           <input ref={bannerInput} type="file" accept="image/*" className="sr-only" onChange={pick("banner")} />

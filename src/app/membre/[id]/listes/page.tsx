@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../../../lib/supabase";
+import { ListLine } from "../../../../components/explore/ListLines";
 import { useAuth } from "../../../../lib/auth-context";
 import MemberSectionHeader from "../../../../components/MemberSectionHeader";
 
@@ -31,7 +32,7 @@ export default function MemberListesPage() {
     const { data } = await supabase.from("book_lists").select("id, title, description, created_at").eq("user_id", memberId).order("created_at", { ascending: false });
     const rows = (data ?? []) as { id: string; title: string; description: string | null; created_at: string }[];
     const withCovers = await Promise.all(rows.map(async (l) => {
-      const { data: items, count: totalCount } = await supabase.from("book_list_items").select("book_cover_url", { count: "exact" }).eq("list_id", l.id).order("position").limit(4);
+      const { data: items, count: totalCount } = await supabase.from("book_list_items").select("book_cover_url", { count: "exact" }).eq("list_id", l.id).order("position").limit(5);
       return { ...l, covers: ((items ?? []) as { book_cover_url: string | null }[]).map((i) => i.book_cover_url), count: totalCount ?? 0 };
     }));
     setLists(withCovers);
@@ -60,27 +61,11 @@ export default function MemberListesPage() {
           {isOwn && <p className="mt-1 text-sm text-muted">Crée ta première liste thématique !</p>}
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
+        <ul>
           {lists.map((l) => (
-            <Link key={l.id} href={`/listes/${l.id}`} className="flex items-center gap-3 rounded-2xl border border-line bg-card p-4 transition-colors hover:border-violet/40">
-              {/* Mini covers */}
-              <div className="flex shrink-0 gap-0.5">
-                {[0, 1, 2, 3].map((i) => (
-                  l.covers[i]
-                    // eslint-disable-next-line @next/next/no-img-element
-                    ? <img key={i} src={l.covers[i]!} alt="" className="h-12 w-8 rounded object-cover shadow-sm" />
-                    : <div key={i} className="h-12 w-8 rounded bg-violet-soft" />
-                ))}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-serif text-[15px] font-semibold text-ink">{l.title}</p>
-                {l.description && <p className="truncate text-[11px] text-muted">{l.description}</p>}
-                <p className="text-[10px] text-muted">{l.count} livre{l.count !== 1 ? "s" : ""}</p>
-              </div>
-              <span className="shrink-0 text-muted">›</span>
-            </Link>
+            <ListLine key={l.id} href={`/listes/${l.id}`} title={l.title} sub={`${l.count} livre${l.count !== 1 ? "s" : ""}${l.description ? ` · ${l.description}` : ""}`} covers={l.covers.map((url) => ({ url, title: l.title }))} />
           ))}
-        </div>
+        </ul>
       )}
 
       {/* Créer une liste */}

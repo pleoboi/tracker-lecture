@@ -8,6 +8,7 @@ import { useAuth } from "../../../lib/auth-context";
 import { CLUB_THEMES, clubThemeVar, DEFAULT_ROOM } from "../../../lib/bookclubs";
 import { GENRES } from "../../../components/BibliothequeView";
 import { Toggle, FieldLabel, inputClass } from "../../../components/ui";
+import { tooSmall, MIN_CLUB_COVER } from "../../../lib/imageSize";
 
 export default function NouveauClubPage() {
   const { user } = useAuth();
@@ -30,8 +31,10 @@ export default function NouveauClubPage() {
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setUploading(true);
     setError(null);
+    const small = await tooSmall(file, MIN_CLUB_COVER.w, MIN_CLUB_COVER.h);
+    if (small) { setError(small); e.target.value = ""; return; }
+    setUploading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const form = new FormData();

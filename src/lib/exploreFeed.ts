@@ -7,13 +7,14 @@ import {
 } from "./explore";
 import { authorKey } from "./authorTypes";
 import { norm } from "./explore";
+import { LISTS, matchList, listHref } from "./curatedLists";
 
 export type ShelfMeta = "readers" | "rating" | "author" | "pages";
 
 export type Shelf = {
   id: string;
   /** Famille du rayon : sert à limiter les répétitions (3 rayons de genre au plus, etc.). */
-  family: "because" | "saga-next" | "genre" | "author" | "peers" | "discover" | "popular" | "rated" | "sagas" | "authors" | "short" | "long" | "recent" | "trending";
+  family: "because" | "saga-next" | "genre" | "author" | "peers" | "discover" | "popular" | "rated" | "sagas" | "authors" | "short" | "long" | "recent" | "trending" | "list";
   kind: "books" | "rank" | "sagas" | "authors";
   kicker: string;
   title: string;
@@ -316,6 +317,12 @@ export function buildFeed(
 
   const trending = best(pool.filter((b) => now - Date.parse(b.lastActivity) < 14 * DAY && b.readers >= 2));
   if (trending.length >= 4) add({ id: "trending", family: "trending", kind: "books", kicker: "Ces deux dernières semaines", title: "Ce que les membres lisent en ce moment", books: trending, meta: "readers", prior: 0.9, list: trending });
+
+  // Listes Swena (prix et classements) : celles qui ont au moins 4 livres dans l'app, une par visite en rotation
+  for (const l of LISTS) {
+    const found = matchList(l, catalog).filter((r) => r.book && withCover(r.book) && (r.book.mine || visible(r.book))).map((r) => r.book!);
+    if (found.length >= 4) add({ id: `list-${l.slug}`, family: "list", kind: "books", kicker: "Liste Swena", title: l.title, href: listHref(l), books: found.slice(0, 15), meta: "author", prior: 0.8 });
+  }
 
   // Ordre des rayons variables : score + variation du jour − ce qui a été montré aux dernières visites.
   // Les rayons de genre varient davantage : parmi les genres que tu lis, ils tournent d'une visite à l'autre.

@@ -51,8 +51,13 @@ export default function ShareBookModal({ card, onClose }: { card: ShareCardInput
   }
   async function share() {
     if (!blob) return;
+    // L'image est aussi copiée : si l'appli voulue (Snapchat…) n'est pas dans le menu, on la colle dedans.
+    const copied = navigator.clipboard?.write
+      ? navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]).then(() => true, () => false)
+      : Promise.resolve(false);
     const r = await shareImage(blob, fileName, text);
     if (r === "downloaded") say("Image enregistrée.");
+    else if (await copied) say("Image aussi copiée : tu peux la coller dans n'importe quelle appli.");
   }
 
   return (

@@ -1,587 +1,147 @@
 import Link from "next/link";
 import { SiteHeader, SiteFooter } from "../components/SiteChrome";
+import { publicCatalog, publicMemberLists, communityStats, publicQuotes } from "../lib/publicData.server";
+import { mostRead, topRated, type CatalogBook } from "../lib/explore";
+import { LISTS, matchList, topRows } from "../lib/curatedLists";
+import { BookTile, BookRow, SectionHead } from "../components/PublicBits";
+import { ListLine } from "../components/explore/ListLines";
+import LandingShowcase from "../components/LandingShowcase";
 
-/* ── Livres réels utilisés dans les aperçus ────────────────────────────── */
-const DEMO_BOOKS = [
-  { isbn: "9782070360024", title: "L'Étranger", author: "Albert Camus", tint: "#6b5b95" },
-  { isbn: "9782070368228", title: "1984", author: "George Orwell", tint: "#5a1dca" },
-  { isbn: "9782253004226", title: "Germinal", author: "Émile Zola", tint: "#7c5e3b" },
-  { isbn: "9782070413119", title: "Madame Bovary", author: "G. Flaubert", tint: "#8b5a6b" },
-  { isbn: "9782253006329", title: "Vingt mille lieues", author: "Jules Verne", tint: "#2f6b7a" },
-  { isbn: "9782070409341", title: "Le Père Goriot", author: "H. de Balzac", tint: "#7a4a3a" },
-];
+export const revalidate = 600;
 
-/** Couverture avec repli coloré : si l'image ne charge pas, le bloc reste élégant. */
-function DemoCover({
-  book,
-  className = "",
-}: {
-  book: (typeof DEMO_BOOKS)[number];
-  className?: string;
-}) {
+function Pitch({ title, desc, icon }: { title: string; desc: string; icon: React.ReactNode }) {
   return (
-    <span
-      className={`relative block overflow-hidden rounded-md ${className}`}
-      style={{ backgroundColor: book.tint }}
-    >
-      <span className="absolute inset-0 flex items-center justify-center p-1 text-center font-serif text-[7px] leading-tight text-white/80">
-        {book.title}
-      </span>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={`https://covers.openlibrary.org/b/isbn/${book.isbn}-M.jpg`}
-        alt=""
-        loading="lazy"
-        className="relative h-full w-full object-cover"
-      />
-    </span>
-  );
-}
-
-/* ── Cadre téléphone ───────────────────────────────────────────────────── */
-function PhoneFrame({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return (
-    <div
-      className={`relative w-[248px] shrink-0 cursor-default transition-transform duration-300 ease-out hover:rotate-0 hover:scale-105 ${className}`}
-    >
-      <div className="rounded-[2rem] border border-line bg-card p-2 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.45)] transition-shadow duration-300 hover:shadow-[0_32px_70px_-16px_rgba(114,63,209,0.35)]">
-        <div className="relative overflow-hidden rounded-[1.6rem] bg-paper">
-          {/* encoche */}
-          <div className="absolute left-1/2 top-1.5 z-10 h-3.5 w-16 -translate-x-1/2 rounded-full bg-card" />
-          <div className="h-[420px] overflow-hidden px-3 pb-3 pt-6">{children}</div>
-        </div>
-      </div>
+    <div className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-5">
+      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-soft text-violet-deep">{icon}</span>
+      <h3 className="font-serif text-[16px] font-bold text-ink">{title}</h3>
+      <p className="text-[13px] leading-relaxed text-muted">{desc}</p>
     </div>
   );
 }
 
-/* ── Aperçu 1 : le feed d'activité ─────────────────────────────────────── */
-function FeedPreview() {
-  return (
-    <div className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between">
-        <span className="font-serif text-[13px] font-bold text-ink">Activité du club</span>
-        <span className="text-[8px] text-muted">Aujourd&apos;hui</span>
-      </div>
+export default async function LandingPage() {
+  const [catalog, members, stats, quotes] = await Promise.all([
+    publicCatalog().catch(() => [] as CatalogBook[]),
+    publicMemberLists(3).catch(() => []),
+    communityStats().catch(() => null),
+    publicQuotes(3).catch(() => []),
+  ]);
 
-      {/* Champion du jour */}
-      <div className="rounded-xl px-2.5 py-2" style={{ background: "linear-gradient(135deg,#723fd1,#5a1dca)" }}>
-        <p className="text-[7px] font-semibold uppercase tracking-wider text-white/60">Champion du jour</p>
-        <div className="flex items-baseline justify-between">
-          <span className="font-serif text-[13px] font-black text-[#fde68a]">Céline</span>
-          <span className="text-[11px] font-bold text-white">64 p.</span>
-        </div>
-      </div>
+  // Chaque livre n'apparaît qu'une fois sur toute la page : on retire ce qui est déjà montré avant de remplir la rangée suivante.
+  const used = new Set<string>();
+  const take = (list: CatalogBook[], n: number) => {
+    const out = list.filter((b) => b.cover && !used.has(b.key)).slice(0, n);
+    out.forEach((b) => used.add(b.key));
+    return out;
+  };
+  const hero = take(mostRead(catalog, 200), 6);
+  const mosaic = mostRead(catalog, 60).slice(0, 24); // fond flouté du haut de page : décoratif
+  const popular = take(mostRead(catalog, 200), 14);
+  const rated = take(topRated(catalog, 200), 14);
+  const showcaseBooks = catalog.filter((b) => b.cover).sort((a, b) => b.ratingAvg * b.ratingCount - a.ratingAvg * a.ratingCount).slice(0, 10);
 
-      {/* Cartes livres */}
-      <div className="flex gap-2">
-        {DEMO_BOOKS.slice(0, 3).map((b) => (
-          <div key={b.isbn} className="flex w-[62px] flex-col gap-1">
-            <DemoCover book={b} className="aspect-[3/4] w-full" />
-            <p className="line-clamp-2 text-[7.5px] font-semibold leading-tight text-ink">{b.title}</p>
-            <p className="text-[7px] font-semibold text-violet-deep">+34 p.</p>
-            <div className="h-[2px] w-full overflow-hidden rounded-full bg-line">
-              <div className="h-full w-2/3 rounded-full bg-violet" />
-            </div>
-          </div>
-        ))}
-      </div>
+  const top = topRows(catalog);
+  const prizes = LISTS.map((l) => ({ l, found: matchList(l, catalog).filter((r) => r.book) })).filter((c) => c.found.length > 0).slice(0, 2);
 
-      {/* Session en cours */}
-      <div className="flex items-center gap-2 rounded-xl border border-line bg-card p-2">
-        <DemoCover book={DEMO_BOOKS[3]} className="h-[38px] w-[26px] shrink-0" />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[8.5px] font-semibold text-ink">{DEMO_BOOKS[3].title}</p>
-          <p className="text-[7px] text-muted">p. 212 / 448</p>
-          <div className="mt-1 h-[3px] w-full overflow-hidden rounded-full bg-line">
-            <div className="h-full w-1/2 rounded-full bg-violet" />
-          </div>
-        </div>
-        <span className="shrink-0 rounded-lg bg-violet px-1.5 py-1 text-[7px] font-bold text-cream">+</span>
-      </div>
-
-      {/* Ligne sociale */}
-      <div className="flex items-center gap-1.5 rounded-xl border border-line bg-card px-2 py-1.5">
-        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-violet text-[7px] font-bold text-cream">S</span>
-        <p className="min-w-0 flex-1 truncate text-[7.5px] text-ink-2">Sara a aimé ta note</p>
-        <span className="text-[8px] text-danger">♥</span>
-      </div>
-    </div>
-  );
-}
-
-/* ── Aperçu 2 : statistiques ───────────────────────────────────────────── */
-function StatsPreview() {
-  const bars = [40, 62, 35, 78, 55, 88, 70];
-  return (
-    <div className="flex flex-col gap-3">
-      <span className="font-serif text-[13px] font-bold text-ink">Tes statistiques</span>
-
-      <div className="grid grid-cols-3 gap-1.5">
-        {[
-          { v: "1 284", l: "pages" },
-          { v: "12", l: "livres" },
-          { v: "31", l: "jours" },
-        ].map((s) => (
-          <div key={s.l} className="rounded-lg bg-violet-soft px-1.5 py-2 text-center">
-            <p className="font-serif text-[13px] font-black text-violet-deep">{s.v}</p>
-            <p className="text-[6.5px] text-muted">{s.l}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* Graphique */}
-      <div className="rounded-xl border border-line bg-card p-2.5">
-        <p className="mb-2 text-[7px] font-semibold uppercase tracking-wide text-muted">Cette semaine</p>
-        <div className="flex h-[64px] items-end justify-between gap-1">
-          {bars.map((h, i) => (
-            <div key={i} className="flex-1 rounded-t-sm bg-violet" style={{ height: `${h}%`, opacity: 0.55 + i * 0.06 }} />
-          ))}
-        </div>
-      </div>
-
-      {/* Objectif */}
-      <div className="rounded-xl border border-line bg-card p-2.5">
-        <div className="mb-1.5 flex items-baseline justify-between">
-          <span className="text-[8px] font-semibold text-ink">Objectif 2026</span>
-          <span className="text-[8px] font-bold text-violet-deep">12 / 24</span>
-        </div>
-        <div className="h-[5px] w-full overflow-hidden rounded-full bg-line">
-          <div className="h-full w-1/2 rounded-full bg-violet" />
-        </div>
-      </div>
-
-      {/* Badge */}
-      <div className="flex items-center gap-2 rounded-xl border border-violet/25 bg-violet-soft px-2.5 py-2">
-        <span className="text-[14px]">🏆</span>
-        <div className="min-w-0">
-          <p className="text-[8px] font-bold text-ink">Série de 31 jours</p>
-          <p className="text-[7px] text-muted">Badge débloqué</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ── Vitrine statistiques (panneau large, pas un mockup téléphone) ───────── */
-const YEAR_BARS = [180, 240, 190, 310, 260, 350, 300, 420, 280, 390, 340, 410];
-const MONTHS_SHORT = ["Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Août", "Sep", "Oct", "Nov", "Déc"];
-const TOP_GENRES = [
-  { name: "Thriller", pct: 38 },
-  { name: "Roman", pct: 27 },
-  { name: "Fantasy", pct: 19 },
-];
-
-function StatsShowcase() {
-  return (
-    <div className="rounded-3xl border border-line bg-card p-5 shadow-sm transition-shadow duration-300 hover:shadow-xl md:p-8">
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-[1.1fr_1fr]">
-        {/* Graphique annuel */}
-        <div className="min-w-0 rounded-2xl border border-line bg-paper p-4 md:p-5">
-          <div className="mb-4 flex items-baseline justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Pages lues par mois</p>
-            <p className="font-serif text-lg font-black text-violet-deep">4 218<span className="ml-1 text-[11px] font-sans font-medium text-muted">cette année</span></p>
-          </div>
-          <div className="flex h-[110px] items-stretch justify-between gap-1.5">
-            {YEAR_BARS.map((h, i) => (
-              <div key={i} className="group/bar relative flex flex-1 cursor-default flex-col justify-end">
-                <span className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-1.5 py-1 text-[9px] font-semibold text-cream opacity-0 shadow-lg transition-opacity duration-150 group-hover/bar:opacity-100">
-                  {MONTHS_SHORT[i]} · {h} p.
-                </span>
-                <div
-                  className="relative overflow-hidden rounded-t-md bg-violet transition-transform duration-200 group-hover/bar:-translate-y-1"
-                  style={{ height: `${(h / 420) * 100}%`, opacity: 0.5 + i * 0.045 }}
-                >
-                  <div className="absolute inset-0 bg-white/0 transition-colors duration-200 group-hover/bar:bg-white/25" />
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-2 flex justify-between text-[9.5px] text-muted">
-            <span>Jan</span><span>Déc</span>
-          </div>
-        </div>
-
-        {/* Grille de statistiques */}
-        <div className="grid min-w-0 grid-cols-2 gap-2.5">
-          {[
-            { v: "18", l: "livres terminés" },
-            { v: "12 j.", l: "série en cours 🔥" },
-            { v: "34", l: "pages / jour en moyenne" },
-            { v: "3", l: "amis dépassés cette semaine" },
-          ].map((s) => (
-            <div
-              key={s.l}
-              className="group cursor-default rounded-2xl bg-violet-soft px-3 py-3 transition-all duration-200 hover:-translate-y-0.5 hover:bg-violet hover:shadow-md"
-            >
-              <p className="font-serif text-xl font-black text-violet-deep transition-colors duration-200 group-hover:text-cream">{s.v}</p>
-              <p className="text-[10.5px] leading-tight text-ink-2 transition-colors duration-200 group-hover:text-cream/85">{s.l}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
-        {/* Genres préférés */}
-        <div className="min-w-0 rounded-2xl border border-line bg-paper p-4 transition-colors duration-200 hover:border-violet/30">
-          <p className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-muted">Tes genres préférés</p>
-          <div className="flex flex-col gap-1">
-            {TOP_GENRES.map((g) => (
-              <div
-                key={g.name}
-                className="group -mx-1.5 flex cursor-default items-center gap-2.5 rounded-lg px-1.5 py-1 transition-colors duration-150 hover:bg-violet-soft"
-              >
-                <span className="w-16 shrink-0 text-[12px] text-ink transition-colors duration-150 group-hover:font-semibold group-hover:text-violet-deep">{g.name}</span>
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-line">
-                  <div
-                    className="h-full rounded-full bg-violet transition-[filter] duration-150 group-hover:brightness-110"
-                    style={{ width: `${g.pct}%` }}
-                  />
-                </div>
-                <span className="w-8 shrink-0 text-right text-[11px] font-semibold text-muted transition-colors duration-150 group-hover:text-violet-deep">{g.pct}%</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Objectif annuel */}
-        <div className="group min-w-0 cursor-default rounded-2xl border border-line bg-paper p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet/40 hover:shadow-md">
-          <div className="mb-2 flex items-baseline justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Objectif 2026</p>
-            <p className="text-[12px] font-bold text-violet-deep">18 / 24 livres</p>
-          </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-line">
-            <div className="h-full w-3/4 rounded-full bg-violet transition-[filter] duration-200 group-hover:brightness-110" />
-          </div>
-          <p className="mt-2 text-[11px] text-muted">À ce rythme, objectif atteint mi-novembre.</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ── Vitrine activité des amis (panneau large) ────────────────────────────── */
-const FRIENDS_FEED = [
-  { name: "Céline", tint: "#723fd1", action: "a terminé", book: "Les Piliers de la Terre", extra: "★★★★☆" },
-  { name: "Nicolas", tint: "#5a1dca", action: "en cours sur", book: "Dune", extra: "p. 312 / 688" },
-  { name: "Sara", tint: "#c9a227", action: "a aimé ta note sur", book: "1984", extra: "♥" },
-];
-
-function FriendsShowcase() {
-  return (
-    <div className="rounded-3xl border border-line bg-card p-5 shadow-sm transition-shadow duration-300 hover:shadow-xl md:p-8">
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_1.1fr] md:items-center">
-        <div className="order-2 min-w-0 md:order-1">
-          <p className="font-serif text-xl font-bold text-ink">L&apos;activité de ton club, en direct</p>
-          <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
-            Suis ce que lisent tes amis, vois qui a lu le plus de pages aujourd&apos;hui,
-            aime et commente leurs notes, recommande-leur un livre. Tout ça sans jamais
-            quitter l&apos;appli.
-          </p>
-          <ul className="mt-4 flex flex-col gap-2">
-            {["Fil d'activité de tout ton club", "Champion du jour et podium hebdomadaire", "J'aime, commentaires et recommandations"].map((t) => (
-              <li
-                key={t}
-                className="group -mx-2 flex cursor-default items-center gap-2 rounded-lg px-2 py-0.5 text-[13px] text-ink-2 transition-colors duration-150 hover:bg-violet-soft hover:text-ink"
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-violet transition-transform duration-150 group-hover:scale-125">
-                  <path d="M20 6 9 17l-5-5" />
-                </svg>
-                {t}
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="order-1 flex min-w-0 flex-col gap-2.5 md:order-2">
-          <div
-            className="cursor-default rounded-2xl px-4 py-3 transition-transform duration-200 hover:scale-[1.015]"
-            style={{ background: "linear-gradient(135deg,#723fd1,#5a1dca)" }}
-          >
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-white/60">Champion du jour</p>
-            <div className="flex items-baseline justify-between">
-              <span className="font-serif text-[17px] font-black text-[#fde68a]">Céline</span>
-              <span className="text-[13px] font-bold text-white">64 pages</span>
-            </div>
-          </div>
-          {FRIENDS_FEED.map((f) => (
-            <div
-              key={f.name}
-              className="flex cursor-default items-center gap-3 rounded-2xl border border-line bg-paper px-3.5 py-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet/50 hover:bg-violet-soft/40 hover:shadow-sm"
-            >
-              <span
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-serif text-[12px] font-bold text-cream"
-                style={{ backgroundColor: f.tint }}
-              >
-                {f.name[0]}
-              </span>
-              <p className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2">
-                <span className="font-semibold text-ink">{f.name}</span> {f.action}{" "}
-                <span className="font-medium text-ink">{f.book}</span>
-              </p>
-              <span className="shrink-0 text-[11.5px] font-semibold text-violet-deep">{f.extra}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ── Contenus ──────────────────────────────────────────────────────────── */
-const FEATURES = [
-  {
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-        <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-      </svg>
-    ),
-    title: "Note chaque session",
-    desc: "Pages lues, impressions du moment, citation marquante, photo de ta lecture. En dix secondes, c'est enregistré.",
-  },
-  {
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-      </svg>
-    ),
-    title: "Une vraie bibliothèque",
-    desc: "Couvertures en haute définition, résumés et genres récupérés automatiquement. Filtre et trie comme tu veux.",
-  },
-  {
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-        <line x1="18" y1="20" x2="18" y2="10" />
-        <line x1="12" y1="20" x2="12" y2="4" />
-        <line x1="6" y1="20" x2="6" y2="14" />
-        <line x1="2" y1="20" x2="22" y2="20" />
-      </svg>
-    ),
-    title: "Des statistiques qui motivent",
-    desc: "Rythme de lecture, séries de jours, objectif annuel, genres préférés. Tu vois enfin ta progression.",
-  },
-  {
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-        <circle cx="9" cy="7" r="4" />
-        <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-      </svg>
-    ),
-    title: "Lis avec tes amis",
-    desc: "Suis leurs lectures, commente leurs notes, recommande un livre. Un club intime, pas un réseau social géant.",
-  },
-  {
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-        <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
-        <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
-        <path d="M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M12 2v7M8 9h8" />
-      </svg>
-    ),
-    title: "Défis et badges",
-    desc: "Champion du jour, podium hebdomadaire, séries à tenir et badges à débloquer. De quoi garder le rythme.",
-  },
-  {
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-        <polyline points="7 10 12 15 17 10" />
-        <line x1="12" y1="15" x2="12" y2="3" />
-      </svg>
-    ),
-    title: "Tu viens de Goodreads ?",
-    desc: "Importe tout ton historique depuis un fichier CSV. Rien à ressaisir, tes années de lecture te suivent.",
-  },
-];
-
-const STEPS = [
-  { n: "1", title: "Ajoute un livre", desc: "Cherche par titre : couverture, résumé et nombre de pages arrivent tout seuls." },
-  { n: "2", title: "Note ta session", desc: "À la fin de ta lecture, indique ta page. Ta progression et tes stats se mettent à jour." },
-  { n: "3", title: "Partage avec tes amis", desc: "Ton club voit ton activité, commente tes notes et te recommande des livres." },
-];
-
-/* ── Page ───────────────────────────────────────────────────────────────── */
-export default function LandingPage() {
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
 
       <SiteHeader current="home" />
 
-      {/* Hero */}
+      {/* En-tête */}
       <section className="relative overflow-hidden">
-        {/* halo décoratif */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute left-1/2 top-[-140px] h-[420px] w-[820px] -translate-x-1/2 rounded-full opacity-[0.18] blur-3xl"
-          style={{ background: "radial-gradient(circle, #723fd1 0%, transparent 65%)" }}
-        />
-        <div className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-6 py-16 md:grid-cols-2 md:gap-8 md:px-10 md:py-24">
-          {/* Colonne texte */}
-          <div className="flex flex-col items-center text-center md:items-start md:text-left">
-            <span className="mb-5 inline-flex items-center gap-1.5 rounded-full border border-violet/25 bg-violet-soft px-3 py-1 text-[11.5px] font-medium text-violet-deep">
-              Gratuit · Sur mobile et ordinateur
-            </span>
-
-            <h1 className="font-serif text-[36px] font-extrabold leading-[1.1] text-ink md:text-[54px]">
-              Chaque page lue<br />
-              <span className="font-bold italic text-violet">mérite sa trace.</span>
-            </h1>
-
-            <p className="mt-5 max-w-md text-[15.5px] font-light leading-relaxed text-ink-2">
-              Swena transforme tes lectures en un carnet vivant : tu notes tes sessions,
-              tu vois ta progression, et tu partages tout ça avec tes amis lecteurs.
-            </p>
-
-            <div className="mt-8 flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row">
-              <Link
-                href="/register"
-                className="rounded-2xl bg-violet px-8 py-3.5 text-center text-[15px] font-semibold text-cream transition-opacity hover:opacity-85"
-              >
-                Commencer gratuitement
-              </Link>
-              <Link
-                href="/login"
-                className="rounded-2xl border border-line bg-card px-8 py-3.5 text-center text-[15px] font-medium text-ink transition-colors hover:border-violet/40"
-              >
-                J&apos;ai déjà un compte
-              </Link>
-            </div>
-
-            <p className="mt-4 text-[12px] text-muted">
-              Sans carte bancaire. Ton compte est prêt en une minute.
-            </p>
+        {mosaic.length > 0 && (
+          <div aria-hidden className="pointer-events-none absolute inset-0 grid grid-cols-6 gap-2 opacity-[0.22] blur-[3px] md:grid-cols-8 [&>*:nth-child(n+17)]:hidden md:[&>*:nth-child(n+17)]:block">
+            {mosaic.map((b) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={b.key} src={b.cover!} alt="" className="aspect-[2/3] w-full rounded-md object-cover" />
+            ))}
           </div>
-
-          {/* Colonne aperçus */}
-          <div className="flex items-center justify-center gap-4 md:justify-end">
-            <PhoneFrame className="rotate-[-4deg] md:rotate-[-6deg]">
-              <FeedPreview />
-            </PhoneFrame>
-            <PhoneFrame className="hidden rotate-[4deg] lg:block">
-              <StatsPreview />
-            </PhoneFrame>
-          </div>
-        </div>
-      </section>
-
-      {/* Bandeau couvertures */}
-      <section className="border-y border-line bg-card/60 py-8">
-        <p className="mb-5 text-center text-[12px] font-medium uppercase tracking-widest text-muted">
-          Des classiques aux nouveautés, toute ta bibliothèque
-        </p>
-        <div className="flex flex-wrap items-end justify-center gap-3 px-6 md:gap-5">
-          {DEMO_BOOKS.map((b, i) => (
-            <div
-              key={b.isbn}
-              className="group flex w-[74px] flex-col items-center gap-1.5 md:w-[92px]"
-              style={{ transform: `translateY(${i % 2 === 0 ? "0" : "10px"})` }}
-            >
-              <DemoCover
-                book={b}
-                className="aspect-[2/3] w-full shadow-md transition-all duration-300 group-hover:-translate-y-1.5 group-hover:shadow-[0_14px_28px_-8px_rgba(114,63,209,0.5)]"
-              />
-              <p className="line-clamp-1 text-center text-[10px] text-muted transition-colors duration-200 group-hover:text-violet-deep">{b.author}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Vitrine statistiques */}
-      <section className="mx-auto max-w-5xl px-6 py-16 md:px-10">
-        <div className="mb-8 text-center">
-          <h2 className="font-serif text-[26px] font-black text-ink md:text-[32px]">
-            Un avant-goût de tes statistiques
-          </h2>
-          <p className="mx-auto mt-2.5 max-w-lg text-[14px] leading-relaxed text-muted">
-            Rythme de lecture, séries, genres préférés, objectifs — voici exactement ce que
-            tu retrouveras dès ta première session.
+        )}
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-paper/60 via-paper/70 to-paper" />
+        <div className="relative mx-auto flex max-w-3xl flex-col items-center px-6 pb-10 pt-14 text-center md:pt-24">
+          <h1 className="font-serif text-[24px] font-extrabold leading-[1.2] text-ink min-[400px]:text-[27px] md:text-[44px]">
+            Suis chaque page que tu lis.<br />
+            Garde les livres qui te font envie.<br />
+            <span className="italic text-violet">Dis à tes amis ce qui vaut le coup.</span>
+          </h1>
+          <Link href="/register" className="mt-8 rounded-2xl bg-violet px-9 py-3.5 text-[15.5px] font-semibold text-cream transition-opacity hover:opacity-85">
+            Commencer, c&apos;est gratuit
+          </Link>
+          <p className="mt-3 text-[12.5px] text-muted">
+            Déjà un compte ? <Link href="/login" className="font-semibold text-violet-deep hover:underline">Se connecter</Link> · Sur mobile et ordinateur
           </p>
         </div>
-        <StatsShowcase />
-      </section>
-
-      {/* Vitrine activité des amis */}
-      <section className="mx-auto max-w-5xl px-6 pb-16 md:px-10">
-        <FriendsShowcase />
-      </section>
-
-      {/* Fonctionnalités */}
-      <section className="mx-auto max-w-6xl px-6 py-16 md:px-10 md:py-20">
-        <div className="mb-10 text-center">
-          <h2 className="font-serif text-[28px] font-black text-ink md:text-4xl">
-            Tout ce qu&apos;il faut pour lire plus
-          </h2>
-          <p className="mx-auto mt-3 max-w-lg text-[14.5px] leading-relaxed text-muted">
-            Pensé pour les lecteurs réguliers comme pour ceux qui veulent reprendre le rythme.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((f) => (
-            <div
-              key={f.title}
-              className="group flex cursor-default flex-col gap-3 rounded-2xl border border-line bg-card p-5 transition-all duration-200 hover:-translate-y-1 hover:border-violet/50 hover:shadow-lg"
-            >
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-soft text-violet-deep transition-colors duration-200 group-hover:bg-violet group-hover:text-cream">
-                {f.icon}
-              </span>
-              <h3 className="font-serif text-[16px] font-bold text-ink">{f.title}</h3>
-              <p className="text-[13px] leading-relaxed text-muted">{f.desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Comment ça marche */}
-      <section className="border-y border-line bg-violet-soft/50 px-6 py-16 md:px-10 md:py-20">
-        <div className="mx-auto max-w-6xl">
-          <h2 className="text-center font-serif text-[28px] font-black text-ink md:text-4xl">
-            Trois gestes, c&apos;est tout
-          </h2>
-
-          <div className="mt-10 grid grid-cols-1 items-center gap-10 md:grid-cols-2">
-            <ol className="flex flex-col gap-6">
-              {STEPS.map((s) => (
-                <li
-                  key={s.n}
-                  className="group -m-2 flex cursor-default gap-4 rounded-2xl p-2 transition-colors duration-200 hover:bg-card/70"
-                >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet font-serif text-[15px] font-black text-cream transition-transform duration-200 group-hover:scale-110">
-                    {s.n}
-                  </span>
-                  <div>
-                    <h3 className="font-serif text-[17px] font-bold text-ink transition-colors duration-200 group-hover:text-violet-deep">{s.title}</h3>
-                    <p className="mt-1 text-[13.5px] leading-relaxed text-muted">{s.desc}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-
-            <div className="flex justify-center md:justify-end">
-              <PhoneFrame>
-                <StatsPreview />
-              </PhoneFrame>
-            </div>
+        {hero.length > 0 && (
+          <div className="relative mx-auto grid max-w-4xl grid-cols-3 gap-3 px-6 pb-14 sm:grid-cols-6">
+            {hero.map((b) => <BookTile key={b.key} book={b} />)}
           </div>
+        )}
+      </section>
+
+      {/* Ce que Swena permet */}
+      <section className="mx-auto w-full max-w-5xl px-6 pb-12 md:px-10">
+        <p className="mb-3 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-muted">Swena te permet de…</p>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <Pitch title="Suivre tes lectures" desc="Note chaque session, vois ta progression et tes statistiques se construire page après page."
+            icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5"><path strokeLinecap="round" strokeLinejoin="round" d="M4 19V5m0 14h16M8 15l3-4 3 2 4-6" /></svg>} />
+          <Pitch title="Découvrir ton prochain livre" desc="Explore les livres préférés de la communauté, les prix littéraires et des listes par genre."
+            icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5"><circle cx="12" cy="12" r="8.5" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 9l-2 5-5 1 2-5 5-1z" /></svg>} />
+          <Pitch title="Partager avec tes amis" desc="Suis tes amis, compare vos lectures, rejoins des clubs et publie tes propres listes."
+            icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5"><circle cx="9" cy="8" r="3.2" /><path strokeLinecap="round" d="M3.5 19c.6-3 2.8-4.6 5.5-4.6S13.9 16 14.5 19M16 11a2.8 2.8 0 100-5.6M17 14.6c1.8.5 3.1 2 3.5 4.4" /></svg>} />
         </div>
       </section>
 
-      {/* CTA final */}
+      {/* Rangées de livres : jamais deux fois le même */}
+      {popular.length > 0 && (
+        <section className="mx-auto w-full max-w-5xl px-6 pb-10 md:px-10">
+          <SectionHead title="Les plus lus sur Swena" />
+          <BookRow books={popular} />
+        </section>
+      )}
+      {rated.length > 0 && (
+        <section className="mx-auto w-full max-w-5xl px-6 pb-10 md:px-10">
+          <SectionHead title="Les mieux notés" href="/decouvrir/listes/top-500" more="Top 500" />
+          <BookRow books={rated} rating />
+        </section>
+      )}
+
+      {/* Listes */}
+      {(top.length > 0 || members.length > 0 || prizes.length > 0) && (
+        <section className="mx-auto w-full max-w-3xl px-6 pb-8 md:px-10">
+          <SectionHead title="Listes" href="/decouvrir/listes" more="Toutes les listes" />
+          <ul>
+            {top.length > 0 && <ListLine href="/decouvrir/listes/top-500" title="Top 500 Swena" sub={`${top.length} livres · classé par note moyenne, mis à jour automatiquement`} covers={top.slice(0, 5).map((r) => ({ url: r.book!.cover, title: r.book!.title }))} />}
+            {members.map((l) => <ListLine key={l.id} href={`/decouvrir/listes/m-${l.id}`} title={l.title} sub={`${l.count} livres · par ${l.owner}${l.likes ? ` · ${l.likes} j'aime` : ""}`} covers={l.covers.map((url) => ({ url, title: l.title }))} />)}
+            {prizes.map(({ l, found }) => <ListLine key={l.slug} href={`/decouvrir/listes/${l.slug}`} title={l.title} sub={`${found.length} dans Swena`} covers={found.slice(0, 5).map((r) => ({ url: r.book!.cover, title: r.book!.title }))} />)}
+          </ul>
+        </section>
+      )}
+
+      {/* Un avant-goût de l'appli */}
+      <div className="mt-6 border-t border-line bg-violet-soft/30">
+        <LandingShowcase books={showcaseBooks} quotes={quotes} />
+      </div>
+
+      {/* Chiffres réels de la communauté */}
+      {stats && (
+        <section className="border-y border-line px-6 py-12 md:px-10">
+          <div className="mx-auto grid max-w-4xl grid-cols-2 gap-y-8 text-center md:grid-cols-4">
+            {[[stats.members, "lecteurs"], [stats.books, "livres"], [stats.completed, "lectures terminées"], [stats.pages, "pages lues"]].map(([n, l]) => (
+              <div key={l as string}>
+                <p className="font-serif text-[34px] font-black leading-none text-ink md:text-[42px]">{(n as number).toLocaleString("fr-FR")}</p>
+                <p className="mt-2 text-[12.5px] font-medium text-muted">{l}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Appel final */}
       <section className="mx-auto flex max-w-2xl flex-col items-center gap-6 px-6 py-20 text-center">
-        <h2 className="font-serif text-[30px] font-black leading-tight text-ink md:text-4xl">
-          Ta prochaine lecture commence ici
-        </h2>
-        <p className="max-w-md text-[14.5px] leading-relaxed text-muted">
-          Crée ton compte, ajoute ton livre en cours et note ta première session dès ce soir.
-        </p>
-        <Link
-          href="/register"
-          className="rounded-2xl bg-violet px-9 py-4 text-[15.5px] font-semibold text-cream transition-opacity hover:opacity-85"
-        >
-          Créer mon compte gratuitement
-        </Link>
+        <h2 className="font-serif text-[30px] font-black leading-tight text-ink md:text-4xl">Ta prochaine lecture commence ici</h2>
+        <p className="max-w-md text-[14.5px] leading-relaxed text-muted">Crée ton compte, ajoute ton livre en cours et note ta première session dès ce soir.</p>
+        <Link href="/register" className="rounded-2xl bg-violet px-9 py-4 text-[15.5px] font-semibold text-cream transition-opacity hover:opacity-85">Créer mon compte gratuitement</Link>
       </section>
 
       <SiteFooter />

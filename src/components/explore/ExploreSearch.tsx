@@ -150,6 +150,7 @@ export default function ExploreSearch({ catalog, onClose, onExternal }: {
                 <h3 className="px-5 pb-1 font-serif text-[19px] font-bold text-ink">Parcourir par</h3>
                 <ul>
                   {[...BROWSE.map((b) => ({ href: `/communaute/parcourir?par=${b.par}`, label: b.label, hint: b.hint })),
+                    { href: "/communaute/listes", label: "Listes", hint: "Prix littéraires et classements" },
                     { href: "/membres", label: "Membres", hint: "Trouver des lecteurs à suivre" },
                     { href: "/communaute/parcourir?par=clubs", label: "Book clubs", hint: "Clubs publics à rejoindre" }].map((b) => (
                     <li key={b.href}>

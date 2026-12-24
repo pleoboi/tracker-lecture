@@ -7,6 +7,7 @@ import type { Book, ReadingLog } from "../lib/types";
 import { mangaProfileHref, volumeEvents, sumVolumeEvents } from "../lib/manga";
 import { AvatarImg } from "./ui";
 import { useAuth } from "../lib/auth-context";
+import { notifyUser } from "../lib/push.client";
 
 interface Profile {
   id: string;
@@ -125,6 +126,21 @@ export default function MembersView({ manga = false }: { manga?: boolean }) {
     load();
   }, [manga]);
 
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const toggleFollow = async (id: string) => {
+    if (!meId || busyId || !followingIds) return;
+    setBusyId(id);
+    const on = followingIds.has(id);
+    const { error } = on
+      ? await supabase.from("user_follows").delete().eq("follower_id", meId).eq("following_id", id)
+      : await supabase.from("user_follows").insert({ follower_id: meId, following_id: id });
+    if (!error) {
+      setFollowingIds((prev) => { const n = new Set(prev); if (on) n.delete(id); else n.add(id); return n; });
+      if (!on) notifyUser(id, "Swena", `${user?.user_metadata?.display_name || user?.email?.split("@")[0] || ""} s'est abonné à toi`, `/membre/${meId}`, "follows");
+    }
+    setBusyId(null);
+  };
+
   const shown = friendsOnly && followingIds ? profiles.filter((p) => followingIds.has(p.id)) : profiles;
 
   return (
@@ -185,14 +201,17 @@ export default function MembersView({ manga = false }: { manga?: boolean }) {
           {shown.map((p) => {
             const s = statsMap[p.id];
             return (
-              <Link
+              <div
                 key={p.id}
-                href={manga ? mangaProfileHref(p.id) : `/membre/${p.id}`}
                 className={
                   manga
-                    ? "manga-panel flex min-w-0 items-center gap-4 p-4 transition-colors hover:bg-violet-soft"
-                    : "flex min-w-0 items-center gap-4 rounded-2xl border border-line bg-card p-4 transition-colors hover:border-violet/50"
+                    ? "manga-panel flex min-w-0 items-center gap-3 p-4 transition-colors hover:bg-violet-soft"
+                    : "flex min-w-0 items-center gap-3 rounded-2xl border border-line bg-card p-4 transition-colors hover:border-violet/50"
                 }
+              >
+              <Link
+                href={manga ? mangaProfileHref(p.id) : `/membre/${p.id}`}
+                className="flex min-w-0 flex-1 items-center gap-4"
               >
                 <AvatarImg url={p.avatar_url} name={p.display_name} className="h-12 w-12 shrink-0 text-lg font-semibold" />
                 <div className="min-w-0 flex-1">
@@ -215,10 +234,26 @@ export default function MembersView({ manga = false }: { manga?: boolean }) {
                     {s?.avgRating != null && <span>★ {s.avgRating.toFixed(1).replace(".", ",")}</span>}
                   </div>
                 </div>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0 text-muted">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                </svg>
               </Link>
+              {meId && p.id !== meId && followingIds && (() => {
+                const on = followingIds.has(p.id);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => toggleFollow(p.id)}
+                    disabled={busyId === p.id}
+                    aria-pressed={on}
+                    className={`shrink-0 rounded-full px-4 py-1.5 text-[12.5px] font-semibold transition-[transform,background-color,color] duration-[140ms] active:scale-[0.96] ${
+                      on
+                        ? "border border-line bg-card text-ink-2"
+                        : manga ? "border-2 border-ink bg-ink text-paper" : "bg-violet text-cream hover:opacity-90"
+                    }`}
+                  >
+                    {on ? "Suivi(e)" : "Suivre"}
+                  </button>
+                );
+              })()}
+              </div>
             );
           })}
         </div>

@@ -22,6 +22,7 @@ import { isHtmlNote, noteToHtml } from "../../lib/noteHtml";
 import WrappedStory, { IconGlyph } from "../../components/WrappedStory";
 import { getMonthlyWrapped, type WrappedStats } from "../../lib/wrapped";
 import { notifyUser } from "../../lib/push.client";
+import HomeSuggestions from "../../components/HomeSuggestions";
 import { maskPrivateSessions } from "../../lib/privacy";
 import HomeBadges from "../../components/HomeBadges";
 
@@ -1064,31 +1065,8 @@ export default function AccueilPage() {
         />
       )}
 
-      {/* Membres du club */}
-      {members.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-serif text-lg font-medium text-ink">Membres</h2>
-            <Link href="/membres" className="text-xs font-medium text-violet-deep">
-              Voir tout →
-            </Link>
-          </div>
-          <div className="flex gap-3 no-scrollbar overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch]">
-            {members.map((m) => (
-              <Link
-                key={m.id}
-                href={`/membre/${m.id}`}
-                className="flex shrink-0 flex-col items-center gap-1.5"
-              >
-                <AvatarImg url={m.avatar_url} name={m.display_name} className="h-12 w-12 text-base" />
-                <span className="max-w-[56px] truncate text-center text-[10.5px] font-medium text-muted">
-                  {m.display_name}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
+      {/* Lecteurs à suivre */}
+      {userId && <HomeSuggestions userId={userId} userName={user?.user_metadata?.display_name || user?.email?.split("@")[0] || ""} />}
 
       {/* Badges : ceux de tes amis, et les prochains à décrocher */}
       {userId && <HomeBadges userId={userId} />}

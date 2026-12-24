@@ -23,6 +23,7 @@ export function SiteHeader({ current }: { current?: "login" | "register" | "faq"
 
         <nav aria-label="Menu principal" className="hidden items-center gap-1 md:flex">
           <Link href="/" className={`${navLink} ${current === "home" ? "text-ink" : ""}`}>Découvrir</Link>
+          <Link href="/decouvrir/listes" className={navLink}>Listes</Link>
           <Link href="/faq" className={`${navLink} ${current === "faq" ? "text-ink" : ""}`}>FAQ</Link>
           <a href={`mailto:${CONTACT_EMAIL}`} className={navLink}>Contact</a>
         </nav>

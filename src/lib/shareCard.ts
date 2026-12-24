@@ -126,7 +126,7 @@ export async function renderShareCard(inp: ShareCardInput): Promise<{ blob: Blob
 
   // Couverture
   g.save();
-  shadow(50, 22);
+  noShadow();
   roundRect(g, px, py, pw, ph, 26); g.fillStyle = "#1a1822"; g.fill();
   g.restore();
   g.save();
@@ -142,12 +142,11 @@ export async function renderShareCard(inp: ShareCardInput): Promise<{ blob: Blob
     wrap(g, inp.title, pw - 100, 5).forEach((l, i) => g.fillText(l, W / 2, py + 330 + i * 70));
   }
   g.restore();
-  g.save(); roundRect(g, px, py, pw, ph, 26); g.lineWidth = 3; g.strokeStyle = "rgba(255,255,255,0.16)"; g.stroke(); g.restore();
 
   // Avatar
   const ax = W / 2, ay = py;
   g.save();
-  shadow(18, 6, 0.4);
+  noShadow();
   g.beginPath(); g.arc(ax, ay, ar + 9, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill();
   g.restore();
   g.save();
@@ -165,7 +164,7 @@ export async function renderShareCard(inp: ShareCardInput): Promise<{ blob: Blob
   // Titre, auteur, note
   g.textAlign = "center"; g.textBaseline = "alphabetic";
   g.save();
-  shadow(16, 3, 0.7);
+  shadow(8, 2, 0.45);
   g.fillStyle = "#fff"; g.font = `700 60px ${family}`;
   lines.forEach((l, i) => g.fillText(l, W / 2, titleY + i * 72));
   if (hasAuthor) {

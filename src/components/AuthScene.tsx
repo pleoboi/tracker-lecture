@@ -13,34 +13,6 @@ const QUOTES = [
   { text: "Lire, c'est boire et manger. L'esprit qui ne lit pas maigrit comme le corps qui ne mange pas.", author: "Victor Hugo" },
 ];
 
-// Étagère de dos de livres : hauteurs et largeurs fixes (pas d'aléatoire, rendu identique serveur/client).
-const SPINES = [
-  [58, 14], [72, 18], [64, 12], [80, 20], [54, 16], [68, 13], [76, 22], [60, 15], [84, 17], [66, 12],
-  [74, 19], [56, 14], [70, 16], [82, 21], [62, 13], [78, 18], [58, 15], [72, 12], [66, 20], [80, 14],
-  [60, 17], [76, 13], [68, 22], [54, 15], [74, 18], [64, 12], [82, 16], [70, 20], [58, 13], [78, 17],
-];
-
-function Shelf() {
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-0 overflow-hidden">
-      <div className="mx-auto flex w-max items-end gap-[3px] px-2">
-        {[...SPINES, ...SPINES].map(([h, w], i) => {
-          const tone = [22, 34, 16, 28, 40, 20][i % 6];
-          const base = i % 3 === 0 ? "var(--color-ink)" : "var(--color-violet)";
-          return (
-            <div key={i} className="relative rounded-t-[3px]"
-              style={{ height: h, width: w, background: `color-mix(in srgb, ${base} ${tone}%, var(--color-paper))` }}>
-              <span className="absolute inset-x-[3px] top-[18%] h-px bg-paper/60" />
-              <span className="absolute inset-x-[3px] top-[24%] h-px bg-paper/40" />
-            </div>
-          );
-        })}
-      </div>
-      <div className="h-2 bg-[color-mix(in_srgb,var(--color-ink)_30%,var(--color-paper))]" />
-    </div>
-  );
-}
-
 function MangaBackdrop() {
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
@@ -87,7 +59,7 @@ export default function AuthScene({
     <div className="flex min-h-screen flex-col bg-paper">
       {chrome && <SiteHeader current={current} />}
       <main className="relative flex flex-1 flex-col items-center justify-center px-5 pb-28 pt-8">
-      {manga ? <MangaBackdrop /> : <Shelf />}
+      {manga && <MangaBackdrop />}
 
       <div className="relative z-10 w-full max-w-sm md:max-w-[860px]">
         <div className="mb-7 text-center md:mb-5">

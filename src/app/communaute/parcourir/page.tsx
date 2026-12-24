@@ -206,6 +206,12 @@ function Parcourir() {
           </Link>
         </li>
       ))}
+      <li>
+        <Link href="/communaute/listes" className="flex items-center gap-3 border-b border-line/70 px-4 py-3.5 last:border-0">
+          <span className="min-w-0 flex-1"><span className="block text-[15px] text-ink">Listes</span><span className="block text-[11.5px] text-muted">Prix littéraires et classements</span></span>
+          <Chevron className="h-4 w-4 text-muted" />
+        </Link>
+      </li>
     </ul>
   );
 

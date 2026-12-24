@@ -73,6 +73,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Pages publiques (fiche livre, listes) : lisibles sans compte. Une personne connectée y est
+  // redirigée par la page elle-même vers l'équivalent dans l'appli.
+  if (reqPath.startsWith("/l/") || reqPath === "/decouvrir" || reqPath.startsWith("/decouvrir/")) {
+    return NextResponse.next();
+  }
+
   let supabaseResponse = NextResponse.next({ request });
   const refreshedCookies = new Set<string>();
 
