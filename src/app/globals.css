@@ -653,3 +653,6 @@ html.admin {
   --color-danger: #e06b54;
   color-scheme: dark;
 }
+
+/* Safari iPhone : un champ ne dépasse jamais son conteneur (largeur naturelle des input e-mail / mot de passe) */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { max-width: 100%; }

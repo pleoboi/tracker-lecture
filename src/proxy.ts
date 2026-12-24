@@ -74,6 +74,7 @@ export async function proxy(request: NextRequest) {
   }
 
   let supabaseResponse = NextResponse.next({ request });
+  const refreshedCookies = new Set<string>();
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -84,6 +85,7 @@ export async function proxy(request: NextRequest) {
           return request.cookies.getAll();
         },
         setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name }) => refreshedCookies.add(name));
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value)
           );
@@ -99,6 +101,17 @@ export async function proxy(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+
+  // Safari (ITP) plafonne à 7 jours les cookies écrits par JavaScript : une appli ouverte rarement
+  // (Swena Admin installée sur l'écran d'accueil) perdait sa session. Un cookie posé par le serveur
+  // (Set-Cookie) n'est pas plafonné : on ré-émet donc la session avec sa durée longue.
+  if (user) {
+    for (const c of request.cookies.getAll()) {
+      if (c.name.startsWith("sb-") && !refreshedCookies.has(c.name)) {
+        supabaseResponse.cookies.set(c.name, c.value, { path: "/", sameSite: "lax", maxAge: 400 * 24 * 60 * 60, secure: process.env.NODE_ENV === "production" });
+      }
+    }
+  }
 
   const { pathname } = request.nextUrl;
   const isAuthPage = pathname === "/login" || pathname === "/register" || pathname === "/mot-de-passe-oublie";
@@ -154,6 +167,9 @@ export async function proxy(request: NextRequest) {
   if (!user) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    url.search = "";
+    // Swena Admin : après la reconnexion, on revient dans l'admin (sinon on tombait sur Swena normal)
+    if (pathname === "/admin" || pathname.startsWith("/admin/")) url.searchParams.set("next", pathname);
     return NextResponse.redirect(url);
   }
 

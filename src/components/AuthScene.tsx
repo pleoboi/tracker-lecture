@@ -166,8 +166,8 @@ export function AuthSplit({
 }) {
   const frame = u === "manga" ? "manga-panel" : BOOK_PANEL;
   return (
-    <div className={`grid md:grid-cols-[1fr_1fr] ${frame}`}>
-      <div className="flex flex-col gap-4 p-6 md:p-8">{children}</div>
+    <div className={`grid grid-cols-1 md:grid-cols-[1fr_1fr] ${frame}`}>
+      <div className="flex min-w-0 flex-col gap-4 p-6 md:p-8">{children}</div>
       <aside className="hidden flex-col justify-center gap-5 rounded-r-[inherit] border-l border-line bg-violet-soft/60 p-8 md:flex">
         <MiniShelf />
         <div>

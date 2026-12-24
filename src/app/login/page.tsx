@@ -12,6 +12,9 @@ function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const registered = params.get("registered") === "1";
+  // Page à rouvrir après connexion (ex. /admin) : chemin interne uniquement
+  const rawNext = params.get("next") ?? "";
+  const next = /^\/[\w\-/]*$/.test(rawNext) && !rawNext.startsWith("//") ? rawNext : "/";
   const prefillEmail = params.get("email") ?? "";
 
   const [email, setEmail] = useState(prefillEmail);
@@ -35,7 +38,7 @@ function LoginForm() {
       return;
     }
     // "/" laisse le proxy choisir : dernière page manga si c'est là qu'on était, sinon l'accueil
-    router.push("/");
+    router.push(next);
     router.refresh();
   };
 
@@ -114,7 +117,7 @@ function LoginForm() {
           </Button>
 
         </form>
-        <SocialAuthButtons next="/" />
+        <SocialAuthButtons next={next} />
         </AuthSplit>
 
         <p className="mt-5 text-center text-sm text-muted md:hidden">

@@ -13,6 +13,7 @@ const NAV: { href: string; label: string; icon: React.ReactNode }[] = [
   { href: "/admin", label: "Tableau de bord", icon: <path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 4v4h6V4z" /> },
   { href: "/admin/catalogue", label: "Catalogue", icon: <path d="M5 4h4v16H5zM10 4h4v16h-4zM15.5 5l3.5-1 3 15-3.5 1z" /> },
   { href: "/admin/completer", label: "Compléter", icon: <path d="M12 5v14M5 12h14M4 4h16v16H4z" /> },
+  { href: "/admin/quiz", label: "Quiz", icon: <path d="M9.5 9a2.5 2.5 0 115 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01M4 4h16v16H4z" /> },
   { href: "/admin/moderation", label: "Modération", icon: <path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" /> },
   { href: "/admin/suggestions", label: "Suggestions", icon: <path d="M4 5h16v11H9l-5 4zM8.5 9.5h7M8.5 12.5h4" /> },
   { href: "/admin/membres", label: "Membres", icon: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.5a3.5 3.5 0 010 7M18.5 14.8c1.8.7 2.8 2.4 3 5.2" /></> },
@@ -107,14 +108,14 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       )}
 
       {allowed && (
-        <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t border-line bg-paper/95 backdrop-blur md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+        <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-8 border-t border-line bg-paper/95 backdrop-blur md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} className={`flex min-w-0 flex-col items-center gap-1 py-2.5 text-[9.5px] font-semibold ${isActive(pathname, n.href) ? "text-violet-deep" : "text-muted"}`}>
               <span className="relative">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" className="h-5 w-5">{n.icon}</svg>
                 {badge(n.href) > 0 && <span className="absolute -right-2 -top-1.5 rounded-full bg-danger px-1 text-[9px] font-bold leading-[14px] text-white">{badge(n.href)}</span>}
               </span>
-              <span className="max-w-full truncate">{n.label === "Tableau de bord" ? "Accueil" : n.label === "Suggestions" ? "Idées" : n.label}</span>
+              <span className="max-w-full truncate">{n.label === "Tableau de bord" ? "Accueil" : n.label === "Suggestions" ? "Idées" : n.label === "Modération" ? "Modér." : n.label}</span>
             </Link>
           ))}
         </nav>

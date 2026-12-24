@@ -12,6 +12,8 @@ import { SPREAD_THRESHOLD, daysBetween, spreadPages } from "../lib/spreadPages";
 import QuizModal from "./QuizModal";
 import VisibilityToggle from "./VisibilityToggle";
 import QuoteComposer from "./QuoteComposer";
+import ShareBookModal from "./ShareBookModal";
+import type { ShareCardInput } from "../lib/shareCard";
 import type { QuizQuestion, QuizResult } from "../lib/quiz";
 
 function fmtDate(d: string) {
@@ -210,6 +212,7 @@ export default function LogReadingModal({
   const [completionStats, setCompletionStats] = useState<CompletionStats | null>(null);
   const [reviewText, setReviewText] = useState("");
   const [reviewRating, setReviewRating] = useState(0);
+  const [shareCard, setShareCard] = useState<ShareCardInput | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -462,6 +465,16 @@ export default function LogReadingModal({
     onClose();
   };
 
+  // Partage en story : sticker avec la note en cours de saisie (arrondie à la demi-étoile)
+  const openShare = async () => {
+    if (!book || !user) return;
+    const { data: prof } = await supabase.from("user_profiles").select("display_name, avatar_url").eq("id", user.id).single();
+    setShareCard({
+      title: book.title, author: book.author ?? "", coverUrl: book.cover_url ?? null,
+      rating: Math.round(reviewRating * 2) / 2, avatarUrl: prof?.avatar_url ?? null, name: prof?.display_name ?? "",
+    });
+  };
+
   const skipReview = () => {
     if (user) triggerBadgeCheck(user.id);
     onSaved(`« ${book?.title} » terminé, bravo !`);
@@ -539,118 +552,103 @@ export default function LogReadingModal({
 
   // ── Render : étape "complete" ───────────────────────────────────────────
   if (step === "complete" && book && completionStats) {
+    const rounded = Math.round(reviewRating * 2) / 2;
     return (
-      <Modal
-        open={open}
-        onClose={skipReview}
-        title=""
-        footer={
-          <div className="flex gap-2">
-            <Button variant="ghost" onClick={skipReview} className="flex-1 py-3">
-              Passer
-            </Button>
-            <Button onClick={submitReview} disabled={saving} className="flex-1 py-3">
-              {saving ? "Enregistrement…" : "Enregistrer"}
-            </Button>
-          </div>
-        }
-      >
-        <div className="flex flex-col gap-5">
-          {/* Header célébration */}
-          <div className="-mx-5 -mt-2 flex flex-col items-center gap-3 rounded-t-2xl bg-gradient-to-br from-violet/90 to-violet-deep px-5 py-6 text-center">
+      <>
+        <Modal
+          open={open}
+          onClose={skipReview}
+          title=""
+          footer={
             <div className="flex gap-2">
+              <Button variant="ghost" onClick={skipReview} className="flex-1 py-3">
+                Passer
+              </Button>
+              <Button onClick={submitReview} disabled={saving} className="flex-1 py-3">
+                {saving ? "Enregistrement…" : "Enregistrer"}
+              </Button>
+            </div>
+          }
+        >
+          <div className="flex flex-col gap-4">
+            {/* Célébration : couverture, titre, et le résumé de la lecture */}
+            <div className="-mx-5 -mt-2 flex flex-col items-center gap-3 rounded-t-2xl bg-gradient-to-br from-violet/90 to-violet-deep px-5 pb-6 pt-7 text-center">
               {book.cover_url ? (
-                <Cover
-                  id={book.id}
-                  title={book.title}
-                  coverUrl={book.cover_url}
-                  className="h-[80px] w-[55px] shadow-xl"
-                  rounded="rounded-[3px]"
-                />
+                <Cover id={book.id} title={book.title} coverUrl={book.cover_url} className="h-[132px] w-[88px] shadow-2xl ring-1 ring-white/20" rounded="rounded-[5px]" />
               ) : (
-                <div className="h-[80px] w-[55px] rounded-lg bg-white/15" />
+                <div className="h-[132px] w-[88px] rounded-lg bg-white/15" />
               )}
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-white/60">Lecture terminée !</p>
-              <p className="mt-0.5 font-serif text-lg font-black leading-tight text-cream">{book.title}</p>
-              <p className="text-xs text-white/60">{book.author}</p>
-            </div>
-          </div>
-
-          {/* KPIs */}
-          <div className="grid grid-cols-2 gap-2">
-            {completionStats.startDate && (
-              <div className="rounded-2xl bg-violet-soft px-4 py-3">
-                <p className="text-[9.5px] font-semibold uppercase tracking-wide text-muted">Commencé le</p>
-                <p className="mt-0.5 font-serif text-[13px] font-bold text-ink">
-                  {fmtDate(completionStats.startDate)}
-                </p>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-widest text-white/65">Lecture terminée</p>
+                <p className="mt-1 font-serif text-[21px] font-black leading-tight text-cream">{book.title}</p>
+                {book.author && <p className="mt-0.5 text-[12.5px] text-white/65">{book.author}</p>}
               </div>
-            )}
-            <div className="rounded-2xl bg-violet-soft px-4 py-3">
-              <p className="text-[9.5px] font-semibold uppercase tracking-wide text-muted">Terminé le</p>
-              <p className="mt-0.5 font-serif text-[13px] font-bold text-ink">
-                {fmtDate(completionStats.endDate)}
-              </p>
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full bg-white/12 px-4 py-1.5 text-[12px] font-semibold text-white/90">
+                <span>{completionStats.durationDays} jour{completionStats.durationDays > 1 ? "s" : ""}</span>
+                {completionStats.pagesPerDay != null && <><span aria-hidden className="h-1 w-1 rounded-full bg-white/40" /><span>{completionStats.pagesPerDay} p./j</span></>}
+                {book.pages ? <><span aria-hidden className="h-1 w-1 rounded-full bg-white/40" /><span>{book.pages} pages</span></> : null}
+              </div>
             </div>
-            <div className="rounded-2xl bg-violet-soft px-4 py-3">
-              <p className="text-[9.5px] font-semibold uppercase tracking-wide text-muted">Durée totale</p>
-              <p className="mt-0.5 font-serif text-[22px] font-black leading-none text-violet-deep">
-                {completionStats.durationDays}
-                <span className="ml-1 font-sans text-[13px] font-semibold text-muted">
-                  jour{completionStats.durationDays > 1 ? "s" : ""}
+
+            {/* Note : en premier, c'est ce qu'on veut faire en finissant un livre */}
+            <div className="flex flex-col items-center gap-2.5 rounded-2xl bg-violet-soft px-4 py-4">
+              <div className="flex items-center gap-3">
+                <StarFill value={reviewRating} />
+                <span className="font-serif text-[22px] font-black text-ink">
+                  {reviewRating > 0 ? reviewRating.toFixed(1).replace(".", ",") : "—"}
+                  <span className="ml-1 font-sans text-xs font-normal text-muted">/ 5</span>
                 </span>
-              </p>
-            </div>
-            {completionStats.pagesPerDay != null && (
-              <div className="rounded-2xl bg-violet-soft px-4 py-3">
-                <p className="text-[9.5px] font-semibold uppercase tracking-wide text-muted">Rythme moyen</p>
-                <p className="mt-0.5 font-serif text-[22px] font-black leading-none text-violet-deep">
-                  {completionStats.pagesPerDay}
-                  <span className="ml-1 font-sans text-[13px] font-semibold text-muted">p./j</span>
-                </p>
               </div>
-            )}
-          </div>
-
-          {/* Séparateur */}
-          <div className="flex items-center gap-2">
-            <div className="h-px flex-1 bg-line" />
-            <span className="text-[10px] font-semibold uppercase tracking-widest text-muted">Ta critique</span>
-            <div className="h-px flex-1 bg-line" />
-          </div>
-
-          {/* Review */}
-          <RichTextEditor compact value={reviewText} onChange={setReviewText} placeholder="Qu'as-tu pensé de ce livre ? (optionnel)" />
-
-          {/* Note avec slider décimal */}
-          <div className="flex flex-col items-center gap-2.5">
-            <div className="flex items-center gap-3">
-              <StarFill value={reviewRating} />
-              <span className="font-serif text-[22px] font-black text-ink">
-                {reviewRating > 0
-                  ? reviewRating.toFixed(1).replace(".", ",")
-                  : "—"}
-                <span className="ml-1 font-sans text-xs font-normal text-muted">/ 5</span>
-              </span>
+              <input
+                type="range"
+                min={0}
+                max={50}
+                step={1}
+                value={Math.round(reviewRating * 10)}
+                onChange={(e) => setReviewRating(Number(e.target.value) / 10)}
+                aria-label="Ta note sur 5"
+                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-line accent-violet"
+              />
+              <p className="text-[11px] text-muted">{reviewRating === 0 ? "Glisse pour noter (optionnel)" : "Glisse pour ajuster ta note"}</p>
             </div>
-            <input
-              type="range"
-              min={0}
-              max={50}
-              step={1}
-              value={Math.round(reviewRating * 10)}
-              onChange={(e) => setReviewRating(Number(e.target.value) / 10)}
-              className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-line accent-violet"
-            />
-            <p className="text-[10.5px] text-muted">
-              {reviewRating === 0 ? "Glisse pour noter (optionnel)" : `Note : ${reviewRating.toFixed(1).replace(".", ",")} / 5`}
-            </p>
-          </div>
 
-        </div>
-      </Modal>
+            {/* Partage en story */}
+            <button
+              type="button"
+              onClick={() => void openShare()}
+              className="flex h-12 items-center justify-center gap-2.5 rounded-2xl border border-violet/40 bg-card text-[14px] font-bold text-violet-deep transition-transform active:scale-[0.98]"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]" aria-hidden>
+                <rect x="3.5" y="3.5" width="17" height="17" rx="5" /><circle cx="12" cy="12" r="3.8" /><circle cx="17" cy="7" r="0.6" fill="currentColor" />
+              </svg>
+              Partager en story{rounded > 0 ? ` · ${rounded.toString().replace(".", ",")}/5` : ""}
+            </button>
+
+            {/* Dates */}
+            <div className="grid grid-cols-2 gap-2">
+              {completionStats.startDate && (
+                <div className="rounded-2xl bg-violet-soft px-4 py-3">
+                  <p className="text-[9.5px] font-semibold uppercase tracking-wide text-muted">Commencé le</p>
+                  <p className="mt-0.5 font-serif text-[13px] font-bold text-ink">{fmtDate(completionStats.startDate)}</p>
+                </div>
+              )}
+              <div className={`rounded-2xl bg-violet-soft px-4 py-3 ${completionStats.startDate ? "" : "col-span-2"}`}>
+                <p className="text-[9.5px] font-semibold uppercase tracking-wide text-muted">Terminé le</p>
+                <p className="mt-0.5 font-serif text-[13px] font-bold text-ink">{fmtDate(completionStats.endDate)}</p>
+              </div>
+            </div>
+
+            {/* Critique */}
+            <div className="flex items-center gap-2">
+              <div className="h-px flex-1 bg-line" />
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-muted">Ta critique</span>
+              <div className="h-px flex-1 bg-line" />
+            </div>
+            <RichTextEditor compact value={reviewText} onChange={setReviewText} placeholder="Qu'as-tu pensé de ce livre ? (optionnel)" />
+          </div>
+        </Modal>
+        {shareCard && <ShareBookModal card={shareCard} onClose={() => setShareCard(null)} />}
+      </>
     );
   }
 

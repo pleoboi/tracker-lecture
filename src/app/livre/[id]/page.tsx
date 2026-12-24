@@ -14,6 +14,8 @@ import { useAuth } from "../../../lib/auth-context";
 import type { Book, ReadingLog, ReadSession } from "../../../lib/types";
 import { pct, isCompleted, isAbandoned, readingStats, formatDate, formatDateLong, todayISO } from "../../../lib/books";
 import { Cover, ProgressBar, Pill, Button, AvatarImg, Modal } from "../../../components/ui";
+import ShareBookModal from "../../../components/ShareBookModal";
+import type { ShareCardInput } from "../../../lib/shareCard";
 import LogReadingModal from "../../../components/LogReadingModal";
 import AddToLibraryModal from "../../../components/AddToLibraryModal";
 import CoverPickerModal from "../../../components/CoverPickerModal";
@@ -218,6 +220,7 @@ export default function BookDetailPage() {
   const [showSessions, setShowSessions] = useState(false);
   const [clubSheet, setClubSheet] = useState<null | "completed" | "reading" | "to-read">(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [shareCard, setShareCard] = useState<ShareCardInput | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [editingNotes, setEditingNotes] = useState(false);
   const [notesDraft, setNotesDraft] = useState("");
@@ -820,6 +823,23 @@ export default function BookDetailPage() {
   })();
   const stats = activeBook ? readingStats(activeBook, logs) : { startDate: null, endDate: null, durationDays: null, pagesPerDay: null };
   const rating = activeBook?.rating || 0;
+
+  // Partage façon Letterboxd : carte 9:16 (couverture, avatar, note) pour les stories
+  const openShareCard = async () => {
+    if (!user?.id || !book) return;
+    const { data: prof } = await supabase.from("user_profiles").select("display_name, avatar_url").eq("id", user.id).single();
+    setShareCard({ title: book.title, author: book.author ?? "", coverUrl: book.cover_url ?? null, rating, avatarUrl: prof?.avatar_url ?? null, name: prof?.display_name ?? "" });
+  };
+  // Partage du lien d'invitation avec un mot sur la lecture
+  const shareLink = async () => {
+    if (!user?.id || !book) return;
+    const url = `${window.location.origin}/register?ref=${user.id}`;
+    const text = `${rating > 0 ? `J'ai noté « ${book.title} » ${rating}/5` : `Je lis « ${book.title} »`} sur Swena.`;
+    try {
+      if (navigator.share) await navigator.share({ title: book.title, text, url });
+      else await navigator.clipboard.writeText(`${text} ${url}`);
+    } catch { /* partage annulé */ }
+  };
   const timesRead = 1 + readSessions.length;
 
   // Stats communauté
@@ -1164,9 +1184,17 @@ export default function BookDetailPage() {
                 </button>
               </div>
               {moreOpen && (
-                <button onClick={remove} className="self-end text-[12px] font-medium text-danger hover:underline">
-                  Supprimer ce livre
-                </button>
+                <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+                  <button onClick={() => void openShareCard()} className="text-[12.5px] font-semibold text-violet-deep hover:underline">
+                    Partager en story
+                  </button>
+                  <button onClick={() => void shareLink()} className="text-[12.5px] font-semibold text-violet-deep hover:underline">
+                    Partager
+                  </button>
+                  <button onClick={remove} className="text-[12px] font-medium text-danger hover:underline">
+                    Supprimer ce livre
+                  </button>
+                </div>
               )}
 
               {/* Ma note : étoiles à toucher, centrées */}
@@ -1937,6 +1965,7 @@ export default function BookDetailPage() {
       )}
 
       <Lightbox src={lightboxUrl} onClose={() => setLightboxUrl(null)} />
+      {shareCard && <ShareBookModal card={shareCard} onClose={() => setShareCard(null)} />}
     </div>
   );
 }
