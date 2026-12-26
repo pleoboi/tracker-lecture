@@ -4,7 +4,7 @@ import { CANONICAL_GENRES } from "../../../../lib/genres";
 
 export const dynamic = "force-dynamic";
 
-type Row = { id: string; title: string; author: string | null; genre: string | null; cover_url: string | null; user_id: string; isbn13: string | null };
+type Row = { id: number; title: string; author: string | null; genre: string | null; cover_url: string | null; user_id: string; isbn13: string | null };
 
 /**
  * Couverture probablement de mauvaise qualité, d'après son adresse : miniatures Google Books,
@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
   const { db } = auth;
 
   const rows = await fetchAllRows<Row>((a, b) => db.from("books").select("id, title, author, genre, cover_url, user_id, isbn13").order("title").range(a, b));
-  const groups = new Map<string, { key: string; title: string; author: string; ids: string[]; members: Set<string>; genre: string; covers: Set<string>; bare: number; isbn: string | null }>();
+  const groups = new Map<string, { key: string; title: string; author: string; ids: number[]; members: Set<string>; genre: string; covers: Set<string>; bare: number; isbn: string | null }>();
   for (const r of rows) {
     const key = `${r.title.toLowerCase().trim()}|${(r.author ?? "").toLowerCase().trim()}`;
     const g = groups.get(key) ?? { key, title: r.title, author: r.author ?? "", ids: [], members: new Set<string>(), genre: "", covers: new Set<string>(), bare: 0, isbn: null };
@@ -65,8 +65,9 @@ export async function PATCH(req: NextRequest) {
   const auth = await requireAdmin(req);
   if ("error" in auth) return auth.error;
   const { db } = auth;
-  const body = (await req.json().catch(() => ({}))) as { ids?: string[]; genre?: string; cover_url?: string | null };
-  const ids = (body.ids ?? []).filter((x) => typeof x === "string");
+  const body = (await req.json().catch(() => ({}))) as { ids?: (number | string)[]; genre?: string; cover_url?: string | null };
+  // books.id est un nombre (bigint) : n'accepter que du texte rejetait toutes les corrections
+  const ids = (body.ids ?? []).map(Number).filter((x) => Number.isInteger(x) && x > 0);
   if (!ids.length) return NextResponse.json({ error: "Aucun livre" }, { status: 400 });
 
   const patch: Record<string, string | null> = {};
@@ -84,7 +85,9 @@ export async function PATCH(req: NextRequest) {
   }
   if (!Object.keys(patch).length) return NextResponse.json({ error: "Rien à modifier" }, { status: 400 });
 
-  const { error } = await db.from("books").update(patch).in("id", ids);
+  // On relit les lignes modifiées : zéro ligne = rien d'enregistré, à signaler plutôt qu'à passer sous silence
+  const { data, error } = await db.from("books").update(patch).in("id", ids).select("id");
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, ...patch });
+  if (!data?.length) return NextResponse.json({ error: "Aucun livre modifié" }, { status: 404 });
+  return NextResponse.json({ ok: true, updated: data.length, ...patch });
 }

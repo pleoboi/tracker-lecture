@@ -67,7 +67,8 @@ function authorOk(book: string, cand: string[]) {
   return !ln.length || ln.some((w) => norm(cand.join(" ")).includes(w));
 }
 
-async function hardcover(title: string, author: string, isbn: string): Promise<Suggestion | null> {
+/** `onFail` : appelé si Hardcover refuse ou ne répond pas (à distinguer de « livre introuvable »). */
+async function hardcover(title: string, author: string, isbn: string, onFail: (why: string) => void): Promise<Suggestion | null> {
   const token = (process.env.HARDCOVER_API_TOKEN ?? "").replace(/^bearer\s+/i, "");
   if (!token) return null;
   const gql = async (query: string, variables: Record<string, unknown>) => {
@@ -78,8 +79,14 @@ async function hardcover(title: string, author: string, isbn: string): Promise<S
         body: JSON.stringify({ query, variables }),
         signal: AbortSignal.timeout(9000),
       });
-      return r.ok ? await r.json() : null;
-    } catch { return null; }
+      if (!r.ok) {
+        onFail(r.status === 401 || r.status === 403 ? "clé refusée ou expirée" : r.status === 429 ? "trop de demandes, réessaie dans une minute" : `erreur ${r.status}`);
+        return null;
+      }
+      const d = await r.json();
+      if (d?.errors?.length) onFail(String(d.errors[0]?.message ?? "erreur").slice(0, 120));
+      return d;
+    } catch { onFail("pas de réponse"); return null; }
   };
   const cleanTitle = title.replace(/\(.*?\)/g, "").replace(/#\s*\d+/g, "").trim();
   const a1 = author.split(/ et |,|&/)[0].trim();
@@ -141,7 +148,8 @@ export async function POST(req: NextRequest) {
     if (!title) return NextResponse.json({ error: "Titre manquant" }, { status: 400 });
     const author = (body.author ?? "").trim();
     const isbn = (body.isbn13 ?? "").replace(/\D/g, "");
-    const hc = await hardcover(title, author, isbn);
+    let hardcoverError: string | null = null;
+    const hc = await hardcover(title, author, isbn, (why) => { hardcoverError = why; });
     // Open Library complète ce que Hardcover n'a pas donné (genres ou couverture)
     const ol = !hc || !hc.genre || !hc.cover ? await openLibrary(title, author, isbn) : null;
     const genre = hc?.genre ?? ol?.genre ?? null;
@@ -154,6 +162,7 @@ export async function POST(req: NextRequest) {
       matched: hc?.title ?? ol?.title ?? null,
       raw: [...(hc?.hcGenres ?? []), ...(hc?.genre ? [] : ol?.hcGenres ?? [])].slice(0, 6),
       hardcoverOff: !process.env.HARDCOVER_API_TOKEN,
+      hardcoverError,
     });
   }
 

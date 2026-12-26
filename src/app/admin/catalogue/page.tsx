@@ -6,7 +6,7 @@ import CoverPickerModal from "../../../components/CoverPickerModal";
 import { PageTitle, Tabs, Empty, Btn, GenrePicker } from "../ui";
 
 type Book = {
-  key: string; title: string; author: string; ids: string[]; members: number; genre: string;
+  key: string; title: string; author: string; ids: number[]; members: number; genre: string;
   cover: string | null; missingOnSome: boolean; weak: string | null; isbn: string | null;
 };
 type Tab = "genre" | "cover" | "quality" | "all";
@@ -31,16 +31,64 @@ function measure(url: string): Promise<string | null> {
   });
 }
 
-function GenreEditor({ book, onSave, onCancel }: { book: Book; onSave: (g: string) => Promise<void>; onCancel: () => void }) {
-  const [sel, setSel] = useState<string[]>(() => book.genre.split(",").map((s) => s.trim()).filter(Boolean));
+type Suggestion = { genre: string | null; genreFrom: string | null; matched: string | null; readers: number | null; hardcoverOff: boolean; hardcoverError?: string | null };
+
+const splitGenres = (s: string | null | undefined) => (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+
+/** Genres d'un livre, avec ce que Hardcover (ou Open Library en secours) propose d'ajouter. `onSave` renvoie le message d'erreur, ou null. */
+function GenreEditor({ book, onSave, onCancel }: { book: Book; onSave: (g: string) => Promise<string | null>; onCancel: () => void }) {
+  const [sel, setSel] = useState<string[]>(() => splitGenres(book.genre));
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sugg, setSugg] = useState<Suggestion | "loading" | "error">("loading");
+
+  useEffect(() => {
+    let alive = true;
+    adminJson<Suggestion>("/api/admin/completer", { method: "POST", body: JSON.stringify({ action: "suggest", title: book.title, author: book.author, isbn13: book.isbn ?? "" }) })
+      .then((d) => { if (alive) setSugg(d); })
+      .catch(() => { if (alive) setSugg("error"); });
+    return () => { alive = false; };
+  }, [book.title, book.author, book.isbn]);
+
+  const found = typeof sugg === "object" ? sugg : null;
+  const proposed = splitGenres(found?.genre);
+  // Fiction et Non-Fiction s'excluent : on ne propose pas le contraire de l'étiquette en place
+  const toAdd = proposed.filter((g) => !sel.includes(g) && !(g === "Fiction" && sel.includes("Non-Fiction")) && !((g === "Non-Fiction") && (sel.includes("Fiction") || sel.includes("Roman"))) && !(g === "Roman" && sel.includes("Non-Fiction")));
+  const problem = found?.hardcoverOff ? "la clé n'est pas configurée sur ce serveur" : found?.hardcoverError;
+
   return (
     <div className="mt-3 rounded-lg border border-line bg-input/60 p-3">
-      <GenrePicker value={sel} onChange={setSel} />
+      <div className="mb-3 rounded-lg border border-violet/40 bg-violet-soft p-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-violet-deep">Proposés par {found?.genreFrom ?? "Hardcover"}</span>
+          {toAdd.length > 1 && <Btn small onClick={() => setSel([...sel, ...toAdd])}>Tout ajouter</Btn>}
+        </div>
+        {sugg === "loading" ? (
+          <p className="mt-1 text-[12px] text-muted">Recherche en cours…</p>
+        ) : sugg === "error" ? (
+          <p className="mt-1 text-[12px] text-danger">La recherche a échoué.</p>
+        ) : (
+          <>
+            {toAdd.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {toAdd.map((g) => (
+                  <button key={g} type="button" onClick={() => setSel([...sel, g])} className="rounded-full border border-violet px-2.5 py-1 text-[12px] font-semibold text-violet-deep">+ {g}</button>
+                ))}
+              </div>
+            )}
+            <p className="mt-1.5 text-[11.5px] text-muted">
+              {!found?.matched ? "Livre introuvable." : <>Trouvé : « {found.matched} »{found.readers ? ` · ${found.readers.toLocaleString("fr-FR")} lecteurs` : ""}{proposed.length === 0 ? " · aucun genre renseigné" : toAdd.length === 0 ? " · rien à ajouter" : ""}</>}
+            </p>
+            {problem && <p className="mt-1 text-[11.5px] text-danger">Hardcover : {problem}</p>}
+          </>
+        )}
+      </div>
+      <GenrePicker value={sel} onChange={setSel} suggested={proposed} />
+      {error && <p className="mt-2 text-[12.5px] font-semibold text-danger">Pas enregistré : {error}</p>}
       <div className="mt-3 flex items-center justify-end gap-2">
         {!sel.length && <span className="min-w-0 flex-1 truncate text-[12px] text-muted">Choisis au moins un genre</span>}
         <Btn small onClick={onCancel}>Annuler</Btn>
-        <Btn small tone="primary" disabled={!sel.length || saving} onClick={async () => { setSaving(true); await onSave(sel.join(", ")); setSaving(false); }}>
+        <Btn small tone="primary" disabled={!sel.length || saving} onClick={async () => { setSaving(true); setError(null); setError(await onSave(sel.join(", "))); setSaving(false); }}>
           {saving ? "Enregistrement…" : `Enregistrer${book.ids.length > 1 ? ` (${book.ids.length} copies)` : ""}`}
         </Btn>
       </div>
@@ -118,7 +166,7 @@ export default function AdminCatalogue() {
     return list.slice(0, 200);
   }, [books, tab, q, scan]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const update = async (b: Book, patch: { genre?: string; cover_url?: string | null }) => {
+  const update = async (b: Book, patch: { genre?: string; cover_url?: string | null }): Promise<string | null> => {
     try {
       await adminJson("/api/admin/catalogue", { method: "PATCH", body: JSON.stringify({ ids: b.ids, ...patch }) });
       setBooks((list) => (list ?? []).map((x) => x.key !== b.key ? x : {
@@ -127,8 +175,10 @@ export default function AdminCatalogue() {
         ...(patch.cover_url !== undefined ? { cover: patch.cover_url, missingOnSome: false, weak: null } : {}),
       }));
       flash(patch.genre !== undefined ? "Genre enregistré" : patch.cover_url ? "Couverture remplacée" : "Couverture retirée");
+      return null;
     } catch (e) {
-      flash((e as Error).message);
+      flash(`Pas enregistré : ${(e as Error).message}`);
+      return (e as Error).message;
     }
   };
 
@@ -189,13 +239,13 @@ export default function AdminCatalogue() {
                   </div>
                 </div>
                 <div className="mt-3 flex flex-wrap justify-end gap-1.5">
-                  <Btn small onClick={() => setEditing(editing === b.key ? null : b.key)}>Genre</Btn>
+                  <Btn small onClick={() => setEditing(editing === b.key ? null : b.key)}>Genres</Btn>
                   <Btn small onClick={() => setPicking(b)}>{b.cover ? "Changer la couverture" : "Ajouter une couverture"}</Btn>
                   {b.missingOnSome && b.cover && <Btn small onClick={() => update(b, { cover_url: b.cover })}>Appliquer à toutes les copies</Btn>}
                   {b.cover && issue && <Btn small tone="danger" onClick={() => { if (confirm(`Retirer la couverture de « ${b.title} » ?`)) update(b, { cover_url: null }); }}>Retirer</Btn>}
                 </div>
                 {editing === b.key && (
-                  <GenreEditor book={b} onCancel={() => setEditing(null)} onSave={async (g) => { await update(b, { genre: g }); setEditing(null); }} />
+                  <GenreEditor book={b} onCancel={() => setEditing(null)} onSave={async (g) => { const e = await update(b, { genre: g }); if (!e) setEditing(null); return e; }} />
                 )}
               </li>
             );

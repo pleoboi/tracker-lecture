@@ -7,7 +7,7 @@ import { PageTitle, Tabs, Empty, Btn, GenrePicker } from "../ui";
 type Item = { key: string; ids: number[]; title: string; author: string; isbn13: string; missingGenre: boolean; missingCover: boolean; thin: boolean; current: string; copies: number };
 type Sugg = {
   genre: string | null; cover: string | null; genreFrom: string | null; coverFrom: string | null;
-  readers: number | null; matched: string | null; raw: string[]; hardcoverOff: boolean;
+  readers: number | null; matched: string | null; raw: string[]; hardcoverOff: boolean; hardcoverError?: string | null;
 };
 
 const PAGE = 10;
@@ -85,6 +85,8 @@ function Card({ it, s, onDone }: { it: Item; s: Sugg | "loading" | "error" | und
           </span>
         )}
       </div>
+
+      {sg?.hardcoverError && <p className="mt-1 text-[12px] text-danger">Hardcover : {sg.hardcoverError}</p>}
 
       {editable && s !== undefined && s !== "loading" && (
         <div className="mt-2.5">
