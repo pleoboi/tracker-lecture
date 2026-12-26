@@ -109,6 +109,7 @@ export default function QuizModal({
   return (
     <Modal
       open={open}
+      centered
       onClose={result ? onClose : () => {}}
       title=""
       footer={result ? <Button onClick={onClose} className="w-full py-3">Continuer</Button> : undefined}

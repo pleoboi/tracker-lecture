@@ -153,7 +153,7 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#4a76b8]">Classement</p>
               <h2 className="font-serif text-xl font-black text-[#17325c]">{tab === "day" ? "Podium du jour" : "Tous les temps"}</h2>
-              <p className="text-[11px] capitalize text-[#5f7fa8]">{tab === "day" ? formattedDate : "Jours de champion de chaque membre"}</p>
+              <p className="text-[11px] text-[#5f7fa8] first-letter:uppercase">{tab === "day" ? formattedDate : friendsOnly ? "Jours où chacun a lu le plus entre amis" : "Jours de champion de chaque membre"}</p>
             </div>
             <button
               onClick={onClose}

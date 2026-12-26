@@ -227,10 +227,13 @@ export function Modal({
   title,
   children,
   footer,
+  centered = false,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
+  /** Au milieu de l'écran aussi sur téléphone (sinon : panneau collé en bas). */
+  centered?: boolean;
   children: React.ReactNode;
   /** Zone d'action ancrée en bas, hors zone de défilement (reste toujours visible). */
   footer?: React.ReactNode;
@@ -254,12 +257,12 @@ export function Modal({
   // un position:fixed enfant (modale coincée dans la zone de contenu).
   return createPortal((
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/40 px-0 sm:items-center sm:px-4 [touch-action:none]"
+      className={`fixed inset-0 z-[60] flex justify-center bg-ink/40 sm:items-center sm:px-4 [touch-action:none] ${centered ? "items-center px-4 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]" : "items-end px-0"}`}
       onClick={onClose}
     >
       <div
         // Hauteur bornée en dvh pour que le clavier virtuel / la barre Safari ne masquent rien.
-        className="animate-fadeIn flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-line bg-paper shadow-2xl sm:max-h-[88dvh] sm:rounded-3xl"
+        className={`animate-fadeIn flex w-full max-w-md flex-col overflow-hidden border border-line bg-paper shadow-2xl sm:max-h-[88dvh] sm:rounded-3xl ${centered ? "max-h-[80dvh] rounded-3xl" : "max-h-[90dvh] rounded-t-3xl"}`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Corps défilant */}

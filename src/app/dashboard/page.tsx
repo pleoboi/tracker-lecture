@@ -428,17 +428,17 @@ export default function DashboardPage() {
     <div className="animate-fadeIn flex flex-col gap-5 pt-4">
       <header className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <h1 className="font-serif text-3xl font-black text-ink">Statistiques</h1>
             <p className="text-xs font-medium text-muted">{rangeLabel}</p>
           </div>
           {mutualProfiles.length > 0 && (
-            <div className="flex items-center gap-1.5 rounded-xl border border-line bg-card px-2.5 py-1.5">
+            <div className="flex min-w-0 items-center gap-1.5 rounded-xl border border-line bg-card px-2.5 py-1.5">
               <span className="text-[10px] font-bold text-muted">VS</span>
               <select
                 value={selectedFriendId || ""}
                 onChange={(e) => setSelectedFriendId(e.target.value || null)}
-                className="max-w-[120px] bg-transparent text-[11px] font-medium text-ink outline-none"
+                className="min-w-0 max-w-[120px] truncate bg-transparent text-[11px] font-medium text-ink outline-none"
               >
                 <option value="">Choisir…</option>
                 {mutualProfiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

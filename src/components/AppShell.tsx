@@ -439,27 +439,42 @@ function BottomNav({ pathname, onPlus, userId, manga }: { pathname: string; onPl
     };
     // Zone visible rétrécie de plus de 150 px sans zoom = clavier à l'écran
     const shrunk = () => vv.scale <= 1.02 && window.innerHeight - vv.height > 150;
-    const check = () => setKeyboardOpen(shrunk() && editing());
-    // Quand la zone visible change, on se fie à elle seule : même sans champ actif (focus perdu sur un
-    // bouton, un GIF…), iOS colle sinon la barre fixe au-dessus du clavier, soit au milieu de l'écran.
-    const onViewport = () => setKeyboardOpen(shrunk());
+    // Un champ a-t-il été touché depuis l'ouverture ou le retour dans l'app ? Sans ça, une zone visible
+    // rétrécie n'est pas un clavier : iOS donne souvent une hauteur périmée au retour dans l'app.
+    let typed = editing();
+    const check = () => setKeyboardOpen(typed && shrunk() && editing());
+    // Quand la zone visible change, un champ touché auparavant suffit, même s'il n'est plus actif (focus
+    // perdu sur un bouton, un GIF…) : iOS colle sinon la barre au-dessus du clavier, au milieu de l'écran.
+    const onViewport = () => {
+      if (!shrunk()) typed = editing(); // clavier refermé
+      setKeyboardOpen(typed && shrunk());
+    };
+    // Retour dans l'app : la barre réapparaît toujours. Elle se recache si un champ est touché de nouveau.
+    const resume = () => {
+      if (document.visibilityState === "hidden") return;
+      typed = false;
+      setKeyboardOpen(false);
+    };
     check();
     vv.addEventListener("resize", onViewport);
     vv.addEventListener("scroll", onViewport);
     const later = () => { setTimeout(check, 150); };
     window.addEventListener("focusout", later);
-    window.addEventListener("focusin", later);
-    window.addEventListener("pageshow", check);
-    window.addEventListener("focus", check);
-    document.addEventListener("visibilitychange", check);
+    const onFocusIn = () => { if (editing()) typed = true; later(); };
+    window.addEventListener("focusin", onFocusIn);
+    // Champ resté actif au retour : le toucher ne redéclenche pas « focusin »
+    const onTouch = (e: PointerEvent) => { if (editing() && e.target === document.activeElement) { typed = true; later(); } };
+    window.addEventListener("pointerdown", onTouch);
+    window.addEventListener("pageshow", resume);
+    document.addEventListener("visibilitychange", resume);
     return () => {
       vv.removeEventListener("resize", onViewport);
       vv.removeEventListener("scroll", onViewport);
       window.removeEventListener("focusout", later);
-      window.removeEventListener("focusin", later);
-      window.removeEventListener("pageshow", check);
-      window.removeEventListener("focus", check);
-      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focusin", onFocusIn);
+      window.removeEventListener("pointerdown", onTouch);
+      window.removeEventListener("pageshow", resume);
+      document.removeEventListener("visibilitychange", resume);
     };
   }, []);
   if (keyboardOpen) return null;

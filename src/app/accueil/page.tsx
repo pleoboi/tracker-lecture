@@ -942,7 +942,8 @@ export default function AccueilPage() {
               {dayGroups.map(({ dateKey, label, logs: dayLogs }) => (
                 <div key={dateKey} className="flex shrink-0 flex-col gap-2">
                   <span className="text-[9px] font-semibold uppercase tracking-widest text-muted">{label}</span>
-                  <div className="flex gap-3">
+                  {/* flex-1 : toutes les cartes ont la même hauteur, d'un jour à l'autre aussi */}
+                  <div className="flex flex-1 gap-3">
                     {dayLogs.map((log) => (
                       <ActivityCarouselItem
                         key={log.id}
@@ -1428,8 +1429,8 @@ function ActivityCarouselItem({
         </div>
       )}
 
-      {/* Avatar + pseudo + like */}
-      <div className="flex items-center justify-between gap-1">
+      {/* Avatar + pseudo + like : calé en bas de la carte, pour que les cœurs soient tous alignés */}
+      <div className="mt-auto flex h-[18px] items-center justify-between gap-1">
         {avatarLink(
           <>
             <AvatarImg url={log.memberAvatar} name={log.memberName} className="h-4 w-4 shrink-0 text-[7px]" />

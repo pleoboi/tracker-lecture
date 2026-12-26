@@ -286,7 +286,7 @@ export function ObjectiveChart({
       ) : type === "area" ? (
         <>
           <ResponsiveContainer width="100%" height={150}>
-            <AreaChart data={mergedData} margin={{ top: 8, right: 10, left: -6, bottom: 0 }}>
+            <AreaChart data={mergedData} margin={{ top: 8, right: 10, left: 2, bottom: 0 }}>
               <defs>
                 <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor={color} stopOpacity={0.32} />
@@ -359,7 +359,7 @@ export function ObjectiveChart({
         </>
       ) : (
         <ResponsiveContainer width="100%" height={150}>
-          <BarChart data={data} margin={{ top: 8, right: 6, left: -6, bottom: 0 }}>
+          <BarChart data={data} margin={{ top: 8, right: 6, left: 2, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--color-line)" strokeOpacity={0.7} />
             <XAxis
               dataKey="name"

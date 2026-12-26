@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireAdmin, fetchAllRows } from "../../../../lib/adminAuth.server";
-import { CANONICAL_GENRES, normalizeGenres } from "../../../../lib/genres";
+import { CANONICAL_GENRES, normalizeGenres, isRealGenre } from "../../../../lib/genres";
 import { coreTitle, authorWords } from "../../../../lib/bookMatch";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,13 @@ type Row = { id: number; title: string; author: string | null; isbn13: string | 
 const blank = (s: string | null | undefined) => !s || !s.trim();
 const groupKey = (b: Pick<Row, "title" | "author">) => `${coreTitle(b.title)}|${authorWords(b.author)[0] ?? ""}`;
 
-/** Livres (regroupés : même livre chez plusieurs membres) sans genre ou sans couverture, hors ceux mis de côté. */
+const splitGenres = (s: string | null | undefined) => (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+
+/**
+ * Livres (regroupés : même livre chez plusieurs membres) à compléter, hors ceux mis de côté :
+ * - sans genre ou sans couverture sur au moins une copie ;
+ * - `thin` : au plus un vrai genre (Roman, Fiction et Non-Fiction n'en sont pas), donc sans doute incomplet.
+ */
 async function missing(db: SupabaseClient) {
   const rows = await fetchAllRows<Row>((a, b) => db.from("books").select("id, title, author, isbn13, genre, cover_url").order("id").range(a, b));
   const groups = new Map<string, Row[]>();
@@ -23,13 +29,18 @@ async function missing(db: SupabaseClient) {
   const skip = new Set(((skipped ?? []) as { key: string }[]).map((s) => s.key));
   const items = [];
   for (const [key, g] of groups) {
-    const missingGenre = g.every((b) => blank(b.genre));
+    const missingGenre = g.some((b) => blank(b.genre));
     const missingCover = g.every((b) => blank(b.cover_url));
-    if ((!missingGenre && !missingCover) || skip.has(`skip:${key}`)) continue;
+    // Genres déjà connus : ceux de la copie la mieux remplie
+    const current = g.map((b) => splitGenres(b.genre)).sort((a, b) => b.length - a.length)[0];
+    const real = current.filter(isRealGenre).length;
+    const thin = !missingGenre && real <= 1;
+    const isSkipped = (missingGenre || missingCover ? skip.has(`skip:${key}`) : skip.has(`thin:${key}`));
+    if ((!missingGenre && !missingCover && !thin) || isSkipped) continue;
     const first = g.find((b) => !blank(b.isbn13)) ?? g[0];
-    items.push({ key, ids: g.map((b) => b.id), title: first.title, author: first.author ?? "", isbn13: first.isbn13 ?? "", missingGenre, missingCover, copies: g.length });
+    items.push({ key, ids: g.map((b) => b.id), title: first.title, author: first.author ?? "", isbn13: first.isbn13 ?? "", missingGenre, missingCover, thin, current: current.join(", "), real, copies: g.length });
   }
-  items.sort((a, b) => b.copies - a.copies || a.title.localeCompare(b.title, "fr"));
+  items.sort((a, b) => a.real - b.real || b.copies - a.copies || a.title.localeCompare(b.title, "fr"));
   return items;
 }
 
@@ -37,7 +48,7 @@ export async function GET(req: NextRequest) {
   const auth = await requireAdmin(req);
   if ("error" in auth) return auth.error;
   const items = await missing(auth.db);
-  if (req.nextUrl.searchParams.get("count")) return NextResponse.json({ count: items.length });
+  if (req.nextUrl.searchParams.get("count")) return NextResponse.json({ count: items.filter((i) => i.missingGenre || i.missingCover).length });
   return NextResponse.json({ items });
 }
 
@@ -116,13 +127,14 @@ async function openLibrary(title: string, author: string, isbn: string): Promise
 /**
  * { action: "suggest", title, author, isbn13 } : propose genres et couverture (Hardcover, puis Open Library en secours).
  * { action: "apply", ids, genre?, cover? } : enregistre (seulement les copies qui n'ont pas déjà la donnée).
- * { action: "skip", key } : met le livre de côté (il ne revient plus dans la liste).
+ *   Avec replace: true, les genres validés remplacent ceux de toutes les copies (livres aux genres incomplets).
+ * { action: "skip", key, thin? } : met le livre de côté (il ne revient plus dans la liste).
  */
 export async function POST(req: NextRequest) {
   const auth = await requireAdmin(req);
   if ("error" in auth) return auth.error;
   const { db } = auth;
-  const body = (await req.json().catch(() => ({}))) as { action?: string; title?: string; author?: string; isbn13?: string; ids?: number[]; genre?: string; cover?: string; key?: string };
+  const body = (await req.json().catch(() => ({}))) as { action?: string; title?: string; author?: string; isbn13?: string; ids?: number[]; genre?: string; cover?: string; key?: string; replace?: boolean; thin?: boolean };
 
   if (body.action === "suggest") {
     const title = (body.title ?? "").trim();
@@ -151,7 +163,8 @@ export async function POST(req: NextRequest) {
     let updated = 0;
     const genre = [...new Set((body.genre ?? "").split(",").map((x) => x.trim()).filter((x) => (CANONICAL_GENRES as readonly string[]).includes(x)))].join(", ");
     if (genre) {
-      const { error } = await db.from("books").update({ genre }).in("id", ids).or("genre.is.null,genre.eq.");
+      const q = db.from("books").update({ genre }).in("id", ids);
+      const { error } = await (body.replace ? q : q.or("genre.is.null,genre.eq."));
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       updated++;
     }
@@ -165,7 +178,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (body.action === "skip" && body.key) {
-    const { error } = await db.from("admin_hc_decisions").upsert({ key: `skip:${body.key}`, decision: "skipped", updated_at: new Date().toISOString() }, { onConflict: "key" });
+    const { error } = await db.from("admin_hc_decisions").upsert({ key: `${body.thin ? "thin" : "skip"}:${body.key}`, decision: "skipped", updated_at: new Date().toISOString() }, { onConflict: "key" });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true });
   }

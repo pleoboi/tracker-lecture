@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminJson } from "../../../lib/adminFetch";
-import { PageTitle, Empty, Btn, GenrePicker } from "../ui";
+import { PageTitle, Tabs, Empty, Btn, GenrePicker } from "../ui";
 
-type Item = { key: string; ids: number[]; title: string; author: string; isbn13: string; missingGenre: boolean; missingCover: boolean; copies: number };
+type Item = { key: string; ids: number[]; title: string; author: string; isbn13: string; missingGenre: boolean; missingCover: boolean; thin: boolean; current: string; copies: number };
 type Sugg = {
   genre: string | null; cover: string | null; genreFrom: string | null; coverFrom: string | null;
   readers: number | null; matched: string | null; raw: string[]; hardcoverOff: boolean;
@@ -13,7 +13,7 @@ type Sugg = {
 const PAGE = 10;
 const split = (s: string | null | undefined) => (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 
-/** Un livre sans genre ou sans couverture, avec ce que Hardcover (ou Open Library) propose. */
+/** Un livre sans genre, sans couverture ou aux genres incomplets, avec ce que Hardcover (ou Open Library) propose. */
 function Card({ it, s, onDone }: { it: Item; s: Sugg | "loading" | "error" | undefined; onDone: () => void }) {
   const [genres, setGenres] = useState<string[] | null>(null);
   const [editing, setEditing] = useState(false);
@@ -21,21 +21,29 @@ function Card({ it, s, onDone }: { it: Item; s: Sugg | "loading" | "error" | und
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const sg = typeof s === "object" ? s : null;
-  const chosen = genres ?? split(sg?.genre);
-  const canGenre = it.missingGenre && chosen.length > 0;
+  // Genres déjà enregistrés gardés, ceux de Hardcover ajoutés à la suite. L'étiquette Fiction / Non-Fiction en place l'emporte.
+  const current = split(it.current);
+  const labelled = current.some((g) => g === "Fiction" || g === "Non-Fiction");
+  const added = split(sg?.genre).filter((g) => !current.includes(g) && !(labelled && (g === "Fiction" || g === "Non-Fiction")) && !(g === "Roman" && current.includes("Non-Fiction")));
+  const chosen = genres ?? [...current, ...added];
+  const changed = chosen.length !== current.length || chosen.some((g) => !current.includes(g));
+  const editable = it.missingGenre || it.thin;
+  // Pas de validation à l'aveugle tant que la recherche n'a pas répondu
+  const ready = s !== undefined && s !== "loading";
+  const canGenre = ready && chosen.length > 0 && (it.missingGenre || (it.thin && changed));
   const canCover = it.missingCover && !!sg?.cover && useCover;
 
   async function apply() {
     setBusy(true); setErr(null);
     try {
-      await adminJson("/api/admin/completer", { method: "POST", body: JSON.stringify({ action: "apply", ids: it.ids, genre: canGenre ? chosen.join(", ") : undefined, cover: canCover ? sg!.cover : undefined }) });
+      await adminJson("/api/admin/completer", { method: "POST", body: JSON.stringify({ action: "apply", ids: it.ids, genre: canGenre ? chosen.join(", ") : undefined, replace: !it.missingGenre, cover: canCover ? sg!.cover : undefined }) });
       onDone();
     } catch (e) { setErr(e instanceof Error ? e.message : "Erreur"); setBusy(false); }
   }
   async function skip() {
     setBusy(true); setErr(null);
     try {
-      await adminJson("/api/admin/completer", { method: "POST", body: JSON.stringify({ action: "skip", key: it.key }) });
+      await adminJson("/api/admin/completer", { method: "POST", body: JSON.stringify({ action: "skip", key: it.key, thin: !it.missingGenre && !it.missingCover }) });
       onDone();
     } catch (e) { setErr(e instanceof Error ? e.message : "Erreur"); setBusy(false); }
   }
@@ -48,6 +56,7 @@ function Card({ it, s, onDone }: { it: Item; s: Sugg | "loading" | "error" | und
           <div className="truncate text-[12.5px] text-muted">{it.author || "Auteur inconnu"}{it.isbn13 ? ` · ${it.isbn13}` : ""}{it.copies > 1 ? ` · ${it.copies} membres` : ""}</div>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {it.missingGenre && <span className="rounded-full bg-danger/10 px-2 py-0.5 text-[11px] font-semibold text-danger">Sans genre</span>}
+            {it.thin && <span className="rounded-full bg-amber-soft px-2 py-0.5 text-[11px] font-semibold text-amber-label">Genres incomplets</span>}
             {it.missingCover && <span className="rounded-full bg-danger/10 px-2 py-0.5 text-[11px] font-semibold text-danger">Sans couverture</span>}
           </div>
         </div>
@@ -64,6 +73,8 @@ function Card({ it, s, onDone }: { it: Item; s: Sugg | "loading" | "error" | und
           <span className="text-muted">Recherche en cours…</span>
         ) : s === "error" ? (
           <span className="text-danger">La recherche a échoué.</span>
+        ) : it.thin && !it.missingCover && !added.length ? (
+          <span className="text-muted">Aucun genre à ajouter{sg?.hardcoverOff ? " (Hardcover n'est pas configuré sur ce serveur)" : ""}. Tu peux en choisir toi-même, ou mettre le livre de côté.</span>
         ) : !sg?.genre && !sg?.cover ? (
           <span className="text-muted">Rien trouvé{sg?.hardcoverOff ? " (Hardcover n'est pas configuré sur ce serveur)" : ""}. Tu peux choisir les genres toi-même.</span>
         ) : (
@@ -75,13 +86,13 @@ function Card({ it, s, onDone }: { it: Item; s: Sugg | "loading" | "error" | und
         )}
       </div>
 
-      {it.missingGenre && s !== undefined && s !== "loading" && (
+      {editable && s !== undefined && s !== "loading" && (
         <div className="mt-2.5">
           {editing ? (
             <GenrePicker value={chosen} onChange={setGenres} suggested={split(sg?.genre)} />
           ) : (
             <div className="flex flex-wrap items-center gap-1.5">
-              {chosen.map((g) => <span key={g} className="rounded-full border border-violet bg-violet-soft px-2.5 py-1 text-[12px] font-semibold text-violet-deep">{g}</span>)}
+              {chosen.map((g) => <span key={g} className={`rounded-full border px-2.5 py-1 text-[12px] font-semibold ${current.includes(g) ? "border-line text-ink-2" : "border-violet bg-violet-soft text-violet-deep"}`}>{current.includes(g) ? g : `+ ${g}`}</span>)}
               <button type="button" onClick={() => setEditing(true)} className="rounded-full border border-line px-2.5 py-1 text-[12px] font-semibold text-ink-2 hover:text-ink">
                 {chosen.length ? "Modifier" : "Choisir les genres"}
               </button>
@@ -104,6 +115,7 @@ function Card({ it, s, onDone }: { it: Item; s: Sugg | "loading" | "error" | und
 export default function CompleterPage() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [sugg, setSugg] = useState<Record<string, Sugg | "loading" | "error">>({});
+  const [tab, setTab] = useState<"missing" | "thin">("missing");
   const [shown, setShown] = useState(PAGE);
   const [err, setErr] = useState<string | null>(null);
   const running = useRef(false);
@@ -114,10 +126,16 @@ export default function CompleterPage() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
+  const lists = useMemo(() => ({
+    missing: (items ?? []).filter((it) => it.missingGenre || it.missingCover),
+    thin: (items ?? []).filter((it) => it.thin && !it.missingCover),
+  }), [items]);
+  const list = lists[tab];
+
   // Interroge Hardcover un livre après l'autre, dans l'ordre d'affichage
   useEffect(() => {
     if (!items || running.current) return;
-    const next = items.slice(0, shown).find((it) => !(it.key in sugg));
+    const next = list.slice(0, shown).find((it) => !(it.key in sugg));
     if (!next) return;
     running.current = true;
     setSugg((p) => ({ ...p, [next.key]: "loading" }));
@@ -125,7 +143,7 @@ export default function CompleterPage() {
       .then((d) => setSugg((p) => ({ ...p, [next.key]: d })))
       .catch(() => setSugg((p) => ({ ...p, [next.key]: "error" })))
       .finally(() => { running.current = false; setSugg((p) => ({ ...p })); });
-  }, [items, shown, sugg]);
+  }, [items, list, shown, sugg]);
 
   const done = (key: string) => {
     setItems((cur) => (cur ? cur.filter((x) => x.key !== key) : cur));
@@ -134,20 +152,22 @@ export default function CompleterPage() {
 
   return (
     <div>
-      <PageTitle title="Compléter" hint="Les livres sans genre ou sans couverture, avec une proposition de Hardcover (ou d'Open Library). Rien n'est enregistré sans ton accord." />
+      <PageTitle title="Compléter" hint="Les livres sans genre, sans couverture ou aux genres incomplets, avec une proposition de Hardcover (ou d'Open Library). Rien n'est enregistré sans ton accord." />
       {err && <p className="mb-3 text-sm text-danger">{err}</p>}
       {!items ? (
         <p className="py-10 text-center text-sm text-muted">Chargement…</p>
-      ) : items.length === 0 ? (
-        <Empty>Tous les livres ont un genre et une couverture.</Empty>
       ) : (
         <>
-          <p className="mb-3 text-[12.5px] text-muted">{items.length} livre{items.length > 1 ? "s" : ""} à compléter</p>
+          <Tabs value={tab} onChange={(t) => { setTab(t); setShown(PAGE); }} items={[
+            { key: "missing", label: "Sans genre ou couverture", count: lists.missing.length },
+            { key: "thin", label: "Genres incomplets", count: lists.thin.length },
+          ]} />
+          {list.length === 0 && <Empty>{tab === "missing" ? "Tous les livres ont un genre et une couverture." : "Aucun livre aux genres incomplets."}</Empty>}
           <ul className="flex flex-col gap-3">
-            {items.slice(0, shown).map((it) => <Card key={it.key} it={it} s={sugg[it.key]} onDone={() => done(it.key)} />)}
+            {list.slice(0, shown).map((it) => <Card key={it.key} it={it} s={sugg[it.key]} onDone={() => done(it.key)} />)}
           </ul>
-          {items.length > shown && (
-            <div className="mt-4 flex justify-center"><Btn onClick={() => setShown((n) => n + PAGE)}>Voir les {Math.min(PAGE, items.length - shown)} suivants</Btn></div>
+          {list.length > shown && (
+            <div className="mt-4 flex justify-center"><Btn onClick={() => setShown((n) => n + PAGE)}>Voir les {Math.min(PAGE, list.length - shown)} suivants</Btn></div>
           )}
         </>
       )}

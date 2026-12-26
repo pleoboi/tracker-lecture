@@ -97,7 +97,7 @@ export function ChampionRankingView({ rows, meId, onNavigate }: { rows: Row[]; m
   );
 }
 
-/** Classement de tous les membres de Swena selon leur nombre de jours « Champion du jour ». */
+/** Classement par nombre de jours « Champion du jour » : tous les membres, ou seulement entre amis (`friendsOnly`). */
 export function ChampionRankingList({ onNavigate, friendsOnly = false }: { onNavigate?: () => void; friendsOnly?: boolean }) {
   const { user } = useAuth();
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -110,7 +110,9 @@ export function ChampionRankingList({ onNavigate, friendsOnly = false }: { onNav
         supabase.from("user_profiles").select("id, display_name, avatar_url"),
         championScope(user?.id, friendsOnly),
       ]);
-      const wins = computeChampionRanking(logs);
+      // Entre amis, chaque jour est rejoué avec mes amis et moi seulement : le champion est celui
+      // de nous qui a lu le plus, même si un autre membre de Swena a lu davantage ce jour-là.
+      const wins = computeChampionRanking(friendsOnly ? logs.filter((l) => inScope(l.user_id)) : logs);
       const names = new Map(((profs ?? []) as { id: string; display_name: string; avatar_url: string | null }[]).map((p) => [p.id, p]));
       setRows(
         [...wins.entries()]
