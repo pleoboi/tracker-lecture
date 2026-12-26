@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { adminJson } from "../../../lib/adminFetch";
 import CoverPickerModal from "../../../components/CoverPickerModal";
 import { PageTitle, Tabs, Empty, Btn, GenrePicker } from "../ui";
+import { addable, defaultPicks, pickFill, FillPicker, MaybeGenres, type FillKey, type Suggestion } from "../HardcoverExtras";
 
 type Book = {
   key: string; title: string; author: string; ids: number[]; members: number; genre: string;
@@ -31,8 +32,6 @@ function measure(url: string): Promise<string | null> {
   });
 }
 
-type Suggestion = { genre: string | null; genreFrom: string | null; matched: string | null; readers: number | null; hardcoverOff: boolean; hardcoverError?: string | null };
-
 const splitGenres = (s: string | null | undefined) => (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 
 /** Genres d'un livre, avec ce que Hardcover (ou Open Library en secours) propose d'ajouter. `onSave` renvoie le message d'erreur, ou null. */
@@ -41,19 +40,21 @@ function GenreEditor({ book, onSave, onCancel }: { book: Book; onSave: (g: strin
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sugg, setSugg] = useState<Suggestion | "loading" | "error">("loading");
+  const [picks, setPicks] = useState<FillKey[]>([]);
+  const idList = book.ids.join(",");
 
   useEffect(() => {
     let alive = true;
-    adminJson<Suggestion>("/api/admin/completer", { method: "POST", body: JSON.stringify({ action: "suggest", title: book.title, author: book.author, isbn13: book.isbn ?? "" }) })
-      .then((d) => { if (alive) setSugg(d); })
+    adminJson<Suggestion>("/api/admin/completer", { method: "POST", body: JSON.stringify({ action: "suggest", title: book.title, author: book.author, isbn13: book.isbn ?? "", ids: idList.split(",").map(Number) }) })
+      .then((d) => { if (alive) { setSugg(d); setPicks(defaultPicks(d.extras)); } })
       .catch(() => { if (alive) setSugg("error"); });
     return () => { alive = false; };
-  }, [book.title, book.author, book.isbn]);
+  }, [book.title, book.author, book.isbn, idList]);
 
   const found = typeof sugg === "object" ? sugg : null;
   const proposed = splitGenres(found?.genre);
-  // Fiction et Non-Fiction s'excluent : on ne propose pas le contraire de l'étiquette en place
-  const toAdd = proposed.filter((g) => !sel.includes(g) && !(g === "Fiction" && sel.includes("Non-Fiction")) && !((g === "Non-Fiction") && (sel.includes("Fiction") || sel.includes("Roman"))) && !(g === "Roman" && sel.includes("Non-Fiction")));
+  const toAdd = addable(proposed, sel);
+  const fill = pickFill(found?.extras, picks);
   const problem = found?.hardcoverOff ? "la clé n'est pas configurée sur ce serveur" : found?.hardcoverError;
 
   return (
@@ -76,7 +77,9 @@ function GenreEditor({ book, onSave, onCancel }: { book: Book; onSave: (g: strin
                 ))}
               </div>
             )}
-            <p className="mt-1.5 text-[11.5px] text-muted">
+            <MaybeGenres list={found?.maybe ?? []} sel={[...sel, ...toAdd]} onAdd={(g) => setSel([...sel, g])} />
+            <FillPicker extras={found?.extras} picks={picks} onChange={setPicks} />
+            <p className="mt-2 text-[11.5px] text-muted">
               {!found?.matched ? "Livre introuvable." : <>Trouvé : « {found.matched} »{found.readers ? ` · ${found.readers.toLocaleString("fr-FR")} lecteurs` : ""}{proposed.length === 0 ? " · aucun genre renseigné" : toAdd.length === 0 ? " · rien à ajouter" : ""}</>}
             </p>
             {problem && <p className="mt-1 text-[11.5px] text-danger">Hardcover : {problem}</p>}
@@ -88,7 +91,13 @@ function GenreEditor({ book, onSave, onCancel }: { book: Book; onSave: (g: strin
       <div className="mt-3 flex items-center justify-end gap-2">
         {!sel.length && <span className="min-w-0 flex-1 truncate text-[12px] text-muted">Choisis au moins un genre</span>}
         <Btn small onClick={onCancel}>Annuler</Btn>
-        <Btn small tone="primary" disabled={!sel.length || saving} onClick={async () => { setSaving(true); setError(null); setError(await onSave(sel.join(", "))); setSaving(false); }}>
+        <Btn small tone="primary" disabled={!sel.length || saving} onClick={async () => { setSaving(true); setError(null);
+          try {
+            if (fill) await adminJson("/api/admin/completer", { method: "POST", body: JSON.stringify({ action: "apply", ids: book.ids, fill }) });
+            setError(await onSave(sel.join(", ")));
+          } catch (e) { setError(e instanceof Error ? e.message : "Erreur"); }
+          setSaving(false);
+        }}>
           {saving ? "Enregistrement…" : `Enregistrer${book.ids.length > 1 ? ` (${book.ids.length} copies)` : ""}`}
         </Btn>
       </div>

@@ -52,11 +52,37 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ items });
 }
 
+const cleanIds = (ids: unknown) => (Array.isArray(ids) ? ids.map(Number).filter((n) => Number.isInteger(n) && n > 0) : []);
+
 // ── Recherche de propositions ─────────────────────────────────────────────────
 const norm = (t: string) => (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const words = (a: string) => norm(a).split(" ").filter((w) => w.length > 2);
 
-type Suggestion = { source: "Hardcover" | "Open Library"; title: string; readers: number | null; hcGenres: string[]; genre: string | null; cover: string | null };
+type Extras = { pages?: number; year?: number; series?: string; seriesNumber?: number | null; summary?: string };
+type Suggestion = { maybe?: string[]; extras?: Extras; source: "Hardcover" | "Open Library"; title: string; readers: number | null; hcGenres: string[]; genre: string | null; cover: string | null };
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [])
+  .flatMap((g) => g.split(/[;/]/)).map((g) => g.replace(/["[\]]/g, "").trim()).filter((g) => g && !NOISE.test(g));
+const NOISE = /^(general|fiction|did-not-finish|dnf|to-read|owned|favorites?)$/i;
+
+/** Étiquettes d'une catégorie (« Genre », « Mood », « Tag ») de `cached_tags`, dans l'ordre des votes. */
+function tagList(cached: unknown, category: string): { name: string; count: number | null }[] {
+  const list = (cached as Record<string, unknown> | null | undefined)?.[category];
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((t: unknown) => {
+    const o = t as { tag?: unknown; count?: unknown };
+    const raw = typeof t === "string" ? t : typeof o?.tag === "string" ? o.tag : "";
+    const count = typeof o?.count === "number" ? o.count : null;
+    return strings([raw]).map((name) => ({ name, count }));
+  });
+}
+
+/** Ambiances Hardcover qui évoquent un genre : proposées « à envisager », jamais ajoutées d'office. */
+const MOOD_GENRES: Record<string, string[]> = {
+  adventurous: ["Aventure"], funny: ["Humour"], mysterious: ["Mystère"], tense: ["Suspense"], sad: ["Drame"], emotional: ["Drame"], romantic: ["Romance"], scary: ["Horreur"],
+};
+const looksFrench = (t: string) => (t.toLowerCase().match(/\b(le|la|les|des|une|est|dans|qui|pour|avec|sur|elle|mais)\b/g) ?? []).length >= 5
+  && (t.toLowerCase().match(/\b(the|and|of|with|his|her|is|to)\b/g) ?? []).length < 4;
 
 function titleOk(book: string, cand: string[]) {
   const tb = coreTitle(book);
@@ -101,15 +127,43 @@ async function hardcover(title: string, author: string, isbn: string, onFail: (w
     });
     const doc = ok[0];
     if (!doc) continue;
-    const hcGenres = [...new Set(((doc.genres as string[]) ?? []).flatMap((g) => String(g).split(/[;/]/)).map((g) => g.replace(/["[\]]/g, "").trim())
-      .filter((g) => g && !/^(general|fiction|did-not-finish|dnf|to-read|owned|favorites?)$/i.test(g)))].slice(0, 6);
-    let cover: string | null = null;
-    const im = await gql(`query($ids:[Int!]){ books(where:{id:{_in:$ids}}){ id image{ url width height } } }`, { ids: [Number(doc.id)] });
-    const img = im?.data?.books?.[0]?.image;
-    if (img?.url && (img.height ?? 0) >= 300) cover = img.url as string;
+    // La recherche ne renvoie que 5 genres : la fiche du livre les a tous, du plus au moins voté
+    const im = await gql(`query($ids:[Int!]){ books(where:{id:{_in:$ids}}){ id cached_tags image{ url width height } } }`, { ids: [Number(doc.id)] });
+    const full = im?.data?.books?.[0];
+    const votes = tagList(full?.cached_tags, "Genre");
+    const genreVotes = votes.length ? votes : strings(doc.genres).map((name) => ({ name, count: null }));
+    const top = Math.max(1, ...genreVotes.map((v) => v.count ?? 0));
+    // Sûrs : les plus votés. À envisager : les autres, les mots-clés et l'ambiance du livre.
+    const sure = genreVotes.filter((v, i) => (v.count === null ? i < 6 : v.count >= top * 0.1 && i < 10)).map((v) => v.name);
+    const others = [
+      ...genreVotes.slice(0, 25).map((v) => v.name).filter((n) => !sure.includes(n)),
+      ...strings(doc.tags),
+      ...tagList(full?.cached_tags, "Tag").slice(0, 15).map((v) => v.name),
+    ];
+    const moods = [...strings(doc.moods), ...tagList(full?.cached_tags, "Mood").slice(0, 5).map((v) => v.name)];
+    const genre = sure.length ? normalizeGenres(sure).genre || null : null;
+    const known = splitGenres(genre);
+    const maybe = [...new Set([
+      ...others.flatMap((t) => splitGenres(normalizeGenres([t]).genre)),
+      ...moods.flatMap((m) => MOOD_GENRES[m.toLowerCase()] ?? []),
+    ])].filter((g) => isRealGenre(g) && !known.includes(g)).slice(0, 10);
+
+    const img = full?.image;
+    const cover = img?.url && (img.height ?? 0) >= 300 ? (img.url as string) : null;
+    const fs = doc.featured_series as { position?: unknown; name?: unknown; series?: { name?: unknown } } | null | undefined;
+    const series = String(fs?.series?.name ?? fs?.name ?? strings(doc.series_names)[0] ?? "").trim();
+    const position = Number(fs?.position);
+    const pages = Number(doc.pages), year = Number(doc.release_year);
+    const summary = String(doc.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     return {
-      source: "Hardcover", title: String(doc.title ?? cleanTitle), readers: Number(doc.users_count ?? 0), hcGenres,
-      genre: hcGenres.length ? normalizeGenres(hcGenres).genre || null : null, cover,
+      source: "Hardcover", title: String(doc.title ?? cleanTitle), readers: Number(doc.users_count ?? 0), hcGenres: sure, genre, maybe, cover,
+      extras: {
+        ...(Number.isInteger(pages) && pages > 0 ? { pages } : {}),
+        ...(Number.isInteger(year) && year !== 0 ? { year } : {}),
+        ...(series ? { series, seriesNumber: fs?.position != null && Number.isFinite(position) ? position : null } : {}),
+        // Les résumés Hardcover sont presque toujours en anglais : gardés seulement s'ils sont en français
+        ...(summary.length > 80 && looksFrench(summary) ? { summary } : {}),
+      },
     };
   }
   return null;
@@ -135,13 +189,14 @@ async function openLibrary(title: string, author: string, isbn: string): Promise
  * { action: "suggest", title, author, isbn13 } : propose genres et couverture (Hardcover, puis Open Library en secours).
  * { action: "apply", ids, genre?, cover? } : enregistre (seulement les copies qui n'ont pas déjà la donnée).
  *   Avec replace: true, les genres validés remplacent ceux de toutes les copies (livres aux genres incomplets).
+ *   fill : pages, année, série, résumé, écrits seulement sur les copies où l'info manque.
  * { action: "skip", key, thin? } : met le livre de côté (il ne revient plus dans la liste).
  */
 export async function POST(req: NextRequest) {
   const auth = await requireAdmin(req);
   if ("error" in auth) return auth.error;
   const { db } = auth;
-  const body = (await req.json().catch(() => ({}))) as { action?: string; title?: string; author?: string; isbn13?: string; ids?: number[]; genre?: string; cover?: string; key?: string; replace?: boolean; thin?: boolean };
+  const body = (await req.json().catch(() => ({}))) as { action?: string; title?: string; author?: string; isbn13?: string; ids?: number[]; genre?: string; cover?: string; key?: string; replace?: boolean; thin?: boolean; fill?: Extras };
 
   if (body.action === "suggest") {
     const title = (body.title ?? "").trim();
@@ -153,27 +208,54 @@ export async function POST(req: NextRequest) {
     // Open Library complète ce que Hardcover n'a pas donné (genres ou couverture)
     const ol = !hc || !hc.genre || !hc.cover ? await openLibrary(title, author, isbn) : null;
     const genre = hc?.genre ?? ol?.genre ?? null;
+    // Infos proposées seulement si elles manquent sur au moins une copie du livre
+    const extras: Extras = {};
+    const ids = cleanIds(body.ids);
+    if (hc?.extras && ids.length) {
+      const { data } = await db.from("books").select("pages, published_year, series, summary").in("id", ids);
+      const rows = (data ?? []) as { pages: number | null; published_year: number | null; series: string | null; summary: string | null }[];
+      if (rows.some((r) => !r.pages)) extras.pages = hc.extras.pages;
+      if (rows.some((r) => r.published_year == null)) extras.year = hc.extras.year;
+      if (rows.some((r) => blank(r.summary))) extras.summary = hc.extras.summary;
+      if (hc.extras.series && rows.some((r) => blank(r.series))) {
+        // Une copie a déjà la série (souvent en français) : on reprend la sienne plutôt que celle de Hardcover
+        extras.series = rows.find((r) => !blank(r.series))?.series ?? hc.extras.series;
+        extras.seriesNumber = hc.extras.seriesNumber;
+      }
+    }
     const cover = hc?.cover ?? ol?.cover ?? null;
     return NextResponse.json({
-      genre, cover,
+      genre, cover, extras,
+      maybe: hc?.maybe ?? [],
       genreFrom: hc?.genre ? hc.source : ol?.genre ? ol.source : null,
       coverFrom: hc?.cover ? hc.source : ol?.cover ? ol.source : null,
       readers: hc?.readers ?? null,
       matched: hc?.title ?? ol?.title ?? null,
-      raw: [...(hc?.hcGenres ?? []), ...(hc?.genre ? [] : ol?.hcGenres ?? [])].slice(0, 6),
+      raw: [...(hc?.hcGenres ?? []), ...(hc?.genre ? [] : ol?.hcGenres ?? [])].slice(0, 10),
       hardcoverOff: !process.env.HARDCOVER_API_TOKEN,
       hardcoverError,
     });
   }
 
   if (body.action === "apply") {
-    const ids = (body.ids ?? []).filter((n) => Number.isInteger(n));
+    const ids = cleanIds(body.ids);
     if (!ids.length) return NextResponse.json({ error: "Aucun livre" }, { status: 400 });
     let updated = 0;
     const genre = [...new Set((body.genre ?? "").split(",").map((x) => x.trim()).filter((x) => (CANONICAL_GENRES as readonly string[]).includes(x)))].join(", ");
     if (genre) {
       const q = db.from("books").update({ genre }).in("id", ids);
       const { error } = await (body.replace ? q : q.or("genre.is.null,genre.eq."));
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      updated++;
+    }
+    const f = body.fill ?? {};
+    const blanks: [Record<string, string | number | null>, string][] = [];
+    if (Number.isInteger(f.pages) && f.pages! > 0 && f.pages! < 20000) blanks.push([{ pages: f.pages! }, "pages.is.null,pages.eq.0"]);
+    if (Number.isInteger(f.year) && f.year! > -3000 && f.year! < 2200) blanks.push([{ published_year: f.year! }, "published_year.is.null"]);
+    if (typeof f.series === "string" && f.series.trim()) blanks.push([{ series: f.series.trim().slice(0, 200), series_number: Number.isFinite(f.seriesNumber) ? f.seriesNumber! : null }, "series.is.null,series.eq."]);
+    if (typeof f.summary === "string" && f.summary.trim()) blanks.push([{ summary: f.summary.trim().slice(0, 5000) }, "summary.is.null,summary.eq."]);
+    for (const [patch, onlyIf] of blanks) {
+      const { error } = await db.from("books").update(patch).in("id", ids).or(onlyIf);
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       updated++;
     }

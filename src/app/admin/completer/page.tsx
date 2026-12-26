@@ -3,28 +3,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminJson } from "../../../lib/adminFetch";
 import { PageTitle, Tabs, Empty, Btn, GenrePicker } from "../ui";
+import { addable, defaultPicks, pickFill, FillPicker, MaybeGenres, type Fill, type FillKey, type Suggestion } from "../HardcoverExtras";
 
 type Item = { key: string; ids: number[]; title: string; author: string; isbn13: string; missingGenre: boolean; missingCover: boolean; thin: boolean; current: string; copies: number };
-type Sugg = {
-  genre: string | null; cover: string | null; genreFrom: string | null; coverFrom: string | null;
-  readers: number | null; matched: string | null; raw: string[]; hardcoverOff: boolean; hardcoverError?: string | null;
-};
+type Sugg = Suggestion;
+/** Ce que chaque carte affichée enverrait si on la validait telle quelle. */
+type Drafts = Record<string, { genre: string; fill?: Fill }>;
 
-const PAGE = 10;
+const PAGE = 20;
 const split = (s: string | null | undefined) => (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 
 /** Un livre sans genre, sans couverture ou aux genres incomplets, avec ce que Hardcover (ou Open Library) propose. */
-function Card({ it, s, onDone }: { it: Item; s: Sugg | "loading" | "error" | undefined; onDone: () => void }) {
+function Card({ it, s, onDone, onDraft }: { it: Item; s: Sugg | "loading" | "error" | undefined; onDone: () => void; onDraft: (d: Drafts[string] | null) => void }) {
   const [genres, setGenres] = useState<string[] | null>(null);
   const [editing, setEditing] = useState(false);
+  const [picked, setPicked] = useState<FillKey[] | null>(null);
   const [useCover, setUseCover] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const sg = typeof s === "object" ? s : null;
-  // Genres déjà enregistrés gardés, ceux de Hardcover ajoutés à la suite. L'étiquette Fiction / Non-Fiction en place l'emporte.
+  // Genres déjà enregistrés gardés, ceux de Hardcover ajoutés à la suite.
   const current = split(it.current);
-  const labelled = current.some((g) => g === "Fiction" || g === "Non-Fiction");
-  const added = split(sg?.genre).filter((g) => !current.includes(g) && !(labelled && (g === "Fiction" || g === "Non-Fiction")) && !(g === "Roman" && current.includes("Non-Fiction")));
+  const added = addable(split(sg?.genre), current);
   const chosen = genres ?? [...current, ...added];
   const changed = chosen.length !== current.length || chosen.some((g) => !current.includes(g));
   const editable = it.missingGenre || it.thin;
@@ -32,11 +32,15 @@ function Card({ it, s, onDone }: { it: Item; s: Sugg | "loading" | "error" | und
   const ready = s !== undefined && s !== "loading";
   const canGenre = ready && chosen.length > 0 && (it.missingGenre || (it.thin && changed));
   const canCover = it.missingCover && !!sg?.cover && useCover;
+  const picks = picked ?? defaultPicks(sg?.extras);
+  const fill = pickFill(sg?.extras, picks);
+  const genreText = chosen.join(", ");
+  useEffect(() => { onDraft(canGenre ? { genre: genreText, fill } : null); });
 
   async function apply() {
     setBusy(true); setErr(null);
     try {
-      await adminJson("/api/admin/completer", { method: "POST", body: JSON.stringify({ action: "apply", ids: it.ids, genre: canGenre ? chosen.join(", ") : undefined, replace: !it.missingGenre, cover: canCover ? sg!.cover : undefined }) });
+      await adminJson("/api/admin/completer", { method: "POST", body: JSON.stringify({ action: "apply", ids: it.ids, genre: canGenre ? genreText : undefined, fill, replace: !it.missingGenre, cover: canCover ? sg!.cover : undefined }) });
       onDone();
     } catch (e) { setErr(e instanceof Error ? e.message : "Erreur"); setBusy(false); }
   }
@@ -103,10 +107,13 @@ function Card({ it, s, onDone }: { it: Item; s: Sugg | "loading" | "error" | und
         </div>
       )}
 
+      {editable && ready && <MaybeGenres list={sg?.maybe ?? []} sel={chosen} onAdd={(g) => setGenres([...chosen, g])} />}
+      <FillPicker extras={sg?.extras} picks={picks} onChange={setPicked} />
+
       {err && <p className="mt-2 text-[12.5px] text-danger">{err}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <Btn tone="primary" onClick={() => void apply()} disabled={busy || (!canGenre && !canCover)}>
-          {canGenre && canCover ? "Appliquer genres et couverture" : canCover ? "Prendre la couverture" : canGenre ? "Appliquer les genres" : "Rien à appliquer"}
+        <Btn tone="primary" onClick={() => void apply()} disabled={busy || (!canGenre && !canCover && !fill)}>
+          {canGenre && canCover ? "Appliquer genres et couverture" : canCover ? "Prendre la couverture" : canGenre ? "Appliquer les genres" : fill ? "Compléter la fiche" : "Rien à appliquer"}
         </Btn>
         <Btn onClick={() => void skip()} disabled={busy}>Mettre de côté</Btn>
       </div>
@@ -141,16 +148,37 @@ export default function CompleterPage() {
     if (!next) return;
     running.current = true;
     setSugg((p) => ({ ...p, [next.key]: "loading" }));
-    adminJson<Sugg>("/api/admin/completer", { method: "POST", body: JSON.stringify({ action: "suggest", title: next.title, author: next.author, isbn13: next.isbn13 }) })
+    adminJson<Sugg>("/api/admin/completer", { method: "POST", body: JSON.stringify({ action: "suggest", title: next.title, author: next.author, isbn13: next.isbn13, ids: next.ids }) })
       .then((d) => setSugg((p) => ({ ...p, [next.key]: d })))
       .catch(() => setSugg((p) => ({ ...p, [next.key]: "error" })))
-      .finally(() => { running.current = false; setSugg((p) => ({ ...p })); });
+      // Petite pause entre deux livres, pour ne pas dépasser le nombre de demandes accepté par Hardcover
+      .finally(() => setTimeout(() => { running.current = false; setSugg((p) => ({ ...p })); }, 700));
   }, [items, list, shown, sugg]);
 
   const done = (key: string) => {
     setItems((cur) => (cur ? cur.filter((x) => x.key !== key) : cur));
     window.dispatchEvent(new Event("swena-admin:completer"));
   };
+
+  // Validation groupée : les cartes affichées qui ont des genres à ajouter, avec les retouches faites à la main
+  const drafts = useRef<Drafts>({});
+  const [bulk, setBulk] = useState<string | null>(null);
+  async function applyAll() {
+    const todo = lists.thin.slice(0, shown).filter((it) => drafts.current[it.key]);
+    if (!todo.length) { setErr("Aucune proposition à valider pour l'instant : attends la fin des recherches."); return; }
+    if (!confirm(`Valider les genres proposés pour ${todo.length} livre${todo.length > 1 ? "s" : ""} ?`)) return;
+    setErr(null);
+    for (const [i, it] of todo.entries()) {
+      setBulk(`${i + 1} / ${todo.length}`);
+      const d = drafts.current[it.key];
+      if (!d) continue;
+      try {
+        await adminJson("/api/admin/completer", { method: "POST", body: JSON.stringify({ action: "apply", ids: it.ids, genre: d.genre, replace: true, fill: d.fill }) });
+        done(it.key);
+      } catch (e) { setErr(`Arrêté à « ${it.title} » : ${e instanceof Error ? e.message : "erreur"}`); break; }
+    }
+    setBulk(null);
+  }
 
   return (
     <div>
@@ -165,8 +193,14 @@ export default function CompleterPage() {
             { key: "thin", label: "Genres incomplets", count: lists.thin.length },
           ]} />
           {list.length === 0 && <Empty>{tab === "missing" ? "Tous les livres ont un genre et une couverture." : "Aucun livre aux genres incomplets."}</Empty>}
+          {tab === "thin" && list.length > 0 && (
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <p className="min-w-0 text-[12px] text-muted">Vérifie les propositions, retouche si besoin, puis valide tout d&apos;un coup.</p>
+              <Btn tone="primary" disabled={!!bulk} onClick={() => void applyAll()}>{bulk ?? "Tout valider"}</Btn>
+            </div>
+          )}
           <ul className="flex flex-col gap-3">
-            {list.slice(0, shown).map((it) => <Card key={it.key} it={it} s={sugg[it.key]} onDone={() => done(it.key)} />)}
+            {list.slice(0, shown).map((it) => <Card key={it.key} it={it} s={sugg[it.key]} onDone={() => done(it.key)} onDraft={(d) => { if (d) drafts.current[it.key] = d; else delete drafts.current[it.key]; }} />)}
           </ul>
           {list.length > shown && (
             <div className="mt-4 flex justify-center"><Btn onClick={() => setShown((n) => n + PAGE)}>Voir les {Math.min(PAGE, list.length - shown)} suivants</Btn></div>
