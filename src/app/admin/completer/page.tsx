@@ -203,14 +203,18 @@ export default function CompleterPage() {
         <p className="py-10 text-center text-sm text-muted">Chargement…</p>
       ) : (
         <>
-          <div className="mb-5 grid grid-cols-2 gap-3">
-            {([["genres", "Trier les genres", "Un livre à la fois : à droite tu valides, à gauche tu passes.", toSort.length], ["dark", "Dark romance ou pas ?", "À droite c'en est une, à gauche non.", romances?.length]] as const).map(([k, t, d, n]) => (
-              <button key={k} type="button" disabled={!n} onClick={() => setDeck(k)} className="flex flex-col rounded-2xl border border-violet/50 bg-violet-soft p-3.5 text-left disabled:opacity-50">
-                <span className="text-[14px] font-bold leading-snug">{t}</span>
-                <span className="mt-1 flex-1 text-[12px] leading-snug text-ink-2">{d}</span>
-                <span className="mt-2.5 text-[12px] font-bold text-violet-deep">{n === undefined ? "Chargement…" : n ? `${n} livre${n > 1 ? "s" : ""} à trier` : "Tout est trié"}</span>
-              </button>
-            ))}
+          <div className="mb-5">
+            <button type="button" disabled={!toSort.length} onClick={() => setDeck("genres")} className="flex w-full items-center gap-4 rounded-2xl border border-violet/50 bg-violet-soft p-4 text-left disabled:opacity-50">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-bold">Trier les genres</span>
+                <span className="mt-0.5 block text-[12.5px] leading-snug text-ink-2">Un livre à la fois : à droite tu valides, à gauche tu passes.</span>
+                <span className="mt-1.5 block text-[12.5px] font-bold text-violet-deep">{toSort.length ? `${toSort.length} livre${toSort.length > 1 ? "s" : ""} à trier` : "Tout est trié"}</span>
+              </span>
+              <span className="shrink-0 rounded-full bg-violet px-4 py-2 text-[13px] font-bold text-white">Commencer</span>
+            </button>
+            {!!romances?.length && (
+              <button type="button" onClick={() => setDeck("dark")} className="mt-2 py-1 text-[12.5px] font-semibold text-violet-deep underline underline-offset-2">Dark romance ou pas ? Vérifier {romances.length} romance{romances.length > 1 ? "s" : ""}</button>
+            )}
           </div>
           {deck === "genres" && <GenreDeck items={toSort} sugg={sugg} onAhead={setAhead} onClose={closeDeck} />}
           {deck === "dark" && romances && <DarkDeck items={romances} onClose={closeDeck} />}
