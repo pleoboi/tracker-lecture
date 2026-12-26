@@ -1355,7 +1355,8 @@ function ActivityCarouselItem({
 
       {/* Titre + Auteur */}
       <div className="flex flex-col gap-0.5">
-        <p className="line-clamp-2 text-[11px] font-semibold leading-snug text-ink">
+        {/* Toujours la place de deux lignes : titre court ou long, la suite de la carte reste alignée */}
+        <p className="line-clamp-2 h-[2.75em] text-[11px] font-semibold leading-snug text-ink">
           {log.bookTitle}
         </p>
         <p className="truncate text-[10px] text-muted">{log.bookAuthor}</p>

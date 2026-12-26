@@ -433,17 +433,24 @@ export default function DashboardPage() {
             <p className="text-xs font-medium text-muted">{rangeLabel}</p>
           </div>
           {mutualProfiles.length > 0 && (
-            <div className="flex min-w-0 items-center gap-1.5 rounded-xl border border-line bg-card px-2.5 py-1.5">
-              <span className="text-[10px] font-bold text-muted">VS</span>
-              <select
-                value={selectedFriendId || ""}
-                onChange={(e) => setSelectedFriendId(e.target.value || null)}
-                className="min-w-0 max-w-[120px] truncate bg-transparent text-[11px] font-medium text-ink outline-none"
-              >
-                <option value="">Choisir…</option>
-                {mutualProfiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-              {selectedFriendId && <button onClick={() => setSelectedFriendId(null)} className="text-[10px] text-muted hover:text-danger">✕</button>}
+            <div className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-card px-2.5 py-1 text-[11px]">
+              {/* Le menu natif est posé, invisible, sur un petit libellé : iOS lui impose 16 px et la largeur
+                  du nom le plus long, ce qui étirait la page. Ici, seul le libellé donne la taille. */}
+              <div className="relative flex items-center gap-1 rounded-full focus-within:outline focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-violet">
+                <span className="text-[10px] font-bold text-muted">VS</span>
+                <span className="max-w-[72px] truncate font-medium text-ink">{mutualProfiles.find((p) => p.id === selectedFriendId)?.name ?? "Choisir"}</span>
+                <svg viewBox="0 0 24 24" className="h-3 w-3 shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 9l6 6 6-6" /></svg>
+                <select
+                  aria-label="Comparer avec un ami"
+                  value={selectedFriendId || ""}
+                  onChange={(e) => setSelectedFriendId(e.target.value || null)}
+                  className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0"
+                >
+                  <option value="">Choisir…</option>
+                  {mutualProfiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </div>
+              {selectedFriendId && <button onClick={() => setSelectedFriendId(null)} aria-label="Retirer la comparaison" className="pl-1 text-[11px] text-muted hover:text-danger">✕</button>}
             </div>
           )}
         </div>
