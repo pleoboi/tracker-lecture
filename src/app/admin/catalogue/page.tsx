@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { adminJson } from "../../../lib/adminFetch";
 import CoverPickerModal from "../../../components/CoverPickerModal";
 import { PageTitle, Tabs, Empty, Btn, GenrePicker } from "../ui";
-import { addable, defaultPicks, pickFill, FillPicker, MaybeGenres, type FillKey, type Suggestion } from "../HardcoverExtras";
+import { addable, defaultPicks, pickFill, FillPicker, HintGenres, type FillKey, type Suggestion } from "../HardcoverExtras";
 
 type Book = {
   key: string; title: string; author: string; ids: number[]; members: number; genre: string;
@@ -77,7 +77,7 @@ function GenreEditor({ book, onSave, onCancel }: { book: Book; onSave: (g: strin
                 ))}
               </div>
             )}
-            <MaybeGenres list={found?.maybe ?? []} sel={[...sel, ...toAdd]} onAdd={(g) => setSel([...sel, g])} />
+            <HintGenres hints={found?.hints ?? []} sel={[...sel, ...toAdd]} onAdd={(g) => setSel([...sel, ...g])} />
             <FillPicker extras={found?.extras} picks={picks} onChange={setPicks} />
             <p className="mt-2 text-[11.5px] text-muted">
               {!found?.matched ? "Livre introuvable." : <>Trouvé : « {found.matched} »{found.readers ? ` · ${found.readers.toLocaleString("fr-FR")} lecteurs` : ""}{proposed.length === 0 ? " · aucun genre renseigné" : toAdd.length === 0 ? " · rien à ajouter" : ""}</>}

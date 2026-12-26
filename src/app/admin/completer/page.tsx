@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminJson } from "../../../lib/adminFetch";
 import { PageTitle, Tabs, Empty, Btn, GenrePicker } from "../ui";
-import { addable, defaultPicks, pickFill, FillPicker, MaybeGenres, type Fill, type FillKey, type Suggestion } from "../HardcoverExtras";
+import { addable, defaultPicks, pickFill, FillPicker, HintGenres, type Fill, type FillKey, type Suggestion } from "../HardcoverExtras";
 
 type Item = { key: string; ids: number[]; title: string; author: string; isbn13: string; missingGenre: boolean; missingCover: boolean; thin: boolean; current: string; copies: number };
 type Sugg = Suggestion;
@@ -60,7 +60,7 @@ function Card({ it, s, onDone, onDraft }: { it: Item; s: Sugg | "loading" | "err
           <div className="truncate text-[12.5px] text-muted">{it.author || "Auteur inconnu"}{it.isbn13 ? ` · ${it.isbn13}` : ""}{it.copies > 1 ? ` · ${it.copies} membres` : ""}</div>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {it.missingGenre && <span className="rounded-full bg-danger/10 px-2 py-0.5 text-[11px] font-semibold text-danger">Sans genre</span>}
-            {it.thin && <span className="rounded-full bg-amber-soft px-2 py-0.5 text-[11px] font-semibold text-amber-label">Genres incomplets</span>}
+            {it.thin && <span className="rounded-full bg-violet-soft px-2 py-0.5 text-[11px] font-semibold text-violet-deep">Genres incomplets</span>}
             {it.missingCover && <span className="rounded-full bg-danger/10 px-2 py-0.5 text-[11px] font-semibold text-danger">Sans couverture</span>}
           </div>
         </div>
@@ -78,7 +78,7 @@ function Card({ it, s, onDone, onDraft }: { it: Item; s: Sugg | "loading" | "err
         ) : s === "error" ? (
           <span className="text-danger">La recherche a échoué.</span>
         ) : it.thin && !it.missingCover && !added.length ? (
-          <span className="text-muted">Aucun genre à ajouter{sg?.hardcoverOff ? " (Hardcover n'est pas configuré sur ce serveur)" : ""}. Tu peux en choisir toi-même, ou mettre le livre de côté.</span>
+          <span className="text-muted">{sg?.hints?.length ? "Aucun genre voté pour ce livre, mais voici des pistes" : sg?.matched ? `« ${sg.matched} » trouvé, mais sans genre à ajouter` : "Livre introuvable sur Hardcover et Open Library"}{sg?.hardcoverOff ? " (Hardcover n'est pas configuré sur ce serveur)" : ""}.</span>
         ) : !sg?.genre && !sg?.cover ? (
           <span className="text-muted">Rien trouvé{sg?.hardcoverOff ? " (Hardcover n'est pas configuré sur ce serveur)" : ""}. Tu peux choisir les genres toi-même.</span>
         ) : (
@@ -107,7 +107,7 @@ function Card({ it, s, onDone, onDraft }: { it: Item; s: Sugg | "loading" | "err
         </div>
       )}
 
-      {editable && ready && <MaybeGenres list={sg?.maybe ?? []} sel={chosen} onAdd={(g) => setGenres([...chosen, g])} />}
+      {editable && ready && <HintGenres hints={sg?.hints ?? []} sel={chosen} onAdd={(g) => setGenres([...chosen, ...g])} />}
       <FillPicker extras={sg?.extras} picks={picks} onChange={setPicked} />
 
       {err && <p className="mt-2 text-[12.5px] text-danger">{err}</p>}
@@ -152,7 +152,7 @@ export default function CompleterPage() {
       .then((d) => setSugg((p) => ({ ...p, [next.key]: d })))
       .catch(() => setSugg((p) => ({ ...p, [next.key]: "error" })))
       // Petite pause entre deux livres, pour ne pas dépasser le nombre de demandes accepté par Hardcover
-      .finally(() => setTimeout(() => { running.current = false; setSugg((p) => ({ ...p })); }, 700));
+      .finally(() => setTimeout(() => { running.current = false; setSugg((p) => ({ ...p })); }, 1500));
   }, [items, list, shown, sugg]);
 
   const done = (key: string) => {

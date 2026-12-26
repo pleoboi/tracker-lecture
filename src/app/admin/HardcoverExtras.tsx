@@ -2,10 +2,12 @@
 
 /** Réponse de /api/admin/completer { action: "suggest" }. */
 export type Suggestion = {
-  genre: string | null; maybe: string[]; cover: string | null; genreFrom: string | null; coverFrom: string | null;
+  genre: string | null; hints: Hint[]; cover: string | null; genreFrom: string | null; coverFrom: string | null;
   readers: number | null; matched: string | null; raw: string[]; hardcoverOff: boolean; hardcoverError?: string | null;
   extras: Fill;
 };
+/** Genres suggérés, avec la raison affichée. */
+export type Hint = { label: string; genres: string[] };
 /** Infos absentes de la fiche que Hardcover connaît. */
 export type Fill = { pages?: number; year?: number; series?: string; seriesNumber?: number | null; summary?: string };
 export type FillKey = "pages" | "year" | "series" | "summary";
@@ -31,20 +33,25 @@ export function pickFill(f: Fill | undefined, picks: FillKey[]): Fill | undefine
   return Object.keys(out).length ? out : undefined;
 }
 
-/** Genres moins votés, à ajouter en un appui. */
-export function MaybeGenres({ list, sel, onAdd }: { list: string[]; sel: string[]; onAdd: (g: string) => void }) {
-  const rest = addable(list, sel);
-  if (!rest.length) return null;
-  return (
-    <div className="mt-2.5">
-      <div className="mb-1.5 text-[11px] font-semibold text-muted">À envisager (moins de votes, ou d&apos;après l&apos;ambiance)</div>
-      <div className="flex flex-wrap gap-1.5">
-        {rest.map((g) => (
-          <button key={g} type="button" onClick={() => onAdd(g)} className="rounded-full border border-dashed border-line px-2.5 py-1 text-[12px] font-semibold text-ink-2 hover:border-violet hover:text-ink">+ {g}</button>
-        ))}
+/** Autres pistes (auteur, résumé, ambiance), rangées par raison : on ajoute d'un appui, un par un ou tout le groupe. */
+export function HintGenres({ hints, sel, onAdd }: { hints: Hint[]; sel: string[]; onAdd: (g: string[]) => void }) {
+  return hints.map((h) => {
+    const rest = addable(h.genres, sel);
+    if (!rest.length) return null;
+    return (
+      <div key={h.label} className="mt-2.5">
+        <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-muted">
+          <span>{h.label}</span>
+          {rest.length > 1 && <button type="button" onClick={() => onAdd(rest)} className="shrink-0 text-violet-deep underline underline-offset-2">Tout prendre</button>}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {rest.map((g) => (
+            <button key={g} type="button" onClick={() => onAdd([g])} className="rounded-full border border-dashed border-violet/60 px-2.5 py-1 text-[12px] font-semibold text-ink-2 hover:border-violet hover:text-ink">+ {g}</button>
+          ))}
+        </div>
       </div>
-    </div>
-  );
+    );
+  });
 }
 
 /** Infos manquantes de la fiche : on touche pour prendre ou laisser. */
