@@ -39,7 +39,7 @@ const GENRE_LIST = [
   "BD / Roman graphique", "Manga", "Comics",
   "Développement personnel", "Philosophie", "Poésie", "Psychologie",
   "Économie", "Science", "Sciences humaines", "Sciences politiques",
-  "Essai", "Aventure", "Romance", "Humour", "Sport", "Cinéma",
+  "Essai", "Aventure", "Romance", "Dark Romance", "Humour", "Sport", "Cinéma",
   "Musique", "Drame", "Suspense", "Théâtre", "Guerre",
 ];
 

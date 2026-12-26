@@ -183,7 +183,7 @@ const CATEGORY_TO_GENRE: [string, string][] = [
   ["business", "Économie"], ["economics", "Économie"], ["économie", "Économie"],
   ["political science", "Sciences politiques"], ["politique", "Sciences politiques"],
   ["social science", "Sciences humaines"], ["sciences humaines", "Sciences humaines"],
-  ["romance", "Romance"], ["love stories", "Romance"],
+  ["dark romance", "Dark Romance"], ["romance", "Romance"], ["love stories", "Romance"],
   ["humor", "Humour"], ["humour", "Humour"], ["comic", "Humour"], ["comedy", "Humour"],
   ["adventure", "Aventure"], ["aventure", "Aventure"],
   ["sports", "Sport"], ["sport", "Sport"],
@@ -218,6 +218,7 @@ export function mapCategoriesToGenres(categories: string[]): string[] {
     for (const seg of String(cat).split(/[/,&>]/)) {
       const g = mapCategorySegment(seg);
       if (g) found.add(g);
+      if (g === "Dark Romance") found.add("Romance");
     }
   }
   return [...found].slice(0, 6);

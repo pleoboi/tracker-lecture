@@ -103,6 +103,7 @@ const TEXT_GENRES: [RegExp, string][] = [
   [/\b(enquete|inspecteur|inspectrice|commissaire|detective|policiers?|policiere)\b/, "Policier"],
   [/\b(meurtres?|meurtriere?|assassin\w*|tueur|tueuse|cadavre|crimes?)\b/, "Crime"],
   [/\b(thriller|suspense|glacant|haletant)/, "Thriller"],
+  [/\bdark romance\b/, "Dark Romance"],
   [/\b(romance|coup de foudre|tomber amoureu\w+|love|histoire d amour|seduire|seduisante?)\b/, "Romance"],
   [/\b(magie|magiques?|dragons?|sorcieres?|sorciers?|elfes?|vampires?)\b/, "Fantasy"],
   [/\b(vaisseau spatial|galaxies?|extraterrestres?|science fiction|androides?)\b/, "Science-Fiction"],

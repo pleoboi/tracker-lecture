@@ -68,7 +68,7 @@ const GENRE_TO_QUERY: Record<string, string> = {
   "Essai": "essays nonfiction", "Poésie": "poetry", "BD / Roman graphique": "graphic novel comics",
   "Manga": "manga japanese", "Comics": "comics superhero graphic",
   "Développement personnel": "self-help personal development", "Science": "popular science",
-  "Psychologie": "psychology", "Philosophie": "philosophy", "Aventure": "adventure", "Romance": "romance",
+  "Psychologie": "psychology", "Philosophie": "philosophy", "Aventure": "adventure", "Romance": "romance", "Dark Romance": "dark romance",
   "Humour": "humor comedy satire", "Jeunesse": "young adult fiction", "Économie": "economics business",
   "Sciences humaines": "sociology anthropology", "Sciences politiques": "political history",
   "Sport": "sports biography", "Cinéma": "cinema film movies", "Musique": "music biography",

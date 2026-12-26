@@ -10,7 +10,7 @@ export const CANONICAL_GENRES = [
   "BD / Roman graphique", "Manga", "Comics",
   "Développement personnel", "Philosophie", "Poésie", "Psychologie",
   "Économie", "Science", "Sciences humaines", "Sciences politiques",
-  "Essai", "Aventure", "Romance", "Humour", "Sport", "Cinéma",
+  "Essai", "Aventure", "Romance", "Dark Romance", "Humour", "Sport", "Cinéma",
   "Musique", "Drame", "Suspense", "Théâtre", "Voyage", "Art", "Religion", "Bien-être",
 ] as const;
 
@@ -62,7 +62,7 @@ const ALIASES: Record<string, string[]> = {
   "literary fiction": ["Roman", "Fiction", "Littérature contemporaine"], "literary": ["Roman", "Littérature contemporaine"], "contemporary": ["Roman", "Fiction", "Littérature contemporaine"], "contemporary fiction": ["Roman", "Fiction", "Littérature contemporaine"], "litterature contemporaine": ["Roman", "Littérature contemporaine"], "roman contemporain": ["Roman", "Littérature contemporaine"], "general fiction": ["Roman", "Fiction"], "literature": ["Roman"],
   "classic": ["Classique"], "classic literature": ["Classique"],
   "mystery & thriller": ["Mystère", "Thriller"], "mystery thriller": ["Mystère", "Thriller"], "mystery & detective": ["Mystère", "Policier"], "crime fiction": ["Crime", "Policier"], "crime": ["Crime"], "detective fiction": ["Policier"], "psychological thriller": ["Thriller", "Thriller psychologique"], "psychological": ["Thriller psychologique"], "psychological fiction": ["Fiction", "Thriller psychologique"], "psychological suspense": ["Thriller psychologique", "Suspense"], "thriller psychologique": ["Thriller", "Thriller psychologique"],
-  "dark romance": ["Romance"], "romantasy": ["Romance", "Fantasy"], "contemporary romance": ["Romance"], "historical romance": ["Romance", "Histoire"], "romantic comedy": ["Romance", "Humour"], "erotica": ["Romance"], "new adult": ["Romance"],
+  "dark romances": ["Dark Romance"], "dark mafia romance": ["Dark Romance", "Crime"], "dark contemporary romance": ["Dark Romance"], "dark paranormal romance": ["Dark Romance", "Fantasy"], "romantasy": ["Romance", "Fantasy"], "contemporary romance": ["Romance"], "historical romance": ["Romance", "Histoire"], "romantic comedy": ["Romance", "Humour"], "erotica": ["Romance"], "new adult": ["Romance"],
   "paranormal": ["Fantasy"], "paranormal romance": ["Romance", "Fantasy"], "urban fantasy": ["Fantasy"], "high fantasy": ["Fantasy"], "epic fantasy": ["Fantasy"], "dark fantasy": ["Fantasy"], "magic": ["Fantasy"], "fairy tales": ["Fantasy"], "mythology": ["Fantasy"],
   "dystopian": ["Science-Fiction", "Dystopie"], "dystopia": ["Science-Fiction", "Dystopie"], "dystopian fiction": ["Science-Fiction", "Dystopie"], "dystopie": ["Science-Fiction", "Dystopie"], "space opera": ["Science-Fiction"], "post apocalyptic": ["Science-Fiction"], "cyberpunk": ["Science-Fiction"],
   "memoir": ["Biographie", "Témoignage"], "memoirs": ["Biographie", "Témoignage"], "biography & memoir": ["Biographie", "Témoignage"], "autobiography & memoir": ["Biographie", "Témoignage"],
@@ -75,12 +75,12 @@ const ALIASES: Record<string, string[]> = {
 const KEYWORDS: [RegExp, string][] = [
   [/\bnon ?fiction\b/, "Non-Fiction"],
   [/(^|\s)(fiction|fiktion|ficcion)\b/, "Fiction"],
-  [/\bromance\b/, "Romance"], [/\bthriller/, "Thriller"], [/\bfantasy\b/, "Fantasy"],
+  [/\bdark (\w+ )?romance\b/, "Dark Romance"], [/\bromance\b/, "Romance"], [/\bthriller/, "Thriller"], [/\bfantasy\b/, "Fantasy"],
   [/\b(mystery|detective)\b/, "Mystère"], [/\bscience fiction\b/, "Science-Fiction"],
   [/\bhorror\b/, "Horreur"], [/\bgraphic novel|comics\b/, "BD / Roman graphique"],
 ];
 
-const FICTION_SIGNALS =new Set(["Roman", "Thriller psychologique", "Dystopie", "Littérature contemporaine", "Fantasy", "Science-Fiction", "Thriller", "Policier", "Romance", "Horreur", "Mystère", "Suspense", "Nouvelle", "Théâtre", "Aventure", "Drame", "Poésie"]);
+const FICTION_SIGNALS =new Set(["Roman", "Thriller psychologique", "Dystopie", "Littérature contemporaine", "Fantasy", "Science-Fiction", "Thriller", "Policier", "Romance", "Dark Romance", "Horreur", "Mystère", "Suspense", "Nouvelle", "Théâtre", "Aventure", "Drame", "Poésie"]);
 const NONFICTION_SIGNALS = new Set(["Biographie", "Essai", "Témoignage", "Développement personnel", "Philosophie", "Psychologie", "Économie", "Science", "Sciences humaines", "Sciences politiques", "Bien-être", "Voyage", "Religion", "Art"]);
 
 const FICTION_FORMATS = new Set(["BD / Roman graphique", "Manga", "Comics", "Jeunesse", "Young Adult"]);
@@ -107,6 +107,9 @@ export function normalizeGenres(raw: string | string[] | null | undefined, opts:
     for (const [re, g] of KEYWORDS) if (re.test(k)) set.add(g);
     // sinon : terme parasite (lieu, nationalité, sujet isolé), on l'ignore
   }
+
+  // Une dark romance est aussi une romance : filtres, badges et suggestions « Romance » la gardent
+  if (set.has("Dark Romance")) set.add("Romance");
 
   // Sujets issus du web : pas de Sport / Cinéma / Art… tirés d'un mot isolé, ni de Roman générique
   if (opts.web) for (const g of WEB_NOISY) set.delete(g);

@@ -18,6 +18,7 @@ const OL_GENRES: Record<string, string> = {
   comics: "BD / Roman graphique",
   mystery: "Policier",
   thriller: "Thriller",
+  "dark romance": "Dark Romance",
   romance: "Romance",
   horror: "Horreur",
   psychology: "Psychologie",
