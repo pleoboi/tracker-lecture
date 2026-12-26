@@ -7,7 +7,7 @@ import { coreTitle, authorWords } from "../../../../lib/bookMatch";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-type Row = { id: number; title: string; author: string | null; isbn13: string | null; genre: string | null; cover_url: string | null };
+type Row = { id: number; title: string; author: string | null; isbn13: string | null; genre: string | null; cover_url: string | null; summary: string | null };
 const blank = (s: string | null | undefined) => !s || !s.trim();
 const groupKey = (b: Pick<Row, "title" | "author">) => `${coreTitle(b.title)}|${authorWords(b.author)[0] ?? ""}`;
 
@@ -18,15 +18,28 @@ const splitGenres = (s: string | null | undefined) => (s ?? "").split(",").map((
  * - sans genre ou sans couverture sur au moins une copie ;
  * - `thin` : au plus un vrai genre (Roman, Fiction et Non-Fiction n'en sont pas), donc sans doute incomplet.
  */
-async function missing(db: SupabaseClient) {
-  const rows = await fetchAllRows<Row>((a, b) => db.from("books").select("id, title, author, isbn13, genre, cover_url").order("id").range(a, b));
+async function load(db: SupabaseClient) {
+  const rows = await fetchAllRows<Row>((a, b) => db.from("books").select("id, title, author, isbn13, genre, cover_url, summary").order("id").range(a, b));
   const groups = new Map<string, Row[]>();
   for (const r of rows) {
     const k = groupKey(r);
     (groups.get(k) ?? groups.set(k, []).get(k)!).push(r);
   }
-  const { data: skipped } = await db.from("admin_hc_decisions").select("key").eq("decision", "skipped");
-  const skip = new Set(((skipped ?? []) as { key: string }[]).map((s) => s.key));
+  // La table n'accepte que la décision « kept » : c'est le préfixe de la clé (skip:, thin:, dark:) qui dit de quoi il s'agit
+  const kept = await fetchAllRows<{ key: string }>((a, b) => db.from("admin_hc_decisions").select("key").order("key").range(a, b));
+  return { groups, skip: new Set(kept.map((s) => s.key)) };
+}
+const show = (g: Row[]) => {
+  const first = g.find((b) => !blank(b.isbn13)) ?? g[0];
+  return {
+    ids: g.map((b) => b.id), title: first.title, author: first.author ?? "", isbn13: first.isbn13 ?? "", copies: g.length,
+    cover: g.find((b) => !blank(b.cover_url))?.cover_url ?? null,
+    summary: (g.map((b) => b.summary ?? "").sort((a, b) => b.length - a.length)[0] ?? "").slice(0, 600),
+  };
+};
+
+async function missing(db: SupabaseClient) {
+  const { groups, skip } = await load(db);
   const items = [];
   for (const [key, g] of groups) {
     const missingGenre = g.some((b) => blank(b.genre));
@@ -34,23 +47,45 @@ async function missing(db: SupabaseClient) {
     // Genres déjà connus : ceux de la copie la mieux remplie
     const current = g.map((b) => splitGenres(b.genre)).sort((a, b) => b.length - a.length)[0];
     const real = current.filter(isRealGenre).length;
-    const thin = !missingGenre && real <= 1;
-    const isSkipped = (missingGenre || missingCover ? skip.has(`skip:${key}`) : skip.has(`thin:${key}`));
-    if ((!missingGenre && !missingCover && !thin) || isSkipped) continue;
-    const first = g.find((b) => !blank(b.isbn13)) ?? g[0];
-    items.push({ key, ids: g.map((b) => b.id), title: first.title, author: first.author ?? "", isbn13: first.isbn13 ?? "", missingGenre, missingCover, thin, current: current.join(", "), real, copies: g.length });
+    const thin = !missingGenre && real <= 1 && !skip.has(`thin:${key}`);
+    if (!missingGenre && !missingCover && !thin) continue;
+    if ((missingGenre || missingCover) && skip.has(`skip:${key}`)) continue;
+    items.push({ key, ...show(g), missingGenre, missingCover, thin, current: current.join(", "), real });
   }
   items.sort((a, b) => a.real - b.real || b.copies - a.copies || a.title.localeCompare(b.title, "fr"));
   return items;
 }
 
+/** Paquet « Dark romance ou pas ? » : les romances pas encore tranchées, celles déjà classées Dark Romance d'abord. */
+async function romances(db: SupabaseClient) {
+  const { groups, skip } = await load(db);
+  const items = [];
+  for (const [key, g] of groups) {
+    const genres = [...new Set(g.flatMap((b) => splitGenres(b.genre)))];
+    const dark = genres.includes("Dark Romance");
+    if (skip.has(`dark:${key}`) || !(dark || (genres.includes("Romance") && !genres.includes("Classique")))) continue;
+    items.push({ key, ...show(g), current: genres.join(", "), dark });
+  }
+  return items.sort((a, b) => Number(b.dark) - Number(a.dark) || a.author.localeCompare(b.author, "fr") || a.title.localeCompare(b.title, "fr"));
+}
+
 export async function GET(req: NextRequest) {
   const auth = await requireAdmin(req);
   if ("error" in auth) return auth.error;
+  if (req.nextUrl.searchParams.get("deck") === "dark") return NextResponse.json({ items: await romances(auth.db) });
   const items = await missing(auth.db);
   if (req.nextUrl.searchParams.get("count")) return NextResponse.json({ count: items.filter((i) => i.missingGenre || i.missingCover).length });
   return NextResponse.json({ items });
 }
+
+const isKey = (k: unknown): k is string => typeof k === "string" && k.length > 0 && k.length < 500;
+const decide = (db: SupabaseClient, key: string) =>
+  db.from("admin_hc_decisions").upsert({ key, decision: "kept", updated_at: new Date().toISOString() }, { onConflict: "key" });
+/** Ce que les actions modifient : renvoyé avant chaque changement, pour pouvoir l'annuler. */
+const UNDO = ["genre", "pages", "published_year", "series", "series_number", "summary", "cover_url"] as const;
+type Before = { id: number } & Partial<Record<(typeof UNDO)[number], string | number | null>>;
+const snapshot = async (db: SupabaseClient, ids: number[]) =>
+  ((await db.from("books").select("id, genre, pages, published_year, series, series_number, summary, cover_url").in("id", ids)).data ?? []) as unknown as Before[];
 
 const cleanIds = (ids: unknown) => (Array.isArray(ids) ? ids.map(Number).filter((n) => Number.isInteger(n) && n > 0) : []);
 
@@ -286,7 +321,7 @@ export async function POST(req: NextRequest) {
   const auth = await requireAdmin(req);
   if ("error" in auth) return auth.error;
   const { db } = auth;
-  const body = (await req.json().catch(() => ({}))) as { action?: string; title?: string; author?: string; isbn13?: string; ids?: number[]; genre?: string; cover?: string; key?: string; replace?: boolean; thin?: boolean; fill?: Extras };
+  const body = (await req.json().catch(() => ({}))) as { action?: string; title?: string; author?: string; isbn13?: string; ids?: number[]; genre?: string; cover?: string; key?: string; replace?: boolean; thin?: boolean; fill?: Extras; reviewed?: boolean; dark?: boolean; before?: Before[]; decision?: string };
 
   if (body.action === "suggest") {
     const title = (body.title ?? "").trim();
@@ -351,6 +386,7 @@ export async function POST(req: NextRequest) {
     const ids = cleanIds(body.ids);
     if (!ids.length) return NextResponse.json({ error: "Aucun livre" }, { status: 400 });
     let updated = 0;
+    const before = await snapshot(db, ids);
     const genre = [...new Set((body.genre ?? "").split(",").map((x) => x.trim()).filter((x) => (CANONICAL_GENRES as readonly string[]).includes(x)))].join(", ");
     if (genre) {
       const q = db.from("books").update({ genre }).in("id", ids);
@@ -375,11 +411,50 @@ export async function POST(req: NextRequest) {
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       updated++;
     }
-    return NextResponse.json({ ok: true, updated });
+    // Relu à la main : ne plus le proposer, même s'il n'a qu'un seul vrai genre
+    if (body.reviewed && isKey(body.key)) {
+      const { error } = await decide(db, `thin:${body.key}`);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true, updated, before });
   }
 
-  if (body.action === "skip" && body.key) {
-    const { error } = await db.from("admin_hc_decisions").upsert({ key: `${body.thin ? "thin" : "skip"}:${body.key}`, decision: "skipped", updated_at: new Date().toISOString() }, { onConflict: "key" });
+  // Dark romance ou pas : chaque copie garde ses autres genres
+  if (body.action === "dark" && isKey(body.key) && typeof body.dark === "boolean") {
+    const before = await snapshot(db, cleanIds(body.ids));
+    if (!before.length) return NextResponse.json({ error: "Aucun livre" }, { status: 400 });
+    const best = before.map((b) => splitGenres(b.genre as string | null)).sort((a, b) => b.length - a.length)[0];
+    for (const b of before) {
+      const had = splitGenres(b.genre as string | null);
+      // Une copie sans genre reprend ceux de la copie la mieux remplie
+      const rest = (had.length ? had : best).filter((g) => g !== "Dark Romance");
+      const genre = (body.dark ? [...rest, ...(rest.includes("Romance") ? [] : ["Romance"]), "Dark Romance"] : rest).join(", ");
+      if (genre === had.join(", ") || (body.dark && had.includes("Dark Romance") && had.includes("Romance"))) continue;
+      const { error } = await db.from("books").update({ genre: genre || null }).eq("id", b.id);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    const { error } = await decide(db, `dark:${body.key}`);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true, before });
+  }
+
+  // Annuler : remet les fiches comme avant et repropose le livre
+  if (body.action === "undo" && Array.isArray(body.before)) {
+    for (const b of body.before.slice(0, 200)) {
+      if (!Number.isInteger(b?.id)) continue;
+      const patch = Object.fromEntries(UNDO.filter((k) => k in b).map((k) => [k, b[k] ?? null]));
+      const { error } = await db.from("books").update(patch).eq("id", b.id);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    if (isKey(body.decision) && /^(thin|dark):/.test(body.decision)) {
+      const { error } = await db.from("admin_hc_decisions").delete().eq("key", body.decision);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "skip" && isKey(body.key)) {
+    const { error } = await decide(db, `${body.thin ? "thin" : "skip"}:${body.key}`);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true });
   }

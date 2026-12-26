@@ -21,8 +21,8 @@ export async function GET(req: NextRequest) {
   const byId = new Map(rows.map((r) => [r.id, r]));
   // Livres gardés tels quels (« Garder l'actuel », ou choix identique aux genres actuels) :
   // enregistrés en base pour que la décision suive sur tous les appareils.
-  const { data: kept } = await db.from("admin_hc_decisions").select("key").eq("decision", "kept");
-  const keptSet = new Set(((kept ?? []) as { key: string }[]).map((k) => k.key));
+  const kept = await fetchAllRows<{ key: string }>((a, b) => db.from("admin_hc_decisions").select("key").eq("decision", "kept").order("key").range(a, b));
+  const keptSet = new Set(kept.map((k) => k.key));
   const items = LIST.map((p) => {
     const live = p.ids.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => !!r);
     const current = live.map((r) => r.genre ?? "").find((g) => g.trim()) ?? "";

@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { adminJson } from "../../../lib/adminFetch";
 import { PageTitle, Tabs, Empty, Btn, GenrePicker } from "../ui";
+import { GenreDeck, DarkDeck, type DeckItem } from "./SwipeDeck";
 import { addable, defaultPicks, pickFill, FillPicker, HintGenres, type Fill, type FillKey, type Suggestion } from "../HardcoverExtras";
 
-type Item = { key: string; ids: number[]; title: string; author: string; isbn13: string; missingGenre: boolean; missingCover: boolean; thin: boolean; current: string; copies: number };
+type Item = DeckItem & { isbn13: string; missingGenre: boolean; missingCover: boolean; thin: boolean };
 type Sugg = Suggestion;
 /** Ce que chaque carte affichée enverrait si on la validait telle quelle. */
 type Drafts = Record<string, { genre: string; fill?: Fill }>;
@@ -141,10 +142,24 @@ export default function CompleterPage() {
   }), [items]);
   const list = lists[tab];
 
+  // Mode « à balayer » : un livre à la fois, plein écran
+  const [deck, setDeck] = useState<"genres" | "dark" | null>(null);
+  const [romances, setRomances] = useState<DeckItem[] | null>(null);
+  const loadRomances = useCallback(() => {
+    adminJson<{ items: DeckItem[] }>("/api/admin/completer?deck=dark").then((d) => setRomances(d.items)).catch(() => {});
+  }, []);
+  useEffect(() => { loadRomances(); }, [loadRomances]);
+  const toSort = useMemo(() => (items ?? []).filter((it) => it.missingGenre || it.thin), [items]);
+  // Livres sous les yeux dans le paquet : leurs recherches passent en premier
+  const [ahead, setAhead] = useState<string[]>([]);
+  const closeDeck = () => { setDeck(null); void load(); loadRomances(); window.dispatchEvent(new Event("swena-admin:completer")); };
+
   // Interroge Hardcover un livre après l'autre, dans l'ordre d'affichage
   useEffect(() => {
     if (!items || running.current) return;
-    const next = list.slice(0, shown).find((it) => !(it.key in sugg));
+    if (deck === "dark") return;
+    const queue = deck === "genres" ? ahead.flatMap((k) => items.find((it) => it.key === k) ?? []) : list.slice(0, shown);
+    const next = queue.find((it) => !(it.key in sugg));
     if (!next) return;
     running.current = true;
     setSugg((p) => ({ ...p, [next.key]: "loading" }));
@@ -153,7 +168,7 @@ export default function CompleterPage() {
       .catch(() => setSugg((p) => ({ ...p, [next.key]: "error" })))
       // Petite pause entre deux livres, pour ne pas dépasser le nombre de demandes accepté par Hardcover
       .finally(() => setTimeout(() => { running.current = false; setSugg((p) => ({ ...p })); }, 1500));
-  }, [items, list, shown, sugg]);
+  }, [items, list, shown, sugg, deck, ahead]);
 
   const done = (key: string) => {
     setItems((cur) => (cur ? cur.filter((x) => x.key !== key) : cur));
@@ -188,6 +203,17 @@ export default function CompleterPage() {
         <p className="py-10 text-center text-sm text-muted">Chargement…</p>
       ) : (
         <>
+          <div className="mb-5 grid grid-cols-2 gap-3">
+            {([["genres", "Trier les genres", "Un livre à la fois : à droite tu valides, à gauche tu passes.", toSort.length], ["dark", "Dark romance ou pas ?", "À droite c'en est une, à gauche non.", romances?.length]] as const).map(([k, t, d, n]) => (
+              <button key={k} type="button" disabled={!n} onClick={() => setDeck(k)} className="flex flex-col rounded-2xl border border-violet/50 bg-violet-soft p-3.5 text-left disabled:opacity-50">
+                <span className="text-[14px] font-bold leading-snug">{t}</span>
+                <span className="mt-1 flex-1 text-[12px] leading-snug text-ink-2">{d}</span>
+                <span className="mt-2.5 text-[12px] font-bold text-violet-deep">{n === undefined ? "Chargement…" : n ? `${n} livre${n > 1 ? "s" : ""} à trier` : "Tout est trié"}</span>
+              </button>
+            ))}
+          </div>
+          {deck === "genres" && <GenreDeck items={toSort} sugg={sugg} onAhead={setAhead} onClose={closeDeck} />}
+          {deck === "dark" && romances && <DarkDeck items={romances} onClose={closeDeck} />}
           <Tabs value={tab} onChange={(t) => { setTab(t); setShown(PAGE); }} items={[
             { key: "missing", label: "Sans genre ou couverture", count: lists.missing.length },
             { key: "thin", label: "Genres incomplets", count: lists.thin.length },
