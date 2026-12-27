@@ -650,6 +650,11 @@ export default function BookDetailPage() {
   // Marquer comme lu sans date
   const markAsReadNoDate = async () => {
     if (!activeBook || markingRead) return;
+    // Un appui par erreur terminait le livre sans retour possible : on confirme s'il reste des pages
+    if (
+      activeBook.progress < activeBook.pages &&
+      !confirm(`Tu es à la page ${activeBook.progress} sur ${activeBook.pages}. Marquer « ${book?.title} » comme terminé ?`)
+    ) return;
     setMarkingRead(true);
     const todayDate = todayISO();
     await supabase

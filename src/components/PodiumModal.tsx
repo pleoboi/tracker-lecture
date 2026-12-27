@@ -78,7 +78,7 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
       }
       setLoading(true);
       const [{ data: logsData }, { data: profilesData }, inScope] = await Promise.all([
-        supabase.from("reading_logs").select("user_id, pages_read").eq("date", date),
+        supabase.from("reading_logs").select("user_id, pages_read").eq("date", date).eq("estimated", false), // même règle que le champion de l'accueil
         supabase.from("user_profiles").select("id, display_name, avatar_url"),
         championScope(user?.id, friendsOnly),
       ]);

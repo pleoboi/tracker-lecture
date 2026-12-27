@@ -8,7 +8,7 @@ import type { Book } from "../lib/types";
 import { todayISO, pct, shiftDateISO } from "../lib/books";
 import { Modal, Button, FieldLabel, inputClass, Cover } from "./ui";
 import { compressImage } from "../lib/image";
-import { SPREAD_THRESHOLD, daysBetween, spreadPages } from "../lib/spreadPages";
+import { SPREAD_RELIABLE_DAYS, SPREAD_THRESHOLD, daysBetween, spreadPages } from "../lib/spreadPages";
 import QuizModal from "./QuizModal";
 import VisibilityToggle from "./VisibilityToggle";
 import QuoteComposer from "./QuoteComposer";
@@ -336,7 +336,7 @@ export default function LogReadingModal({
           pages_read: parts[i],
           end_page: isLast ? target : cum,
           user_id: user.id,
-          estimated: true,
+          estimated: days.length > SPREAD_RELIABLE_DAYS,
           // notes et photo de la session restent sur le dernier jour
           session_notes: isLast ? sessionNotes.trim() || null : null,
           session_photo_url: isLast ? sessionPhotoUrl.trim() || null : null,
@@ -518,7 +518,9 @@ export default function LogReadingModal({
               className={`${inputClass} block w-full min-w-0 max-w-full appearance-none`}
             />
             <p className="mt-1.5 text-[11px] text-muted">
-              Les jours répartis comptent dans tes statistiques et ton calendrier, mais pas dans le champion du jour.
+              {nDays > SPREAD_RELIABLE_DAYS
+                ? "Les jours répartis comptent dans tes statistiques et ton calendrier, mais pas dans le champion du jour."
+                : "Réparties sur deux jours, tes pages comptent aussi pour le champion du jour."}
             </p>
           </div>
         </div>

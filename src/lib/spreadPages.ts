@@ -3,6 +3,12 @@ import { shiftDateISO } from "./books";
 /** Seuil à partir duquel un enregistrement d'un coup déclenche la question « sur combien de jours ? ». */
 export const SPREAD_THRESHOLD = 120;
 
+/**
+ * Jusqu'à ce nombre de jours (hier et aujourd'hui), une répartition est assez fiable pour compter comme une
+ * lecture normale : champion du jour et fil d'activité. Au-delà, les lignes sont marquées « estimées ».
+ */
+export const SPREAD_RELIABLE_DAYS = 2;
+
 /** Liste des jours (YYYY-MM-DD) de `from` à `to` inclus. */
 export function daysBetween(from: string, to: string): string[] {
   const out: string[] = [];
