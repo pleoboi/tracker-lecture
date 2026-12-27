@@ -189,8 +189,10 @@ export async function POST(req: NextRequest) {
 
   // ── Badges horaires (heure locale du log via created_at UTC) ─────────────
   // Le serveur tourne en UTC : l'heure est lue en heure de Paris
+  // (parseInt et non Number : le format français donne « 03 h »)
   const hourFmt = new Intl.DateTimeFormat("fr-FR", { hour: "numeric", hour12: false, timeZone: "Europe/Paris" });
-  const logHours = recentLogs.map((r) => Number(hourFmt.format(new Date(r.created_at))) % 24);
+  // Une saisie répartie sur plusieurs jours crée plusieurs lignes au même instant : elle compte une seule fois
+  const logHours = [...new Set(recentLogs.map((r) => r.created_at))].map((t) => parseInt(hourFmt.format(new Date(t)), 10) % 24);
   if (can("time-dawn")  && logHours.some((h) => h >= 4 && h < 7))  award("time-dawn");
   if (can("time-night") && logHours.some((h) => h >= 22 || h < 4)) award("time-night");
   // Le Evan : nombre de sessions enregistrées entre 2h et 4h du matin (1, 5, 10, 50)
