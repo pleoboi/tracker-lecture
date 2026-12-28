@@ -978,6 +978,19 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
             </div>
           )}
 
+          {/* Guides : visite de départ + guides de chaque onglet, à revoir */}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event("swena:replay-guides"))}
+            className="flex w-full items-center justify-between gap-3 rounded-2xl border border-line bg-card px-4 py-3.5 text-left transition-colors hover:border-violet/50"
+          >
+            <span className="flex flex-col">
+              <span className="font-serif text-[15px] font-medium text-ink">Revoir les guides</span>
+              <span className="text-[12px] text-muted">La visite de départ, puis le guide de chaque onglet à sa prochaine ouverture</span>
+            </span>
+            <span className="text-lg text-violet-deep" aria-hidden="true">›</span>
+          </button>
+
           <Button
             variant="ghost"
             onClick={handleLogout}

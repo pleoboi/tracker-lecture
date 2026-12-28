@@ -228,6 +228,7 @@ export function Modal({
   children,
   footer,
   centered = false,
+  fullscreen = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -235,6 +236,8 @@ export function Modal({
   /** Au milieu de l'écran aussi sur téléphone (sinon : panneau collé en bas). */
   centered?: boolean;
   children: React.ReactNode;
+  /** Sur téléphone : plein écran (recherche avec clavier), au lieu d'un panneau qui monte du bas. */
+  fullscreen?: boolean;
   /** Zone d'action ancrée en bas, hors zone de défilement (reste toujours visible). */
   footer?: React.ReactNode;
 }) {
@@ -262,7 +265,9 @@ export function Modal({
     >
       <div
         // Hauteur bornée en dvh pour que le clavier virtuel / la barre Safari ne masquent rien.
-        className={`animate-fadeIn flex w-full max-w-md flex-col overflow-hidden border border-line bg-paper shadow-2xl sm:max-h-[88dvh] sm:rounded-3xl ${centered ? "max-h-[80dvh] rounded-3xl" : "max-h-[90dvh] rounded-t-3xl"}`}
+        className={`animate-fadeIn flex w-full max-w-md flex-col overflow-hidden bg-paper shadow-2xl sm:max-h-[88dvh] sm:rounded-3xl sm:border sm:border-line ${
+          fullscreen ? "h-[100dvh] pt-[env(safe-area-inset-top)] sm:h-auto sm:pt-0" : centered ? "max-h-[80dvh] rounded-3xl border border-line" : "max-h-[90dvh] rounded-t-3xl border border-line"
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Corps défilant */}

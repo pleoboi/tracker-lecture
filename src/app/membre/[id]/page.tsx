@@ -385,7 +385,7 @@ export default function MembrePage() {
       )}
 
       {/* ── Menu (façon Letterboxd) ────────────────────────────────────────── */}
-      <div className="flex flex-col overflow-hidden rounded-2xl border border-line bg-card">
+      <div data-tour="profile-menu" className="flex flex-col overflow-hidden rounded-2xl border border-line bg-card">
         {SECTIONS.map(({ label, href, count }, i) => (
           <Link
             key={href}

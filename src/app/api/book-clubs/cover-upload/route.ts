@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
 
   const { data, error: upErr } = await admin.storage
     .from("club-covers")
-    .upload(path, buffer, { upsert: true, contentType: file.type });
+    .upload(path, buffer, { upsert: true, contentType: file.type, cacheControl: "3600" });
 
   if (upErr || !data) {
     return NextResponse.json({ error: upErr?.message ?? "Upload échoué" }, { status: 500 });

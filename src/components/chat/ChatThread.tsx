@@ -184,7 +184,8 @@ export default function ChatThread({ otherId, otherName, compact = false, manga 
     return () => v.removeEventListener("resize", down);
   }, []);
 
-  // Réactions : chargées avec le fil, puis rafraîchies toutes les 10 s (celles de l'autre personne)
+  // Réactions : chargées avec le fil, puis rafraîchies toutes les 30 s tant que l'onglet est visible
+  // (et dès qu'on revient sur l'onglet) : pas de requêtes inutiles quand l'appli est en arrière-plan
   useEffect(() => { idsRef.current = msgs.map((m) => m.id); }, [msgs]);
   const loadReactions = useCallback(async () => {
     const ids = idsRef.current;
@@ -196,8 +197,10 @@ export default function ChatThread({ otherId, otherName, compact = false, manga 
   useEffect(() => {
     if (!msgs.length) return;
     void loadReactions();
-    const t = setInterval(() => void loadReactions(), 10000);
-    return () => clearInterval(t);
+    const t = setInterval(() => { if (!document.hidden) void loadReactions(); }, 30000);
+    const onVisible = () => { if (!document.hidden) void loadReactions(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVisible); };
   }, [msgs.length, loadReactions]);
 
   // Fermer le sélecteur d'emoji en touchant ailleurs

@@ -433,7 +433,7 @@ export default function DashboardPage() {
             <p className="text-xs font-medium text-muted">{rangeLabel}</p>
           </div>
           {mutualProfiles.length > 0 && (
-            <div className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-card px-2.5 py-1 text-[11px]">
+            <div data-tour="stats-vs" className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-card px-2.5 py-1 text-[11px]">
               {/* Le menu natif est posé, invisible, sur un petit libellé : iOS lui impose 16 px et la largeur
                   du nom le plus long, ce qui étirait la page. Ici, seul le libellé donne la taille. */}
               <div className="relative flex items-center gap-1 rounded-full focus-within:outline focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-violet">
@@ -454,14 +454,14 @@ export default function DashboardPage() {
             </div>
           )}
         </div>
-        <DateRangePicker value={dateRange} onChange={setDateRange} />
+        <div data-tour="stats-range"><DateRangePicker value={dateRange} onChange={setDateRange} /></div>
       </header>
 
       {loading ? (
         <div className="py-20 text-center text-xs font-medium uppercase tracking-wider text-muted">Chargement…</div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div data-tour="stats-cards" className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <StatCard label={`Pages ${periodLabel}`} value={totalPages.toLocaleString("fr-FR")} accent="var(--color-ink)"
               vs={selectedFriendId ? { label: friendName, value: friendTotalPages.toLocaleString("fr-FR") } : undefined} />
             <StatCard label={`Livres ${periodLabel}`} value={String(totalBooks)}
@@ -489,6 +489,7 @@ export default function DashboardPage() {
           </div>
 
           <button
+            data-tour="stats-champion"
             onClick={() => setShowPodium(true)}
             className={`relative w-full p-4 text-left transition-transform active:scale-[0.99] ${BOOK_PANEL}`}
           >
@@ -575,7 +576,7 @@ export default function DashboardPage() {
           )}
 
           {isYTD && (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div data-tour="stats-goals" className="grid gap-4 md:grid-cols-2">
               {goals.reading_pages_year !== null
                 ? <GoalIndicator title="Objectif pages" accent="var(--color-violet)" unit="p." year={yearPeriod(totalPages, goals.reading_pages_year)} month={monthPeriod(pagesThisMonth, goals.reading_pages_year / 12)} onChange={(v) => setGoal("reading_pages_year", v)} onRemove={() => removeGoal("reading_pages_year")} />
                 : <GoalSetupCard label="Objectif pages" onSet={(v) => setGoal("reading_pages_year", v)} />}

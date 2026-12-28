@@ -45,31 +45,6 @@ const GENRE_LIST = [
 
 type ClubSuggestion = BookSuggestion & { pages?: number; memberCount?: number };
 
-// Hauteur du clavier virtuel (px) quand il est ouvert, sinon null. Sert à
-// plaquer la barre de recherche juste au-dessus du clavier, et à la remettre
-// dans le flux normal de la modale quand le clavier est fermé.
-function useKeyboardOffset(active: boolean) {
-  const [offset, setOffset] = useState<number | null>(null);
-  useEffect(() => {
-    if (!active) return;
-    const vv = typeof window !== "undefined" ? window.visualViewport : null;
-    if (!vv) return;
-    const update = () => {
-      const kb = window.innerHeight - vv.height - vv.offsetTop;
-      setOffset(kb > 80 ? kb : null);
-    };
-    update();
-    vv.addEventListener("resize", update);
-    vv.addEventListener("scroll", update);
-    return () => {
-      vv.removeEventListener("resize", update);
-      vv.removeEventListener("scroll", update);
-      setOffset(null);
-    };
-  }, [active]);
-  return offset;
-}
-
 export default function AddBookModal({
   open,
   onClose,
@@ -81,6 +56,8 @@ export default function AddBookModal({
 }) {
   const { user } = useAuth();
   const [query, setQuery] = useState("");
+  // Recherche partout, ou seulement dans les titres, ou seulement par auteur
+  const [searchBy, setSearchBy] = useState<"all" | "title" | "author">("all");
   const [results, setResults] = useState<BookSuggestion[]>([]);
   const [clubResults, setClubResults] = useState<ClubSuggestion[]>([]);
   const [ownResults, setOwnResults] = useState<{ id: number; title: string; author: string }[]>([]);
@@ -139,11 +116,11 @@ export default function AddBookModal({
   const [scanning, setScanning] = useState(false);
   const debounce = useRef<ReturnType<typeof setTimeout>>(undefined);
   const coverDebounce = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const keyboardOffset = useKeyboardOffset(open && !selected && !manual);
 
   useEffect(() => {
     if (open) {
       setQuery("");
+      setSearchBy("all");
       setResults([]);
       setClubResults([]);
       setOwnResults([]);
@@ -191,7 +168,7 @@ export default function AddBookModal({
       try {
         const q = query.trim();
         const [googleData, { data: clubData }, { data: ownData }, { data: authorData }] = await Promise.all([
-          searchBooks(query).catch((e: unknown): BookSuggestion[] => {
+          searchBooks(query, searchBy === "all" ? undefined : searchBy).catch((e: unknown): BookSuggestion[] => {
             const msg = e instanceof Error ? e.message : "";
             if (/quota|429|indisponible/i.test(msg)) {
               setError("Google Books indisponible pour le moment. Utilise la saisie manuelle.");
@@ -201,13 +178,13 @@ export default function AddBookModal({
           supabase
             .from("books")
             .select("*")
-            .ilike("title", titleLike(q, true))
+            .ilike(searchBy === "author" ? "author" : "title", searchBy === "author" ? `%${q}%` : titleLike(q, true))
             .neq("user_id", user?.id ?? "")
             .limit(8),
           supabase
             .from("books")
             .select("id, title, author, cover_url, status")
-            .ilike("title", titleLike(q, true))
+            .ilike(searchBy === "author" ? "author" : "title", searchBy === "author" ? `%${q}%` : titleLike(q, true))
             .eq("user_id", user?.id ?? "")
             .limit(3),
           supabase.from("books").select("author").ilike("author", `%${q}%`).limit(20),
@@ -228,7 +205,7 @@ export default function AddBookModal({
             }
           }
         }
-        setAuthorHit([...counts.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null);
+        setAuthorHit(searchBy === "title" ? null : [...counts.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null);
 
         setOwnResults(
           ((ownData as Pick<Book, "id" | "title" | "author">[]) || []).slice(0, 3)
@@ -274,7 +251,7 @@ export default function AddBookModal({
       }
     }, 350);
     return () => clearTimeout(debounce.current);
-  }, [query, open, selected, manual, authorView, user?.id]);
+  }, [query, searchBy, open, selected, manual, authorView, user?.id]);
 
   const openAuthor = (name: string) => {
     setAuthorView({ name, swena: null, works: null });
@@ -404,6 +381,8 @@ export default function AddBookModal({
 
     // Saga et tome renseignés automatiquement si le livre fait partie d'une saga (sinon rien)
     void tagBookSeries(inserted.id, b.title, b.author);
+    // Genres complétés tout seuls (même livre chez les autres membres, sinon Hardcover)
+    void fetch("/api/books/auto-genres", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookId: inserted.id }) }).catch(() => {});
 
     if (status === "completed" && endDate && b.pages > 0) {
       await supabase.from("reading_logs").insert(
@@ -1197,24 +1176,25 @@ export default function AddBookModal({
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Ajouter un livre">
+    <Modal open={open} onClose={onClose} title="Ajouter un livre" fullscreen>
       <div className="flex flex-col gap-3">
-        {/* Clavier fermé : barre dans le flux. Clavier ouvert : plaquée juste
-            au-dessus du clavier (un espaceur garde la mise en page stable). */}
-        {keyboardOffset != null && <div className="h-[46px]" />}
-        <div
-          className={keyboardOffset != null ? "fixed inset-x-4 z-[70] mx-auto max-w-md" : undefined}
-          style={keyboardOffset != null ? { bottom: keyboardOffset + 8 } : undefined}
-        >
-          <div className={`flex gap-2 ${keyboardOffset != null ? "rounded-2xl border border-line bg-card p-2 shadow-2xl" : ""}`}>
-            <input
-              data-tour="add-search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Titre ou auteur…"
-              className={`${inputClass} flex-1`}
-              autoFocus
-            />
+        {/* Barre de recherche en haut, comme dans Explorer : elle reste visible en faisant défiler les résultats */}
+        <div className="sticky -top-6 z-10 -mx-6 -mt-2 flex flex-col gap-2 bg-paper px-6 pb-2 pt-2">
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 h-[17px] w-[17px] -translate-y-1/2 text-muted" aria-hidden>
+                <circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" />
+              </svg>
+              <input
+                data-tour="add-search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={searchBy === "title" ? "Titre du livre…" : searchBy === "author" ? "Nom de l'auteur…" : "Titre ou auteur…"}
+                className={`${inputClass} w-full pl-9`}
+                enterKeyHint="search"
+                autoFocus
+              />
+            </div>
             <button
               type="button"
               onClick={() => setShowScanner(true)}
@@ -1228,6 +1208,20 @@ export default function AddBookModal({
               </svg>
             </button>
           </div>
+          <div role="radiogroup" aria-label="Chercher par" className="flex gap-1.5">
+            {([["all", "Tout"], ["title", "Titre"], ["author", "Auteur"]] as const).map(([v, l]) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={searchBy === v}
+                onClick={() => setSearchBy(v)}
+                className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${searchBy === v ? "bg-violet text-cream" : "border border-line bg-card text-ink-2"}`}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
         </div>
         {scanning && <p className="text-xs font-medium text-muted">Recherche du livre scanné…</p>}
         {loading && <p className="text-xs font-medium text-muted">Recherche en cours…</p>}
@@ -1238,7 +1232,7 @@ export default function AddBookModal({
               </button>
             )}
 
-        <div className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
+        <div className="flex flex-col gap-2">
 
           {/* La recherche correspond à un auteur : toute sa bibliographie en un geste */}
           {authorHit && !loading && (

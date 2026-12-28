@@ -1075,7 +1075,7 @@ export default function BookDetailPage() {
         {/* Panneau latéral — le club et ce livre (note, chiffres, membres), puis ma relation au livre */}
         <div className="col-span-2 flex flex-col gap-3 md:col-span-1 md:col-start-3 md:row-span-2">
           {(memberActivity.length > 0 || communityCompleted > 0 || clubRaterCount > 0) && (
-            <div className="flex flex-col gap-2.5 border-b border-line pb-4">
+            <div data-tour="book-club" className="flex flex-col gap-2.5 border-b border-line pb-4">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="font-serif text-[15px] font-medium text-ink">Le club et ce livre</h2>
                 {clubRaterCount > 0 && (
@@ -1136,7 +1136,7 @@ export default function BookDetailPage() {
             </div>
           )}
           {isOwner ? (
-            <div className="flex flex-col gap-3 border-b border-line pb-4">
+            <div data-tour="book-actions" className="flex flex-col gap-3 border-b border-line pb-4">
               {/* Actions : une rangée de pastilles, façon Letterboxd */}
               <div className="flex gap-2">
                 {!done && !abandoned && !isPaused && (
@@ -1180,6 +1180,7 @@ export default function BookDetailPage() {
                   </div>
                 )}
                 <button
+                  data-tour="book-more"
                   onClick={() => setMoreOpen((v) => !v)}
                   aria-label="Plus d'actions"
                   aria-expanded={moreOpen}
@@ -1264,7 +1265,7 @@ export default function BookDetailPage() {
             <div className="flex items-center justify-between">
               <h2 className="font-serif text-[15px] font-medium text-ink">Ma lecture</h2>
               {isOwner && (
-                <button onClick={() => setShowLog(true)} className="text-xs font-medium text-violet-deep">
+                <button data-tour="book-log" onClick={() => setShowLog(true)} className="text-xs font-medium text-violet-deep">
                   Noter une session
                 </button>
               )}

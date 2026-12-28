@@ -12,7 +12,7 @@ import PullToRefresh from "./PullToRefresh";
 import type { Book } from "../lib/types";
 import GuidedTour from "./GuidedTour";
 import WhatsNewModal from "./WhatsNewModal";
-import { WHATS_NEW_VERSION, TOURS } from "../lib/guide-content";
+import { WHATS_NEW_VERSION, TOURS, guideForPath, stepsFor, guideSeenKey, type PageGuide } from "../lib/guide-content";
 import ReferralPromptModal from "./ReferralPromptModal";
 import AddBookModal from "./AddBookModal";
 import LogReadingModal from "./LogReadingModal";
@@ -330,7 +330,7 @@ function TopBar({
           <ModeSwitch manga={manga} />
         </div>
 
-        <nav className="flex items-center gap-0.5">
+        <nav data-tour="top-nav" className="flex items-center gap-0.5">
           {(manga ? mangaDesktopNavItems : desktopNavItems).map((item) => {
             // "Profil" doit pointer vers la page profil publique (/membre/[id]),
             // pas vers les réglages du compte (/compte) — même résolution que la nav mobile.
@@ -491,6 +491,7 @@ function BottomNav({ pathname, onPlus, userId, manga }: { pathname: string; onPl
         }}
       />
       <nav
+        data-tour="bottom-nav"
         className="relative mx-auto flex max-w-[340px] items-end rounded-[24px] border border-line px-2 pt-1.5 pb-2"
         style={{
           // Fond plein, sans backdrop-filter : un élément fixe avec backdrop-filter se décroche et "saute"
@@ -594,6 +595,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [showLog, setShowLog] = useState(false);
   const [showAddManga, setShowAddManga] = useState(false);
   const [showLogManga, setShowLogManga] = useState(false);
+  // Mini-guide de l'onglet ouvert (lancé la première fois), et feu vert une fois la visite de départ vue
+  const [pageGuide, setPageGuide] = useState<PageGuide | null>(null);
+  const [guidesReady, setGuidesReady] = useState(false);
   const [readingBooks, setReadingBooks] = useState<Book[]>([]);
   const [showQuote, setShowQuote] = useState(false);
   const [quoteBooks, setQuoteBooks] = useState<QuoteBook[]>([]);
@@ -691,7 +695,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     } else if (data === null && typeof window !== "undefined") {
       const lsKey = `onboarding_done_${uid}`;
       if (!localStorage.getItem(lsKey)) setShowGuide(true);
+      else setGuidesReady(true);
     } else if (hasSeen === true && typeof window !== "undefined") {
+      setGuidesReady(true);
       const wnKey = `whats_new_seen_${uid}_${WHATS_NEW_VERSION}`;
       if (!localStorage.getItem(wnKey)) {
         setShowWhatsNew(true);
@@ -1067,6 +1073,35 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("profile-updated", onUpdate);
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Guide de l'onglet : lancé la première fois qu'on ouvre une page qui en a un, une fois la visite
+  // de départ passée et sans se superposer aux autres fenêtres (récap, nouveautés, ajout…)
+  const busy = showGuide || showWhatsNew || !!weeklyRecap || !!wrapped || showReferralPrompt
+    || showActionMenu || showAdd || showLog || showAddManga || showLogManga || !!pageGuide;
+  useEffect(() => {
+    if (!user?.id || !guidesReady || busy) return;
+    const g = guideForPath(pathname, user.id, manga);
+    if (!g) return;
+    try { if (localStorage.getItem(guideSeenKey(g.key, user.id))) return; } catch { return; }
+    // On laisse la page se charger avant de surligner ses sections
+    const t = setTimeout(() => setPageGuide(g), 1400);
+    return () => clearTimeout(t);
+  }, [pathname, user?.id, guidesReady, busy, manga]);
+
+  // « Revoir les guides » (réglages du compte) : on efface les guides vus et on relance la visite de départ
+  useEffect(() => {
+    const onReplay = () => {
+      if (!user?.id) return;
+      try {
+        Object.keys(localStorage).filter((k) => k.startsWith("swena_guide_") && k.endsWith(`_${user.id}`)).forEach((k) => localStorage.removeItem(k));
+      } catch { /* ignore */ }
+      setPageGuide(null);
+      router.push(manga ? "/manga" : "/accueil");
+      setTimeout(() => setShowGuide(true), 600);
+    };
+    window.addEventListener("swena:replay-guides", onReplay);
+    return () => window.removeEventListener("swena:replay-guides", onReplay);
+  }, [user?.id, manga, router]);
+
   // Swena Admin : appli à part, avec son propre habillage (src/app/admin/layout.tsx)
   if (NO_SHELL_PATHS.includes(pathname) || pathname.startsWith("/admin") || pathname.startsWith("/l/") || pathname.startsWith("/decouvrir")) {
     return <>{children}</>;
@@ -1078,7 +1113,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   // Visite guidée : actions demandées par les étapes (menu +, fenêtres ouvertes pendant la visite)
-  const onTourFx = (fx: "menuOpen" | "menuClose" | "closeModals") => {
+  const onTourFx = (fx: "menuOpen" | "menuClose" | "closeModals" | "scrollTop") => {
+    // Remonter en haut : le bouton de chat flottant réapparaît (il se cache quand on descend)
+    if (fx === "scrollTop") window.scrollTo({ top: 0, behavior: "smooth" });
     if (fx === "menuOpen") setShowActionMenu(true);
     if (fx === "menuClose") setShowActionMenu(false);
     if (fx === "closeModals") {
@@ -1093,12 +1130,31 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const finishTour = async () => {
     setShowGuide(false);
+    setGuidesReady(true);
     setShowActionMenu(false);
     onTourFx("closeModals");
     if (!user?.id) return;
-    try { localStorage.setItem(`onboarding_done_${user.id}`, "1"); } catch { /* ignore */ }
+    try {
+      localStorage.setItem(`onboarding_done_${user.id}`, "1");
+      // La visite vient de tout montrer : pas de fenêtre de nouveautés juste après
+      localStorage.setItem(`whats_new_seen_${user.id}_${WHATS_NEW_VERSION}`, "1");
+    } catch { /* ignore */ }
     await supabase.from("user_profiles").upsert({ id: user.id, has_seen_onboarding: true }, { onConflict: "id" });
   };
+
+  // Bouton « ? » : le guide de la page affichée s'il y en a un, sinon la visite de départ
+  const openGuide = () => {
+    const g = guideForPath(pathname, user?.id, manga);
+    if (g) setPageGuide(g);
+    else setShowGuide(true);
+  };
+  const closePageGuide = () => {
+    if (pageGuide && user?.id) {
+      try { localStorage.setItem(guideSeenKey(pageGuide.key, user.id), "1"); } catch { /* ignore */ }
+    }
+    setPageGuide(null);
+  };
+  const isMobileView = typeof window !== "undefined" && window.innerWidth < 768;
 
   const openAdd = () => { setShowActionMenu(false); setShowAdd(true); };
 
@@ -1163,13 +1219,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <TopBar
         pathname={pathname}
         userId={user?.id}
-        onGuide={() => setShowGuide(true)}
+        onGuide={openGuide}
         newFollowersCount={newFollowersCount}
         onNotifClick={openNotif}
         manga={manga}
       />
       <MobileTopBar
-        onGuide={() => setShowGuide(true)}
+        onGuide={openGuide}
         newFollowersCount={newFollowersCount}
         onNotifClick={openNotif}
         manga={manga}
@@ -1430,10 +1486,20 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <GuidedTour
-        steps={(manga ? TOURS.manga : TOURS.books)[typeof window !== "undefined" && window.innerWidth < 768 ? "mobile" : "desktop"]}
+        steps={(manga ? TOURS.manga : TOURS.books)[isMobileView ? "mobile" : "desktop"]}
         open={showGuide}
         onClose={finishTour}
         onFx={onTourFx}
+        prefilter={false}
+      />
+
+      <GuidedTour
+        steps={pageGuide ? stepsFor(pageGuide.steps, isMobileView) : []}
+        open={!!pageGuide && !showGuide}
+        onClose={closePageGuide}
+        onFx={onTourFx}
+        label={pageGuide?.title ?? "Guide"}
+        skipLabel="Fermer"
       />
 
       <WhatsNewModal
@@ -1447,13 +1513,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       />
 
       <ReferralPromptModal
-        open={showReferralPrompt}
+        open={showReferralPrompt && !showGuide}
         onClose={() => setShowReferralPrompt(false)}
         userId={user?.id}
       />
 
-      {/* Wrapped mensuel */}
-      {wrapped && (
+      {/* Wrapped mensuel (après la visite guidée, jamais par-dessus) */}
+      {wrapped && !showGuide && (
         <WrappedStory
           stats={wrapped}
           profile={{ displayName, avatarUrl }}
@@ -1467,8 +1533,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         />
       )}
 
-      {/* Récap hebdo du lundi */}
-      {weeklyRecap && (
+      {/* Récap hebdo du lundi (après la visite guidée, jamais par-dessus) */}
+      {weeklyRecap && !showGuide && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 p-5">
           <div className="w-full max-w-sm overflow-hidden rounded-3xl bg-paper shadow-2xl">
             {/* Header */}

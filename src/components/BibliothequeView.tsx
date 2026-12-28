@@ -307,6 +307,7 @@ export default function BibliothequeView({
       </p>
 
       <input
+        data-tour="lib-search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Rechercher un titre, un auteur…"
@@ -314,7 +315,7 @@ export default function BibliothequeView({
       />
 
       {/* Barre de filtres façon Letterboxd — dropdowns personnalisés, lisibles en mode sombre */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-tour="lib-filters" className="flex flex-wrap items-center gap-2">
         <Dropdown
           label="Statut"
           display={STATUS_OPTIONS.find((o) => o.value === status)?.label ?? "Tout statut"}

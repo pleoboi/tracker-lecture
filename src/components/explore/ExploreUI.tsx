@@ -49,9 +49,9 @@ export function Chevron({ className = "h-4 w-4" }: { className?: string }) {
 }
 
 /** Rangée : petit sur-titre, titre, lien « Voir tout », puis contenu défilant. */
-export function Row({ kicker, title, href, children, scroll = true }: { kicker?: string; title: string; href?: string; children: React.ReactNode; scroll?: boolean }) {
+export function Row({ kicker, title, href, children, scroll = true, tour }: { kicker?: string; title: string; href?: string; children: React.ReactNode; scroll?: boolean; tour?: string }) {
   return (
-    <section className="flex flex-col gap-2.5">
+    <section data-tour={tour} className="flex flex-col gap-2.5">
       <div className="flex items-end gap-3">
         <div className="min-w-0 flex-1">
           {kicker && <p className="text-[12px] font-medium text-muted">{kicker}</p>}

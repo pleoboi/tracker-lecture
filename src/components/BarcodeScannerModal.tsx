@@ -26,6 +26,10 @@ export default function BarcodeScannerModal({
   const [error, setError] = useState<string | null>(null);
   const [manualMode, setManualMode] = useState(false);
   const [manualCode, setManualCode] = useState("");
+  // Le parent recrée sa fonction à chaque rendu : la garder dans une ref évite de couper et
+  // relancer la caméra à chaque fois (sur iPhone, elle ne repartait pas : il fallait rouvrir le scanner).
+  const onDetectedRef = useRef(onDetected);
+  useEffect(() => { onDetectedRef.current = onDetected; }, [onDetected]);
 
   useEffect(() => {
     if (!open) return;
@@ -36,20 +40,22 @@ export default function BarcodeScannerModal({
 
     const hints = new Map();
     hints.set(DecodeHintType.POSSIBLE_FORMATS, BOOK_FORMATS);
-    const reader = new BrowserMultiFormatReader(hints);
+    hints.set(DecodeHintType.TRY_HARDER, true);
+    const reader = new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 120, delayBetweenScanSuccess: 500 });
 
     (async () => {
       try {
         if (!videoRef.current) return;
         const controls = await reader.decodeFromConstraints(
-          { video: { facingMode: { ideal: "environment" } } },
+          // Image plus nette (les codes-barres fins ne passaient pas toujours en basse définition)
+          { video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
           videoRef.current,
           (result) => {
             if (result && !cancelled) {
               const text = result.getText().trim();
               cancelled = true;
               controlsRef.current?.stop();
-              onDetected(text);
+              onDetectedRef.current(text);
             }
           }
         );
@@ -77,7 +83,7 @@ export default function BarcodeScannerModal({
       controlsRef.current?.stop();
       controlsRef.current = null;
     };
-  }, [open, onDetected]);
+  }, [open]);
 
   if (!open || typeof document === "undefined") return null;
 

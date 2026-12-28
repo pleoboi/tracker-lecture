@@ -60,7 +60,7 @@ export default function LogMangaModal({
     await fetch("/api/storage/setup", { method: "POST" }).catch(() => null);
     const file = await compressImage(original);
     const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-    const { data, error: upErr } = await supabase.storage.from("session-photos").upload(`${user.id}/planche-${Date.now()}.${ext}`, file, { upsert: false, contentType: file.type });
+    const { data, error: upErr } = await supabase.storage.from("session-photos").upload(`${user.id}/planche-${Date.now()}.${ext}`, file, { upsert: false, contentType: file.type, cacheControl: "31536000" });
     if (!upErr && data) setPanelUrl(supabase.storage.from("session-photos").getPublicUrl(data.path).data.publicUrl);
     else setError(`Envoi de la planche impossible : ${upErr?.message ?? "erreur inconnue"}`);
     setPanelBusy(false);

@@ -91,11 +91,19 @@ export function useGroups(enabled = true) {
   useEffect(() => {
     if (!enabled) return;
     void load();
-    const t = setInterval(() => void load(), 30000);
+    // Rafraîchi toutes les 60 s seulement si l'onglet est visible, et dès qu'on y revient
+    const t = setInterval(() => { if (!document.hidden) void load(); }, 60000);
     const onFocus = () => void load();
+    const onVisible = () => { if (!document.hidden) void load(); };
     window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("swena:club-read", onFocus);
-    return () => { clearInterval(t); window.removeEventListener("focus", onFocus); window.removeEventListener("swena:club-read", onFocus); };
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("swena:club-read", onFocus);
+    };
   }, [enabled, load]);
 
   return { groups, loading, unread: groups.reduce((s, g) => s + g.unread, 0) };

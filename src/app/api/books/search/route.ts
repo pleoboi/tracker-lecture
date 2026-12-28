@@ -71,9 +71,12 @@ function mapOLDoc(doc: OLDoc): BookSuggestion {
   };
 }
 
-async function searchOpenLibrary(q: string, lang?: string): Promise<BookSuggestion[]> {
+type By = "title" | "author" | null;
+
+async function searchOpenLibrary(q: string, lang?: string, by: By = null): Promise<BookSuggestion[]> {
   const params = new URLSearchParams({
-    q,
+    // Recherche ciblée : par titre ou par auteur seulement
+    [by ?? "q"]: q,
     limit: "15",
     fields: "key,title,author_name,first_publish_year,subject,cover_i,isbn",
   });
@@ -110,14 +113,17 @@ function mergeResults(base: BookSuggestion[], extra: BookSuggestion[]): BookSugg
 }
 
 export async function GET(req: Request) {
-  const q = new URL(req.url).searchParams.get("q")?.trim();
+  const sp = new URL(req.url).searchParams;
+  const q = sp.get("q")?.trim();
   if (!q) return NextResponse.json({ results: [] });
+  const byParam = sp.get("by");
+  const by: By = byParam === "title" || byParam === "author" ? byParam : null;
 
   // Pass 1 : Open Library en parallèle (français en priorité + toutes langues)
   // Aucun quota, aucune clé API nécessaire
   const [olFr, olAll] = await Promise.all([
-    searchOpenLibrary(q, "fre"),
-    searchOpenLibrary(q),
+    searchOpenLibrary(q, "fre", by),
+    searchOpenLibrary(q, undefined, by),
   ]);
   let items = mergeResults(olFr, olAll);
 
@@ -126,7 +132,7 @@ export async function GET(req: Request) {
   if (key && items.length < 8) {
     try {
       const params = new URLSearchParams({
-        q,
+        q: by === "title" ? `intitle:${q}` : by === "author" ? `inauthor:${q}` : q,
         maxResults: "12",
         printType: "books",
         hl: "fr",

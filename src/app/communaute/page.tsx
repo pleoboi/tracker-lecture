@@ -580,6 +580,7 @@ export default function CommunautePage() {
 
       {/* Barre de recherche : ouvre la recherche plein écran */}
       <button
+        data-tour="explore-search"
         onClick={() => setSearchOpen(true)}
         className="-mt-3 flex w-full items-center gap-2.5 rounded-2xl border border-line bg-input px-3.5 py-3 text-left text-[14.5px] text-muted transition-colors hover:border-violet"
       >
@@ -612,7 +613,7 @@ export default function CommunautePage() {
 
       {/* Mise en avant : le meilleur « Parce que tu as aimé… » du jour */}
       {feed?.hero?.books && (
-        <section className="-mx-5 overflow-hidden px-5 py-5 md:mx-0 md:rounded-3xl md:px-6" style={{ background: "linear-gradient(160deg, color-mix(in srgb, var(--color-violet) 22%, var(--color-card)) 0%, var(--color-card) 70%)" }}>
+        <section data-tour="explore-hero" className="-mx-5 overflow-hidden px-5 py-5 md:mx-0 md:rounded-3xl md:px-6" style={{ background: "linear-gradient(160deg, color-mix(in srgb, var(--color-violet) 22%, var(--color-card)) 0%, var(--color-card) 70%)" }}>
           <p className="text-[11.5px] font-bold uppercase tracking-wider text-violet-deep">{feed.hero.kicker}</p>
           <h2 className="mt-1 font-serif text-[22px] font-bold leading-tight text-ink">{feed.hero.title}</h2>
           <div className="mt-3">
@@ -650,7 +651,7 @@ export default function CommunautePage() {
       )}
 
       {nextReads !== null && nextReads.length > 0 && (
-        <Row kicker="D'après tes genres et auteurs préférés" title="Pour toi">
+        <Row tour="explore-foryou" kicker="D'après tes genres et auteurs préférés" title="Pour toi">
           {nextReads.map((s) => (
             <button
               key={s.key}
@@ -689,7 +690,7 @@ export default function CommunautePage() {
       )}
 
       {!loading && (
-        <Row kicker="Lire ensemble" title="Book clubs" href="/communaute/parcourir?par=clubs">
+        <Row tour="explore-clubs" kicker="Lire ensemble" title="Book clubs" href="/communaute/parcourir?par=clubs">
           <Link href="/communaute/nouveau" className="flex w-[150px] shrink-0 snap-start flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-violet/50 bg-violet-soft/50 p-4 text-center">
             <span className="flex h-10 w-10 items-center justify-center rounded-full bg-violet text-xl font-bold text-cream">+</span>
             <span className="text-[13px] font-semibold text-violet-deep">Créer un club</span>
@@ -709,7 +710,7 @@ export default function CommunautePage() {
       )}
 
       {/* Classement — pages ou livres lus, mois ou année */}
-      <section className="flex flex-col gap-2.5">
+      <section data-tour="explore-ranking" className="flex flex-col gap-2.5">
         <div className="flex items-end justify-between gap-2">
           <div>
             <p className="text-[12px] font-medium text-muted">Entre membres</p>

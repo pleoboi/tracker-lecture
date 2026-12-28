@@ -154,7 +154,7 @@ export default function MembersView({ manga = false }: { manga?: boolean }) {
         </p>
       </header>
 
-      <div role="group" aria-label="Afficher" className="flex flex-wrap gap-2">
+      <div data-tour="members-filter" role="group" aria-label="Afficher" className="flex flex-wrap gap-2">
         {([
           { v: false, label: "Tous les membres", n: profiles.length },
           { v: true, label: "Mes amis", n: followingIds ? profiles.filter((p) => followingIds.has(p.id)).length : null },

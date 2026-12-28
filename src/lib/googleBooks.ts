@@ -259,10 +259,11 @@ export function pickBookExtract(
 }
 
 /** Recherche côté client (passe par notre route serveur). */
-export async function searchBooks(query: string): Promise<BookSuggestion[]> {
+/** Recherche de livres. `by` : limiter au titre ou à l'auteur. */
+export async function searchBooks(query: string, by?: "title" | "author"): Promise<BookSuggestion[]> {
   const q = query.trim();
   if (!q) return [];
-  const res = await fetch(`/api/books/search?q=${encodeURIComponent(q)}`);
+  const res = await fetch(`/api/books/search?q=${encodeURIComponent(q)}${by ? `&by=${by}` : ""}`);
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || "Recherche indisponible");

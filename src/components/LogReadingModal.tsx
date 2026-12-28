@@ -20,6 +20,11 @@ function fmtDate(d: string) {
   return new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 }
 
+function shortDate(iso: string) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+}
+
 function dateBarLabel(iso: string) {
   const today = todayISO();
   if (iso === today) return "Aujourd'hui";
@@ -207,6 +212,10 @@ export default function LogReadingModal({
   // Gros saut de pages d'un coup : on demande sur combien de jours elles ont été lues
   const [spreadAsk, setSpreadAsk] = useState(false);
   const [spreadFrom, setSpreadFrom] = useState("");
+  // « J'ai lu quelques pages » (séance par séance) ou « J'ai fini le livre » (tout d'un coup, sans suivi jour par jour)
+  const [mode, setMode] = useState<"pages" | "finish">("pages");
+  // Lendemain de la dernière séance notée : les pages restantes ne sont réparties qu'à partir de là
+  const [afterLastLog, setAfterLastLog] = useState<string | null>(null);
 
   // ── Step "complete" ──
   const [completionStats, setCompletionStats] = useState<CompletionStats | null>(null);
@@ -228,6 +237,7 @@ export default function LogReadingModal({
       setQuoteOpen(false);
       setQuotesAdded(0);
       setSpreadAsk(false);
+      setMode("pages");
       setCompletionStats(null);
       setReviewText("");
       setReviewRating(0);
@@ -254,6 +264,7 @@ export default function LogReadingModal({
   }, [open, defaultBookId, books, user]);
 
   const book = books.find((b) => String(b.id) === bookId);
+
   // Saisie en pages (par défaut) ou en pourcentage selon la préférence du
   // livre — la page atteinte reste toujours ce qui est stocké/comparé.
   const isPercentMode = book?.progress_mode === "percent";
@@ -264,6 +275,45 @@ export default function LogReadingModal({
     ? (isPercentMode ? Math.round((rawValue / 100) * book.pages) : rawValue)
     : 0;
   const diff = book && validNumber ? target - book.progress : 0;
+  // Fin de livre : les pages restantes partent du lendemain du dernier jour noté (jamais avant le début choisi)
+  const finishStart = spreadFrom || date;
+  const finishFrom = afterLastLog && afterLastLog > finishStart ? afterLastLog : finishStart;
+
+  // Passage en « J'ai fini le livre » : dernière page, et date de début = celle déjà enregistrée pour le livre
+  const chooseFinish = async () => {
+    if (!book || !user) return;
+    setMode("finish");
+    try { localStorage.setItem("swena:log-mode", "finish"); } catch {}
+    setEndPage(String(isPercentMode ? 100 : book.pages));
+    if (book.date_started) setSpreadFrom(book.date_started <= date ? book.date_started : date);
+    const { data: last } = await supabase
+      .from("reading_logs")
+      .select("date")
+      .eq("book_id", book.id)
+      .eq("user_id", user.id)
+      .order("date", { ascending: false })
+      .limit(1);
+    const lastDate = last?.[0]?.date as string | undefined;
+    setAfterLastLog(lastDate ? shiftDateISO(lastDate, 1) : null);
+    const def = book.date_started ?? (lastDate ? shiftDateISO(lastDate, 1) : date);
+    setSpreadFrom(def <= date ? def : date);
+  };
+  const chooseLog = () => {
+    setMode("pages"); setEndPage("");
+    try { localStorage.setItem("swena:log-mode", "pages"); } catch {}
+  };
+
+  // Celui qui ne note que ses fins de livre retrouve directement « J'ai fini le livre »
+  const restoredFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!open || !book || restoredFor.current === bookId) return;
+    restoredFor.current = bookId;
+    let pref: string | null = null;
+    try { pref = localStorage.getItem("swena:log-mode"); } catch {}
+    if (pref === "finish") void chooseFinish();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, bookId, book]);
+  useEffect(() => { if (!open) restoredFor.current = null; }, [open]);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const original = e.target.files?.[0];
@@ -276,7 +326,7 @@ export default function LogReadingModal({
     const path = `${user.id}/${Date.now()}.${ext}`;
     const { data, error: upErr } = await supabase.storage
       .from("session-photos")
-      .upload(path, file, { upsert: false, contentType: file.type });
+      .upload(path, file, { upsert: false, contentType: file.type, cacheControl: "31536000" });
     if (!upErr && data) {
       const { data: { publicUrl } } = supabase.storage
         .from("session-photos")
@@ -292,14 +342,19 @@ export default function LogReadingModal({
     setPhotoUploading(false);
   };
 
-  const handleSave = async (mode?: "single" | "spread") => {
+  const handleSave = async (saveMode?: "single" | "spread") => {
     if (!book || !validNumber || !user) return;
+    const finishing = mode === "finish";
+    // Livre fini d'un coup : pages réparties (estimées) entre la date de début et la date de fin
+    // Les jours déjà notés ne reçoivent pas de pages en plus
+    const from = finishing ? finishFrom : spreadFrom;
+    if (finishing && !saveMode) saveMode = from && from < date ? "spread" : "single";
     if (target < 0 || target > book.pages) {
       setError(`Page d'arrêt invalide (0 à ${book.pages}).`);
       return;
     }
     // Beaucoup de pages d'un coup : on propose de les étaler sur les jours de lecture (sinon le champion du jour est faussé)
-    if (!mode && diff >= SPREAD_THRESHOLD) {
+    if (!saveMode && diff >= SPREAD_THRESHOLD && !finishing) {
       const { data: last } = await supabase
         .from("reading_logs")
         .select("date")
@@ -323,8 +378,8 @@ export default function LogReadingModal({
     // On enregistre un log dès qu'il y a une progression OU une note / photo de session,
     // sinon une note prise sans avancer dans les pages (diff === 0) serait perdue.
     const hasSessionExtras = !!sessionNotes.trim() || !!sessionPhotoUrl.trim();
-    if (mode === "spread" && diff > 0 && spreadFrom && spreadFrom < date) {
-      const days = daysBetween(spreadFrom, date);
+    if (saveMode === "spread" && diff > 0 && from && from < date) {
+      const days = daysBetween(from, date);
       const parts = spreadPages(diff, days.length);
       let cum = book.progress;
       const rows = days.map((d, i) => {
@@ -336,7 +391,8 @@ export default function LogReadingModal({
           pages_read: parts[i],
           end_page: isLast ? target : cum,
           user_id: user.id,
-          estimated: days.length > SPREAD_RELIABLE_DAYS,
+          // Fin de livre notée d'un coup : toujours estimée (jamais champion du jour)
+          estimated: finishing || days.length > SPREAD_RELIABLE_DAYS,
           // notes et photo de la session restent sur le dernier jour
           session_notes: isLast ? sessionNotes.trim() || null : null,
           session_photo_url: isLast ? sessionPhotoUrl.trim() || null : null,
@@ -353,6 +409,8 @@ export default function LogReadingModal({
         user_id: user.id,
         session_notes: sessionNotes.trim() || null,
         session_photo_url: sessionPhotoUrl.trim() || null,
+        // Fin de livre notée d'un coup : ne compte pas pour le champion du jour
+        ...(finishing ? { estimated: true } : {}),
         // Colonne ajoutée par la migration v47 : envoyée seulement quand la session est privée
         ...(sessionPublic ? {} : { session_private: true }),
       });
@@ -371,6 +429,8 @@ export default function LogReadingModal({
         progress: target,
         status: completed ? "completed" : "reading",
         ...(completed ? { date_read: date } : {}),
+        // Date de début choisie sur l'écran de fin : elle devient celle du livre
+        ...(finishing && spreadFrom && spreadFrom !== book.date_started ? { date_started: spreadFrom } : {}),
       })
       .eq("id", book.id);
 
@@ -691,7 +751,7 @@ export default function LogReadingModal({
                   <button
                     key={b.id}
                     type="button"
-                    onClick={() => { setBookId(String(b.id)); setEndPage(""); }}
+                    onClick={() => { setBookId(String(b.id)); setEndPage(""); setMode("pages"); }}
                     className={`flex w-[76px] shrink-0 flex-col items-center gap-1.5 rounded-lg p-1 transition-opacity ${active ? "opacity-100" : "opacity-50 hover:opacity-80"}`}
                   >
                     <div className={active ? "rounded-[6px] ring-2 ring-violet ring-offset-2 ring-offset-paper" : ""}>
@@ -712,110 +772,166 @@ export default function LogReadingModal({
             </div>
           ) : null}
 
-          <div>
-            <FieldLabel>{isPercentMode ? "Jusqu'à quel pourcentage" : "Jusqu'à quelle page"}</FieldLabel>
-            <label className="flex w-full cursor-text items-center justify-center gap-2 rounded-xl border border-line bg-input px-3.5 py-3 focus-within:border-violet">
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={isPercentMode ? 100 : (book?.pages || 9999)}
-                value={endPage}
-                onChange={(e) => setEndPage(e.target.value)}
-                placeholder={book ? String(isPercentMode ? pct(book) : book.progress) : "0"}
-                style={{ width: `${Math.max(String(endPage || (book ? (isPercentMode ? pct(book) : book.progress) : 0)).length, 1) + 1}ch` }}
-                className="min-w-0 bg-transparent p-0 text-right text-[17px]! font-bold leading-normal text-ink outline-none placeholder:text-muted [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                autoFocus
-              />
-              <span className="whitespace-nowrap text-[17px] font-bold text-muted">
-                {isPercentMode ? "%" : `/ ${book?.pages ?? "—"}`}
-              </span>
-            </label>
-            {book && (
-              <p className="mt-1.5 text-center text-[12px] text-muted">
-                {book.progress > 0 ? `Tu en étais page ${book.progress}` : "Première session sur ce livre"}
-                {isPercentMode && validNumber ? ` · ≈ page ${target}` : ""}
-                {validNumber && diff > 0 && <span className="font-bold text-violet-deep"> · +{diff} pages</span>}
-                {validNumber && diff < 0 && <span className="font-bold text-danger"> · correction de {diff} pages</span>}
-              </p>
-            )}
-            {book && validNumber && target === book.pages && (
-              <p className="mt-1 text-center text-[12px] font-semibold text-violet-deep">Lecture terminée !</p>
-            )}
-          </div>
-
-          <div>
-            <FieldLabel>Date</FieldLabel>
-            <DateNavBar value={date} onChange={setDate} />
-          </div>
-
-          <div>
-            <FieldLabel>Note du passage lu (facultatif)</FieldLabel>
-            <div className="rounded-xl border border-line bg-card px-2 pt-1">
-              <SessionStarRating value={sessionRating} onChange={setSessionRating} />
-              <p className="pb-2 text-center text-[11px] text-muted">
-                Note seulement les pages que tu viens de lire, pas le livre entier.
-              </p>
-            </div>
-          </div>
-
-          <div>
-            <FieldLabel>Mini-review du passage (facultatif)</FieldLabel>
-            <RichTextEditor compact value={sessionNotes} onChange={setSessionNotes} placeholder="Ce passage était…" />
-          </div>
-
-          <div>
-            <FieldLabel>Photo de session (facultatif)</FieldLabel>
-            {sessionPhotoUrl ? (
-              <div className="relative">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={sessionPhotoUrl} alt="Photo de session" className="h-32 w-full rounded-xl object-cover" />
-                <button
-                  type="button"
-                  onClick={() => setSessionPhotoUrl("")}
-                  className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/50 text-[11px] text-white"
-                  aria-label="Retirer la photo"
-                >
-                  ✕
-                </button>
-              </div>
-            ) : (
-              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-input px-4 py-3 text-xs font-medium text-muted transition-colors hover:border-violet hover:text-violet-deep">
-                {photoUploading ? "Upload en cours…" : "Choisir une photo ou en prendre une"}
-                <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} disabled={photoUploading} />
-              </label>
-            )}
-          </div>
-
-          {(!!sessionNotes.trim() || !!sessionPhotoUrl.trim()) && (
-            <div>
-              <FieldLabel>Qui voit ta mini-review et ta photo ?</FieldLabel>
-              <VisibilityToggle
-                isPublic={sessionPublic}
-                onChange={setSessionPublic}
-                publicHint="Elles apparaissent dans l'activité du club et sur la page du livre."
-                privateHint="Seul toi les vois. Les pages lues comptent quand même dans tes statistiques."
-              />
+          {/* Deux façons de noter : séance par séance, ou seulement quand on a fini */}
+          {book && (
+            <div role="radiogroup" aria-label="Ce que tu veux noter" className="grid grid-cols-2 gap-2">
+              {([
+                ["pages", "J'ai lu des pages", "Où j'en suis aujourd'hui"],
+                ["finish", "J'ai fini le livre", "Sans détailler chaque jour"],
+              ] as const).map(([v, label, hint]) => {
+                const on = mode === v;
+                return (
+                  <button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => (v === "finish" ? void chooseFinish() : chooseLog())}
+                    className={`flex flex-col items-start gap-0.5 rounded-2xl border px-3.5 py-3 text-left transition-[transform,background-color,border-color] duration-[140ms] active:scale-[0.98] ${
+                      on ? "border-violet bg-violet text-cream" : "border-line bg-card text-ink hover:border-violet/50"
+                    }`}
+                  >
+                    <span className="text-[14px] font-bold leading-tight">{label}</span>
+                    <span className={`text-[11.5px] leading-tight ${on ? "text-cream/80" : "text-muted"}`}>{hint}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
 
-          {book && (
+          {mode === "finish" && book ? (
+            <>
+              <div className="rounded-2xl border border-line bg-card px-4 py-3.5 text-center">
+                <p className="font-serif text-[17px] font-bold text-ink">Bravo, {book.pages} pages lues !</p>
+                {book.progress > 0 && book.progress < book.pages ? (
+                  <p className="mt-0.5 text-[12px] text-muted">
+                    Tu en étais à la page {book.progress}. Les {book.pages - book.progress} pages restantes seront réparties{" "}
+                    {finishFrom < date ? <>du {shortDate(finishFrom)} au {shortDate(date)}</> : <>sur le {shortDate(date)}</>}.
+                  </p>
+                ) : (
+                  <p className="mt-0.5 text-[12px] text-muted">Indique juste quand tu l&apos;as commencé et terminé.</p>
+                )}
+              </div>
+              <div>
+                <FieldLabel>Commencé le</FieldLabel>
+                <DateNavBar value={spreadFrom || date} onChange={(d) => setSpreadFrom(d <= date ? d : date)} />
+              </div>
+              <div>
+                <FieldLabel>Terminé le</FieldLabel>
+                <DateNavBar value={date} onChange={(d) => { setDate(d); if (spreadFrom > d) setSpreadFrom(d); }} />
+              </div>
+              <p className="-mt-2 text-[11.5px] leading-snug text-muted">
+                Les pages sont réparties sur ces jours pour tes statistiques. Elles ne comptent pas pour le champion du jour.
+              </p>
+            </>
+          ) : (
+          <>
             <div>
-              <FieldLabel>Citation (facultatif)</FieldLabel>
-              <button
-                type="button"
-                onClick={() => setQuoteOpen(true)}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-input px-4 py-3 text-xs font-medium text-muted transition-[transform,color,border-color] duration-[140ms] hover:border-violet hover:text-violet-deep active:scale-[0.98]"
-              >
-                {quotesAdded > 0 ? `${quotesAdded} citation${quotesAdded > 1 ? "s" : ""} ajoutée${quotesAdded > 1 ? "s" : ""} · en ajouter une autre` : "Ajouter une citation de ce passage, à écrire ou à photographier"}
-              </button>
-              <QuoteComposer
-                open={quoteOpen}
-                onClose={() => setQuoteOpen(false)}
-                books={[{ id: book.id, title: book.title, author: book.author, cover_url: book.cover_url }]}
-                onSaved={() => setQuotesAdded((n) => n + 1)}
-              />
+              <FieldLabel>{isPercentMode ? "Jusqu'à quel pourcentage" : "Jusqu'à quelle page"}</FieldLabel>
+              <label className="flex w-full cursor-text items-center justify-center gap-2 rounded-xl border border-line bg-input px-3.5 py-3 focus-within:border-violet">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={isPercentMode ? 100 : (book?.pages || 9999)}
+                  value={endPage}
+                  onChange={(e) => setEndPage(e.target.value)}
+                  placeholder={book ? String(isPercentMode ? pct(book) : book.progress) : "0"}
+                  style={{ width: `${Math.max(String(endPage || (book ? (isPercentMode ? pct(book) : book.progress) : 0)).length, 1) + 1}ch` }}
+                  className="min-w-0 bg-transparent p-0 text-right text-[17px]! font-bold leading-normal text-ink outline-none placeholder:text-muted [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  autoFocus
+                />
+                <span className="whitespace-nowrap text-[17px] font-bold text-muted">
+                  {isPercentMode ? "%" : `/ ${book?.pages ?? "—"}`}
+                </span>
+              </label>
+              {book && (
+                <p className="mt-1.5 text-center text-[12px] text-muted">
+                  {book.progress > 0 ? `Tu en étais page ${book.progress}` : "Première session sur ce livre"}
+                  {isPercentMode && validNumber ? ` · ≈ page ${target}` : ""}
+                  {validNumber && diff > 0 && <span className="font-bold text-violet-deep"> · +{diff} pages</span>}
+                  {validNumber && diff < 0 && <span className="font-bold text-danger"> · correction de {diff} pages</span>}
+                </p>
+              )}
+              {book && validNumber && target === book.pages && (
+                <p className="mt-1 text-center text-[12px] font-semibold text-violet-deep">Lecture terminée !</p>
+              )}
             </div>
+
+            <div>
+              <FieldLabel>Date</FieldLabel>
+              <DateNavBar value={date} onChange={setDate} />
+            </div>
+
+            <div>
+              <FieldLabel>Note du passage lu (facultatif)</FieldLabel>
+              <div className="rounded-xl border border-line bg-card px-2 pt-1">
+                <SessionStarRating value={sessionRating} onChange={setSessionRating} />
+                <p className="pb-2 text-center text-[11px] text-muted">
+                  Note seulement les pages que tu viens de lire, pas le livre entier.
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <FieldLabel>Mini-review du passage (facultatif)</FieldLabel>
+              <RichTextEditor compact value={sessionNotes} onChange={setSessionNotes} placeholder="Ce passage était…" />
+            </div>
+
+            <div>
+              <FieldLabel>Photo de session (facultatif)</FieldLabel>
+              {sessionPhotoUrl ? (
+                <div className="relative">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={sessionPhotoUrl} alt="Photo de session" className="h-32 w-full rounded-xl object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => setSessionPhotoUrl("")}
+                    className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/50 text-[11px] text-white"
+                    aria-label="Retirer la photo"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ) : (
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-input px-4 py-3 text-xs font-medium text-muted transition-colors hover:border-violet hover:text-violet-deep">
+                  {photoUploading ? "Upload en cours…" : "Choisir une photo ou en prendre une"}
+                  <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} disabled={photoUploading} />
+                </label>
+              )}
+            </div>
+
+            {(!!sessionNotes.trim() || !!sessionPhotoUrl.trim()) && (
+              <div>
+                <FieldLabel>Qui voit ta mini-review et ta photo ?</FieldLabel>
+                <VisibilityToggle
+                  isPublic={sessionPublic}
+                  onChange={setSessionPublic}
+                  publicHint="Elles apparaissent dans l'activité du club et sur la page du livre."
+                  privateHint="Seul toi les vois. Les pages lues comptent quand même dans tes statistiques."
+                />
+              </div>
+            )}
+
+            {book && (
+              <div>
+                <FieldLabel>Citation (facultatif)</FieldLabel>
+                <button
+                  type="button"
+                  onClick={() => setQuoteOpen(true)}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-input px-4 py-3 text-xs font-medium text-muted transition-[transform,color,border-color] duration-[140ms] hover:border-violet hover:text-violet-deep active:scale-[0.98]"
+                >
+                  {quotesAdded > 0 ? `${quotesAdded} citation${quotesAdded > 1 ? "s" : ""} ajoutée${quotesAdded > 1 ? "s" : ""} · en ajouter une autre` : "Ajouter une citation de ce passage, à écrire ou à photographier"}
+                </button>
+                <QuoteComposer
+                  open={quoteOpen}
+                  onClose={() => setQuoteOpen(false)}
+                  books={[{ id: book.id, title: book.title, author: book.author, cover_url: book.cover_url }]}
+                  onSaved={() => setQuotesAdded((n) => n + 1)}
+                />
+              </div>
+            )}
+          </>
           )}
         </div>
       )}

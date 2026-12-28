@@ -28,11 +28,19 @@ export default function GuidedTour({
   open,
   onClose,
   onFx,
+  label = "Visite",
+  skipLabel = "Passer la visite",
+  prefilter = true,
 }: {
   steps: TourStep[];
   open: boolean;
   onClose: (done: boolean) => void;
   onFx: (fx: NonNullable<TourStep["fx"]>[number]) => void;
+  /** Petit titre au-dessus de chaque bulle (ex. « Explorer »). */
+  label?: string;
+  skipLabel?: string;
+  /** Retirer dès l'ouverture les étapes facultatives absentes (false si la page charge encore). */
+  prefilter?: boolean;
 }) {
   const [idx, setIdx] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
@@ -41,8 +49,11 @@ export default function GuidedTour({
   const [vh, setVh] = useState(0);
   const startedAt = useRef(0);
   const scrolled = useRef(false);
+  const skipped = useRef<string | null>(null);
 
-  const list = steps;
+  // Étapes facultatives dont la section n'est pas sur la page (pas de données) : retirées dès l'ouverture,
+  // pour que le compteur reste juste
+  const [list, setList] = useState<TourStep[]>([]);
 
   const step = list[idx];
   const last = idx >= list.length - 1;
@@ -54,7 +65,11 @@ export default function GuidedTour({
 
   // Départ à l'ouverture
   useEffect(() => {
-    if (open) setIdx(0);
+    if (!open) { setList([]); return; }
+    setIdx(0);
+    skipped.current = null;
+    setList(steps.filter((s) => !prefilter || !s.optional || !s.target || !!findTarget(s.target) || (s.fx?.length ?? 0) > 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   // Entrée dans une étape : actions du shell + réinitialisation
@@ -77,6 +92,11 @@ export default function GuidedTour({
       const el = findTarget(step.target);
       if (!el) {
         setBox(null);
+        // Élément absent (section vide, pas de données) : une étape facultative est sautée
+        if (step.optional && Date.now() - startedAt.current > 1200) {
+          if (skipped.current !== step.id) { skipped.current = step.id; next(); }
+          return;
+        }
         if (step.target && Date.now() - startedAt.current > 2500) setMissing(true);
         return;
       }
@@ -93,7 +113,7 @@ export default function GuidedTour({
     tick();
     const id = setInterval(tick, 120);
     return () => clearInterval(id);
-  }, [open, step]);
+  }, [open, step, next]);
 
   // Étape « click » : la personne touche vraiment l'élément surligné
   useEffect(() => {
@@ -128,7 +148,8 @@ export default function GuidedTour({
       ? { top: box.top + box.height + PAD + 12, left, width: cardW }
       : { bottom: vh - box.top + PAD + 12, left, width: cardW };
   } else {
-    cardStyle = { top: "50%", left: "50%", width: cardW, transform: "translate(-50%, -50%)" };
+    // Carte centrée par un conteneur flex, sans transform : l'animation d'entrée (translateY) ne la décale plus
+    cardStyle = { width: cardW };
   }
 
   // Zones bloquantes invisibles : l'assombrissement est dessiné par l'ombre du cadre (coins arrondis)
@@ -160,13 +181,14 @@ export default function GuidedTour({
         <div className="pointer-events-auto fixed inset-0 bg-ink/60" />
       )}
 
+      <div className={spotlight ? "contents" : "pointer-events-none fixed inset-0 flex items-center justify-center"}>
       <div
         key={step.id}
-        className="animate-fadeUp pointer-events-auto fixed rounded-3xl border border-line bg-paper p-5 shadow-2xl"
+        className={`animate-fadeUp pointer-events-auto ${spotlight ? "fixed" : "relative"} rounded-3xl border border-line bg-paper p-5 shadow-2xl`}
         style={cardStyle}
       >
         <p className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-violet">
-          Visite · {position}/{list.length}
+          {label} · {position}/{list.length}
         </p>
         <h2 className="mt-1.5 font-serif text-[19px] font-bold leading-tight text-ink">{step.title}</h2>
         <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{step.body}</p>
@@ -176,7 +198,7 @@ export default function GuidedTour({
             onClick={() => onClose(false)}
             className="text-[12px] font-medium text-muted transition-colors hover:text-ink"
           >
-            Passer la visite
+            {skipLabel}
           </button>
           {step.advance === "next" || missing ? (
             <button
@@ -194,6 +216,7 @@ export default function GuidedTour({
             </button>
           )}
         </div>
+      </div>
       </div>
     </div>,
     document.body,

@@ -850,7 +850,7 @@ export default function AccueilPage() {
           </Button>
         </div>
       ) : (
-        <section className="reveal flex flex-col gap-3" style={{ "--delay": "0.08s" } as React.CSSProperties}>
+        <section data-tour="home-reading" className="reveal flex flex-col gap-3" style={{ "--delay": "0.08s" } as React.CSSProperties}>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <h2 className="font-serif text-lg font-semibold italic text-ink">En cours</h2>
@@ -881,12 +881,12 @@ export default function AccueilPage() {
       )}
 
       {/* Activité du club */}
-      <section className="reveal flex flex-col gap-3" style={{ "--delay": "0.16s" } as React.CSSProperties}>
+      <section data-tour="home-club" className="reveal flex flex-col gap-3" style={{ "--delay": "0.16s" } as React.CSSProperties}>
         <h2 className="font-serif text-lg font-semibold italic text-ink">Activité du club</h2>
 
         {/* Champion du jour — le matin, tant que personne n'a lu, on met en avant le champion d'hier */}
         {(todayChampion || yesterdayChampion) && (
-          <div className="w-full">
+          <div data-tour="home-champion" className="w-full">
             {todayChampion ? (
               <ChampionFrost
                 champion={todayChampion}
@@ -1011,7 +1011,7 @@ export default function AccueilPage() {
 
       {/* Challenges actifs */}
       {activeChallenges.length > 0 && (
-        <section className="reveal flex flex-col gap-3" style={{ "--delay": "0.24s" } as React.CSSProperties}>
+        <section data-tour="home-challenges" className="reveal flex flex-col gap-3" style={{ "--delay": "0.24s" } as React.CSSProperties}>
           <h2 className="font-serif text-lg font-semibold italic text-ink">Challenges actifs</h2>
           <div className="flex gap-3 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {activeChallenges.map((c) => {

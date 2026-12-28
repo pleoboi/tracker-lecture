@@ -20,7 +20,7 @@ async function uploadImage(file: File): Promise<string> {
   if (file.size > MAX_IMAGE_MB * 1024 * 1024) throw new Error(`Image trop lourde (${MAX_IMAGE_MB} Mo max).`);
   const ready = file.type === "image/gif" ? file : await compressImage(file, { maxDimension: 1400 });
   const ext = ready.type === "image/gif" ? "gif" : ready.type === "image/png" ? "png" : ready.type === "image/webp" ? "webp" : "jpg";
-  const { data, error } = await supabase.storage.from("session-photos").upload(`${user.id}/review-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`, ready, { upsert: false, contentType: ready.type });
+  const { data, error } = await supabase.storage.from("session-photos").upload(`${user.id}/review-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`, ready, { upsert: false, contentType: ready.type, cacheControl: "31536000" });
   if (error || !data) throw new Error(`Envoi de l'image impossible : ${error?.message ?? "erreur inconnue"}`);
   return supabase.storage.from("session-photos").getPublicUrl(data.path).data.publicUrl;
 }

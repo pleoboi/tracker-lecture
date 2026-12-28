@@ -230,11 +230,12 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
                           <path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7" />
                         </svg>
                       )}
-                      <PodiumAvatar entry={entry} rank={rank} size={rank === 0 ? 52 : 44} />
-                      <Link href={`/membre/${entry.userId}`} onClick={onClose} className="max-w-[84px] truncate text-center text-[11.5px] font-semibold text-ink underline-offset-2 hover:text-violet-deep hover:underline">
-                        {entry.name}
+                      {/* Photo, prénom et pages : tout ouvre le profil */}
+                      <Link href={`/membre/${entry.userId}`} onClick={onClose} aria-label={`Profil de ${entry.name}`} className="group flex flex-col items-center gap-1 rounded-xl px-1 py-0.5 transition-transform active:scale-[0.96]">
+                        <PodiumAvatar entry={entry} rank={rank} size={rank === 0 ? 52 : 44} />
+                        <span className="max-w-[84px] truncate text-center text-[11.5px] font-semibold text-ink underline-offset-2 group-hover:text-violet-deep group-hover:underline">{entry.name}</span>
+                        <span className="text-[10px] font-medium text-muted">{entry.pages.toLocaleString("fr-FR")} p.</span>
                       </Link>
-                      <p className="text-[10px] font-medium text-muted">{entry.pages.toLocaleString("fr-FR")} p.</p>
                       <div
                         className={`relative flex w-full items-center justify-center rounded-t-xl border border-b-0 border-[#c6d9f1] ${PODIUM_HEIGHTS[rank]}`}
                         style={{ background: rs.step }}
@@ -250,26 +251,26 @@ export default function PodiumModal({ onClose, initialDate, demo }: { onClose: (
               {/* Liste détaillée */}
               <div className="mt-4 flex flex-col gap-3 border-t border-line pt-4">
                 {podium.map((entry, i) => (
-                  <div key={entry.userId} className="flex items-center gap-3">
+                  <Link key={entry.userId} href={`/membre/${entry.userId}`} onClick={onClose} className="group -mx-2 flex items-center gap-3 rounded-xl px-2 py-1 transition-colors active:bg-card">
                     <PodiumAvatar entry={entry} rank={i} size={32} />
-                    <Link href={`/membre/${entry.userId}`} onClick={onClose} className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-ink underline-offset-2 hover:text-violet-deep hover:underline">
+                    <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-ink underline-offset-2 group-hover:text-violet-deep group-hover:underline">
                       {entry.name}
-                    </Link>
-                    <p className="shrink-0 font-serif text-[15px] font-bold text-ink">
+                    </span>
+                    <span className="shrink-0 font-serif text-[15px] font-bold text-ink">
                       {entry.pages.toLocaleString("fr-FR")} <span className="text-xs font-medium text-muted">pages</span>
-                    </p>
-                  </div>
+                    </span>
+                  </Link>
                 ))}
                 {me && (
-                  <div key={me.entry.userId} className="flex items-center gap-3">
+                  <Link key={me.entry.userId} href="/compte" onClick={onClose} className="group -mx-2 flex items-center gap-3 rounded-xl px-2 py-1 transition-colors active:bg-card">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center font-serif text-[15px] font-black text-muted">{me.rank}</span>
-                    <Link href="/compte" onClick={onClose} className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-ink underline-offset-2 hover:text-violet-deep hover:underline">
+                    <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-ink underline-offset-2 group-hover:text-violet-deep group-hover:underline">
                       {me.entry.name} <span className="font-normal text-muted">(toi)</span>
-                    </Link>
-                    <p className="shrink-0 font-serif text-[15px] font-bold text-ink">
+                    </span>
+                    <span className="shrink-0 font-serif text-[15px] font-bold text-ink">
                       {me.entry.pages.toLocaleString("fr-FR")} <span className="text-xs font-medium text-muted">pages</span>
-                    </p>
-                  </div>
+                    </span>
+                  </Link>
                 )}
               </div>
             </>

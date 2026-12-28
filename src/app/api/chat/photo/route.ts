@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
   }
 
   const path = `${user.id}/${Date.now()}-${crypto.randomBytes(4).toString("hex")}.jpg`;
-  const { error: upErr } = await admin.storage.from(BUCKET).upload(path, buffer, { contentType: "image/jpeg", upsert: false });
+  const { error: upErr } = await admin.storage.from(BUCKET).upload(path, buffer, { contentType: "image/jpeg", upsert: false, cacheControl: "31536000" });
   if (upErr) return NextResponse.json({ error: "La photo n'est pas partie, réessaie." }, { status: 500 });
 
   return NextResponse.json({ path });

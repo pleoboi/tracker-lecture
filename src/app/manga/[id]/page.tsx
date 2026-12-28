@@ -175,7 +175,7 @@ export default function MangaDetailPage() {
     await fetch("/api/storage/setup", { method: "POST" }).catch(() => null);
     const file = await compressImage(original);
     const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-    const { data, error: upErr } = await supabase.storage.from("session-photos").upload(`${user.id}/planche-${Date.now()}.${ext}`, file, { upsert: false, contentType: file.type });
+    const { data, error: upErr } = await supabase.storage.from("session-photos").upload(`${user.id}/planche-${Date.now()}.${ext}`, file, { upsert: false, contentType: file.type, cacheControl: "31536000" });
     if (!upErr && data) setEPanel(supabase.storage.from("session-photos").getPublicUrl(data.path).data.publicUrl);
     else setEErr(`Envoi de la planche impossible : ${upErr?.message ?? "erreur inconnue"}`);
     setEBusy(false);
