@@ -211,7 +211,6 @@ export default function AccueilPage() {
         .from("reading_logs")
         .select("*")
         .in("user_id", allowedIds)
-        .eq("estimated", false)
         .gte("date", threeDaysAgoDate)
         .order("date", { ascending: false })
         .order("created_at", { ascending: false })
@@ -333,6 +332,8 @@ export default function AccueilPage() {
           const key = `${log.user_id}_${log.book_id}`;
           const isLatest = (log.created_at ?? log.date) === latestLogKey.get(key);
           const isCompletion = bk.status === "completed" && isLatest;
+          // Pages réparties (estimées) : seule la séance qui termine le livre apparaît, comme « Lu »
+          if ((log as { estimated?: boolean }).estimated && !(isCompletion && bk.pages && log.end_page >= bk.pages)) return null;
           const isMe = log.user_id === userId;
           return {
             ...log,

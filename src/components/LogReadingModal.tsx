@@ -463,7 +463,9 @@ export default function LogReadingModal({
         .order("date", { ascending: true })
         .limit(1);
 
-      const startDate = firstLog?.[0]?.date ?? null;
+      // Fin de livre : la date « Commencé le » compte si elle est plus ancienne que la première session
+      const startDate = [firstLog?.[0]?.date as string | undefined, mode === "finish" ? spreadFrom : undefined]
+        .filter((d): d is string => !!d).sort()[0] ?? null;
       const endDate = date;
       let durationDays = 1;
       if (startDate) {
@@ -776,9 +778,9 @@ export default function LogReadingModal({
           {book && (
             <div role="radiogroup" aria-label="Ce que tu veux noter" className="grid grid-cols-2 gap-2">
               {([
-                ["pages", "J'ai lu des pages", "Où j'en suis aujourd'hui"],
-                ["finish", "J'ai fini le livre", "Sans détailler chaque jour"],
-              ] as const).map(([v, label, hint]) => {
+                ["pages", "J'ai lu des pages"],
+                ["finish", "J'ai fini le livre"],
+              ] as const).map(([v, label]) => {
                 const on = mode === v;
                 return (
                   <button
@@ -787,12 +789,11 @@ export default function LogReadingModal({
                     role="radio"
                     aria-checked={on}
                     onClick={() => (v === "finish" ? void chooseFinish() : chooseLog())}
-                    className={`flex flex-col items-start gap-0.5 rounded-2xl border px-3.5 py-3 text-left transition-[transform,background-color,border-color] duration-[140ms] active:scale-[0.98] ${
+                    className={`flex items-center justify-center rounded-2xl border px-3 py-3 text-center transition-[transform,background-color,border-color] duration-[140ms] active:scale-[0.98] ${
                       on ? "border-violet bg-violet text-cream" : "border-line bg-card text-ink hover:border-violet/50"
                     }`}
                   >
                     <span className="text-[14px] font-bold leading-tight">{label}</span>
-                    <span className={`text-[11.5px] leading-tight ${on ? "text-cream/80" : "text-muted"}`}>{hint}</span>
                   </button>
                 );
               })}
