@@ -17,7 +17,11 @@ self.addEventListener("push", (event) => {
     icon: "/apple-touch-icon.png",
     data: { url: data.url || "/accueil" },
   };
-  event.waitUntil(self.registration.showNotification(data.title || "Swena", options));
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(data.title || "Swena", options),
+    // Appli ouverte : la cloche se met à jour sans attendre
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => list.forEach((c) => c.postMessage({ type: "swena:notification" }))),
+  ]));
 });
 
 self.addEventListener("notificationclick", (event) => {

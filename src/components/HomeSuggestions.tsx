@@ -3,14 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
-import { notifyUser } from "../lib/push.client";
+import { followMember } from "../lib/follow";
 import { AvatarImg } from "./ui";
 
 interface Member { id: string; display_name: string; avatar_url?: string | null }
 interface Suggestion extends Member { reason: string; score: number }
 
 /** Membres que tu ne suis pas encore : ceux qui te suivent et les amis de tes amis passent en premier. */
-export default function HomeSuggestions({ userId, userName }: { userId: string; userName: string }) {
+export default function HomeSuggestions({ userId }: { userId: string; userName?: string }) {
   const [list, setList] = useState<Suggestion[] | null>(null);
   const [followed, setFollowed] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
@@ -49,12 +49,11 @@ export default function HomeSuggestions({ userId, userName }: { userId: string; 
     if (busy) return;
     setBusy(m.id);
     const isOn = followed.has(m.id);
-    const { error } = isOn
-      ? await supabase.from("user_follows").delete().eq("follower_id", userId).eq("following_id", m.id)
-      : await supabase.from("user_follows").insert({ follower_id: userId, following_id: m.id });
-    if (!error) {
+    const ok = isOn
+      ? !(await supabase.from("user_follows").delete().eq("follower_id", userId).eq("following_id", m.id)).error
+      : await followMember(userId, m.id);
+    if (ok) {
       setFollowed((s) => { const n = new Set(s); if (isOn) n.delete(m.id); else n.add(m.id); return n; });
-      if (!isOn) notifyUser(m.id, "Swena", `${userName} s'est abonné à toi`, `/membre/${userId}`, "follows");
     }
     setBusy(null);
   };

@@ -28,6 +28,7 @@ export function notifyUser(
     try {
       const res = await fetch("/api/push/notify", {
         method: "POST",
+        keepalive: true, // part même si on quitte la page juste après
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${session.access_token}`,

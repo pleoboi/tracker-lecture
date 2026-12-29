@@ -26,7 +26,7 @@ export const NOTIF_GROUPS: {
   {
     title: "Interactions",
     items: [
-      { type: "likes", label: "J'aime", desc: "Quand un membre aime ta note ou ton avis" },
+      { type: "likes", label: "J'aime", desc: "Quand un membre aime ta note, ton avis ou ta citation" },
       { type: "comments", label: "Commentaires", desc: "Quand un membre commente ta note de lecture" },
       { type: "follows", label: "Nouveaux abonnés", desc: "Quand quelqu'un s'abonne à toi" },
       { type: "recommendations", label: "Recommandations", desc: "Quand un ami te conseille un livre" },

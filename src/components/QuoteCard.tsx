@@ -8,6 +8,7 @@ import { AvatarImg } from "./ui";
 import { BOOK_PANEL } from "./BookSheet";
 import { toggleQuoteLike, type Quote } from "../lib/quotes";
 import { supabase } from "../lib/supabase";
+import QuoteLikers from "./QuoteLikers";
 
 /** Aperçu des citations en nuage : au-delà, texte coupé avec « … » (un appui ouvre la citation entière). */
 const PREVIEW_MAX = 110;
@@ -26,6 +27,7 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
   const [likes, setLikes] = useState(quote.likes);
   const [confirm, setConfirm] = useState(false);
   const [open, setOpen] = useState(false);
+  const [showLikers, setShowLikers] = useState(false);
   const mine = me === quote.user_id;
 
   const like = async () => {
@@ -33,7 +35,7 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
     const was = liked;
     setLiked(!was);
     setLikes((n) => n + (was ? -1 : 1));
-    try { await toggleQuoteLike(quote.id, me, was); }
+    try { await toggleQuoteLike(quote, me, was); }
     catch { setLiked(was); setLikes((n) => n + (was ? 1 : -1)); }
   };
 
@@ -51,17 +53,25 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
     return () => { window.removeEventListener("keydown", k); document.body.style.overflow = prev; };
   }, [open]);
 
-  const likeBtn = (
-    <button
-      onClick={() => void like()}
-      disabled={!me}
-      aria-label={liked ? "Retirer mon like" : "Liker la citation"}
-      className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-semibold transition-[transform,color,background-color] duration-[140ms] ease-[cubic-bezier(0.32,0.72,0,1)] hover:scale-105 active:scale-90 ${
-        liked ? "bg-violet-soft text-violet-deep" : "text-muted hover:bg-card hover:text-ink"}`}
-    >
-      <Heart on={liked} />
-      {likes > 0 && likes}
-    </button>
+  // Le cœur aime ou n'aime plus ; le chiffre montre qui a aimé. Sur sa propre citation, tout le bouton ouvre la liste.
+  const pill = "flex items-center py-1 text-[12.5px] font-semibold transition-[transform,color,background-color] duration-[140ms] ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-90";
+  const tone = liked ? "text-violet-deep" : "text-muted hover:text-ink";
+  const openLikers = () => { setOpen(false); setShowLikers(true); };
+  const likeBtn = mine ? (
+    likes > 0 && (
+      <button type="button" onClick={openLikers} aria-label={`Voir qui a aimé ta citation (${likes})`} className={`${pill} gap-1.5 rounded-full bg-violet-soft px-2.5 text-violet-deep`}>
+        <Heart on />{likes}
+      </button>
+    )
+  ) : (
+    <div className={`flex items-center rounded-full ${liked ? "bg-violet-soft" : "hover:bg-card"}`}>
+      <button type="button" onClick={() => void like()} disabled={!me} aria-pressed={liked} aria-label={liked ? "Retirer mon like" : "Liker la citation"} className={`${pill} ${tone} pl-2.5 ${likes > 0 ? "pr-1.5" : "pr-2.5"}`}>
+        <Heart on={liked} />
+      </button>
+      {likes > 0 && (
+        <button type="button" onClick={openLikers} aria-label={`Voir qui a aimé (${likes})`} className={`${pill} ${tone} pl-1.5 pr-3 underline decoration-current/30 underline-offset-2`}>{likes}</button>
+      )}
+    </div>
   );
 
   const cloud = open && typeof document !== "undefined" ? createPortal(
@@ -98,6 +108,7 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
   return (
     <>
     {cloud}
+    {showLikers && <QuoteLikers quoteId={quote.id} me={me} onClose={() => setShowLikers(false)} />}
     <article className={`flex flex-col ${plain ? "gap-1.5" : compact ? "gap-1.5 rounded-2xl border border-line p-3 bg-card" : `gap-3 p-4 ${BOOK_PANEL}`}`}>
       {compact ? (
         <button type="button" onClick={() => setOpen(true)} aria-label="Lire la citation en entier" className="cursor-pointer text-left font-serif text-[13px] font-medium italic leading-snug text-ink">

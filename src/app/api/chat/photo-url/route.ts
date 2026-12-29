@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 const BUCKET = "chat-photos";
 const PATH = /^([0-9a-f-]{36})\/[0-9]+-[0-9a-f]+\.jpg$/;
 
-// Adresse temporaire (1 h) d'une photo de messagerie, uniquement pour l'auteur et le destinataire
+// Adresse temporaire (1 h) d'une photo de messagerie, uniquement pour l'auteur et le destinataire (ou le groupe)
 // d'un message qui porte cette photo. Tout autre demandeur reçoit « introuvable ».
 export async function GET(req: NextRequest) {
   const token = (req.headers.get("authorization") ?? "").replace("Bearer ", "");
@@ -37,6 +37,15 @@ export async function GET(req: NextRequest) {
       .like("body", `⟦photo:${path}⟧%`)
       .limit(1);
     allowed = !!data?.length;
+  }
+  // Photo envoyée dans un groupe : réservée à ses membres
+  if (!allowed) {
+    const { data: sent } = await admin.from("chat_group_messages").select("group_id").eq("sender_id", m[1]).like("body", `⟦photo:${path}⟧%`).limit(20);
+    const groups = ((sent ?? []) as { group_id: string }[]).map((x) => x.group_id);
+    if (groups.length) {
+      const { data } = await admin.from("chat_group_members").select("group_id").eq("user_id", user.id).in("group_id", groups).limit(1);
+      allowed = !!data?.length;
+    }
   }
   if (!allowed) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
 

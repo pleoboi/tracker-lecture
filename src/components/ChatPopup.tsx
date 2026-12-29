@@ -11,6 +11,8 @@ import { isMangaPath } from "../lib/manga";
 import ChatThread from "./chat/ChatThread";
 import ConversationList, { useConversations, type Convo } from "./chat/ConversationList";
 import NewConversation, { useFriends, type Friend } from "./chat/NewConversation";
+import { useChatGroups, type ChatGroup, type GroupMessage } from "../lib/chatGroups";
+import { ChatGroupList, CreateGroupButton, GroupAvatar, GroupMembers, NewGroup } from "./chat/ChatGroups";
 import GroupList, { MessageTabs, useGroups, type Group } from "./chat/GroupList";
 
 const openChat = (detail?: { otherId: string; name: string; avatar: string | null }) =>
@@ -115,21 +117,27 @@ export default function ChatPopup({ demo }: { demo?: { convos: Convo[]; friends?
   const live = useConversations();
   const convos = demo?.convos ?? live.convos;
   const me = live.me ?? "me";
-  const unread = convos.reduce((s, c) => s + c.unread, 0);
+  const mine = useChatGroups();
+  const privateUnread = convos.reduce((s, c) => s + c.unread, 0);
+  const unread = privateUnread + mine.unread;
   const [open, setOpen] = useState(!!demo?.open);
   const [peer, setPeer] = useState<Peer | null>(demo?.peer ?? null);
   const [composing, setComposing] = useState(!!demo?.compose);
+  const [groupId, setGroupId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [groupInfo, setGroupInfo] = useState(false);
+  const group = groupId ? mine.groups.find((g) => g.id === groupId) ?? null : null;
   const [tab, setTab] = useState<"prive" | "groupes">("prive");
   const groupsData = useGroups(open && !demo);
   const [banner, setBanner] = useState<Banner | null>(demo?.banner ?? null);
-  const friends = useFriends(open && composing ? user?.id : undefined, demo?.friends);
+  const friends = useFriends(open && (composing || creating) ? user?.id : undefined, demo?.friends);
   const fabHidden = useHideOnScroll();
   const openRef = useRef(open);
   useEffect(() => { openRef.current = open; }, [open]);
 
   // Fermeture demandée par un lien de la conversation (ex. fiche d'un livre joint) : sinon le panneau reste par-dessus la page
   useEffect(() => {
-    const onClose = () => { setOpen(false); setPeer(null); setComposing(false); };
+    const onClose = () => { setOpen(false); setPeer(null); setComposing(false); setGroupId(null); setCreating(false); };
     window.addEventListener("swena:close-chat", onClose);
     return () => window.removeEventListener("swena:close-chat", onClose);
   }, []);
@@ -140,6 +148,8 @@ export default function ChatPopup({ demo }: { demo?: { convos: Convo[]; friends?
       const d = (e as CustomEvent<Peer | undefined>).detail;
       setPeer(d ?? null);
       setComposing(false);
+      setGroupId(null);
+      setCreating(false);
       setOpen(true);
       setBanner(null);
     };
@@ -173,13 +183,32 @@ export default function ChatPopup({ demo }: { demo?: { convos: Convo[]; friends?
     return () => { void supabase.removeChannel(channel); };
   }, [user?.id]);
 
+  // Messages de groupe en direct (les règles d'accès ne laissent passer que ceux de mes groupes)
+  const groupsOn = mine.available && mine.groups.length > 0;
+  useEffect(() => {
+    if (!user?.id || !groupsOn) return;
+    const uid = user.id;
+    const channel = supabase
+      .channel(`groups-${uid}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_group_messages" }, (payload) => {
+        const m = payload.new as GroupMessage;
+        if (m.sender_id !== uid) window.dispatchEvent(new CustomEvent("swena:group-message", { detail: m }));
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [user?.id, groupsOn]);
+
   // Pas de dock sur les pages Messages (déjà en plein écran) ni sans compte
   if ((!user && !demo) || pathname.startsWith("/messages")) return null;
 
-  const close = () => { setOpen(false); setPeer(null); setComposing(false); };
+  const back = () => { setPeer(null); setComposing(false); setGroupId(null); setCreating(false); setGroupInfo(false); };
+  const close = () => { setOpen(false); back(); };
+  const openMine = (g: ChatGroup) => { back(); setTab("groupes"); setGroupId(g.id); };
+  const startGroup = () => { back(); setTab("groupes"); setCreating(true); };
+  const inside = !!peer || composing || !!group || creating;
   const startWith = (f: Friend) => { setPeer({ otherId: f.id, name: f.name, avatar: f.avatar }); setComposing(false); };
   const openGroup = (g: Group) => { close(); router.push(g.roomId ? `/communaute/clubs/${g.clubId}/salons/${g.roomId}` : `/communaute/clubs/${g.clubId}`); };
-  const expandHref = (peer ? `/messages/${peer.otherId}` : "/messages") + (manga ? "?u=manga" : "");
+  const expandHref = group ? `/messages/groupe/${group.id}` : (peer ? `/messages/${peer.otherId}` : "/messages") + (manga ? "?u=manga" : "");
 
   return (
     <>
@@ -243,31 +272,36 @@ export default function ChatPopup({ demo }: { demo?: { convos: Convo[]; friends?
         <>
           <div className="fixed inset-0 z-[74] bg-ink/30 md:hidden" onClick={close} />
           <div className={`animate-slideUp fixed inset-x-0 bottom-0 z-[75] flex flex-col overflow-hidden rounded-t-3xl border border-line bg-paper shadow-2xl md:inset-auto md:bottom-6 md:right-6 md:w-[370px] md:rounded-2xl ${
-            peer ? "h-[85dvh] md:h-[540px]" : "max-h-[80dvh] md:max-h-[540px]"}`}
-            style={{ paddingBottom: peer ? undefined : "env(safe-area-inset-bottom)" }}>
+            peer || group ? "h-[85dvh] md:h-[540px]" : "max-h-[80dvh] md:max-h-[540px]"}`}
+            style={{ paddingBottom: peer || group ? undefined : "env(safe-area-inset-bottom)" }}>
             <div className="flex shrink-0 items-center gap-1 border-b border-line px-3 py-2.5">
-              {peer || composing ? (
-                <button onClick={() => { setPeer(null); setComposing(false); }} aria-label="Retour" className={`${iconBtn} text-xl leading-none`}>‹</button>
+              {inside ? (
+                <button onClick={back} aria-label="Retour" className={`${iconBtn} text-xl leading-none`}>‹</button>
               ) : null}
               {peer ? (
                 <Link href={`/membre/${peer.otherId}`} onClick={close} className="flex min-w-0 flex-1 items-center gap-2 pl-1">
                   <AvatarImg url={peer.avatar} name={peer.name} className="h-8 w-8 shrink-0 text-sm" />
                   <span className="truncate text-[15px] font-bold text-ink">{peer.name}</span>
                 </Link>
-              ) : composing ? (
-                <p className="flex-1 pl-1 text-[16px] font-bold text-ink">Nouveau message</p>
+              ) : group ? (
+                <button type="button" onClick={() => setGroupInfo(true)} className="flex min-w-0 flex-1 items-center gap-2 pl-1 text-left">
+                  <GroupAvatar members={group.members} me={me} className="h-8 w-8" />
+                  <span className="min-w-0"><span className="block truncate text-[15px] font-bold leading-tight text-ink">{group.name}</span><span className="block text-[11px] text-muted">{group.members.length} personnes</span></span>
+                </button>
+              ) : composing || creating ? (
+                <p className="flex-1 pl-1 text-[16px] font-bold text-ink">{creating ? "Nouveau groupe" : "Nouveau message"}</p>
               ) : (
                 <p className="flex flex-1 items-center gap-2 pl-1.5 text-[16px] font-bold text-ink">
                   Messages
                   {unread > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-bold text-white">{unread}</span>}
                 </p>
               )}
-              {!peer && !composing && (
+              {!inside && (
                 <button onClick={() => setComposing(true)} aria-label="Nouvelle conversation" title="Nouvelle conversation" className={iconBtn}>
                   <ComposeIcon />
                 </button>
               )}
-              {!composing && (
+              {!composing && !creating && (
                 <Link href={expandHref} onClick={close} aria-label="Agrandir" title="Agrandir" className={iconBtn}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" /></svg>
                 </Link>
@@ -277,13 +311,23 @@ export default function ChatPopup({ demo }: { demo?: { convos: Convo[]; friends?
 
             {peer ? (
               <ChatThread key={peer.otherId} otherId={peer.otherId} otherName={peer.name} compact manga={manga} />
+            ) : group ? (
+              <ChatThread key={group.id} group={group} compact manga={manga} />
+            ) : creating ? (
+              <NewGroup friends={friends} onCreated={(id) => { setCreating(false); setGroupId(id); }} />
             ) : composing ? (
-              <NewConversation friends={friends} onSelect={startWith} />
+              <>
+                {mine.available && <div className="shrink-0 border-b border-line py-1"><CreateGroupButton onClick={startGroup} /></div>}
+                <NewConversation friends={friends} onSelect={startWith} />
+              </>
             ) : (
               <>
-                <MessageTabs tab={tab} onTab={setTab} privateUnread={unread} groupUnread={groupsData.unread} />
+                <MessageTabs tab={tab} onTab={setTab} privateUnread={privateUnread} groupUnread={groupsData.unread + mine.unread} />
                 {tab === "groupes" ? (
                   <div className="min-h-0 overflow-y-auto py-1">
+                    {mine.available && <CreateGroupButton onClick={startGroup} />}
+                    <ChatGroupList groups={mine.groups} me={me} onSelect={openMine} />
+                    {mine.available && <p className="px-3.5 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wider text-muted">Book clubs</p>}
                     <GroupList groups={groupsData.groups} loading={groupsData.loading} compact onSelect={openGroup} onOpenClub={(g) => { close(); router.push(`/communaute/clubs/${g.clubId}`); }} onDiscover={() => { close(); router.push("/communaute"); }} />
                   </div>
                 ) : convos.length ? (
@@ -300,6 +344,7 @@ export default function ChatPopup({ demo }: { demo?: { convos: Convo[]; friends?
               </>
             )}
           </div>
+          {group && groupInfo && <GroupMembers group={group} me={me} onClose={() => setGroupInfo(false)} onLeft={back} />}
         </>
       )}
     </>

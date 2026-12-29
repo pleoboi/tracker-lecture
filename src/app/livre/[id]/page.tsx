@@ -7,7 +7,6 @@ import BookSaga from "@/components/BookSaga";
 import { titleLike, coreTitle, sameAuthor } from "@/lib/bookMatch";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { supabase } from "../../../lib/supabase";
 import { startReread } from "../../../lib/reread";
 import { useAuth } from "../../../lib/auth-context";
@@ -31,6 +30,8 @@ import { splitAuthors, authorHref } from "../../../lib/authors";
 import { tagBookSeries } from "../../../lib/seriesTag";
 import { CANONICAL_GENRES, normalizeGenres } from "../../../lib/genres";
 import { isAdminUser } from "../../../lib/admins";
+import RatingEvolutionChart from "../../../components/RatingEvolutionChart";
+import { useMemberReading, memberStatus, MemberReadingCard, MemberReadingOverview, MemberReadingShared } from "../../../components/MemberReading";
 
 const GENRES: string[] = [...CANONICAL_GENRES];
 
@@ -67,6 +68,8 @@ function AskFriends({ friends, bookTitle }: { friends: MemberEntry[]; bookTitle:
 
 interface MemberEntry {
   userId: string;
+  /** Sa copie du livre */
+  bookId: number;
   displayName: string;
   avatarUrl: string | null;
   rating: number | null;
@@ -118,89 +121,6 @@ function Confetti() {
           }}
         />
       ))}
-    </div>
-  );
-}
-
-/* ── Graphique évolution des notes ─────────────────────────────────── */
-interface RatingPoint { page: number; rating: number }
-
-function buildChartData(history: { page_at: number; rating: number }[], currentProgress: number): RatingPoint[] {
-  if (!history.length) return [];
-  const sorted = [...history].sort((a, b) => a.page_at - b.page_at);
-  const firstRating = sorted[0].rating;
-  const points: RatingPoint[] = [{ page: 0, rating: firstRating }];
-  for (const h of sorted) {
-    if (h.page_at <= currentProgress) {
-      points.push({ page: h.page_at, rating: h.rating });
-    }
-  }
-  const lastInRange = [...sorted].filter(h => h.page_at <= currentProgress).at(-1);
-  const lastRating = lastInRange?.rating ?? firstRating;
-  if (points[points.length - 1].page < currentProgress) {
-    points.push({ page: currentProgress, rating: lastRating });
-  }
-  return points;
-}
-
-function RatingEvolutionChart({ history, currentProgress }: { history: { page_at: number; rating: number }[]; currentProgress: number }) {
-  if (!history.length) return null;
-
-  const data = buildChartData(history, currentProgress);
-
-  const CustomTooltip = ({ active, payload }: { active?: boolean; payload?: { payload: RatingPoint }[] }) => {
-    if (!active || !payload?.length) return null;
-    const d = payload[0].payload;
-    return (
-      <div className="rounded-xl border border-line bg-card px-2.5 py-1.5 shadow-sm">
-        <p className="text-[10px] text-muted">p. {d.page}</p>
-        <p className="font-serif text-[12px] font-semibold text-violet-deep">★ {Number(d.rating).toFixed(1)}/5</p>
-      </div>
-    );
-  };
-
-  return (
-    <div className="pt-1">
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-muted">Évolution de ta note</p>
-      <ResponsiveContainer width="100%" height={108}>
-        <AreaChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -26 }}>
-          <defs>
-            <linearGradient id="ratingGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--color-violet)" stopOpacity={0.28} />
-              <stop offset="100%" stopColor="var(--color-violet)" stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="var(--color-line)" vertical={false} />
-          <XAxis
-            dataKey="page"
-            type="number"
-            domain={[0, currentProgress || "auto"]}
-            tickCount={4}
-            tickFormatter={(v: number) => `${v}`}
-            tick={{ fontSize: 9, fill: "var(--color-muted)" }}
-            tickLine={false}
-            axisLine={false}
-          />
-          <YAxis
-            domain={[0, 5]}
-            ticks={[1, 2, 3, 4, 5]}
-            tick={{ fontSize: 9, fill: "var(--color-muted)" }}
-            tickLine={false}
-            axisLine={false}
-          />
-          <Tooltip content={<CustomTooltip />} cursor={{ stroke: "var(--color-violet)", strokeWidth: 1, strokeDasharray: "4 2" }} />
-          <Area
-            type="monotone"
-            dataKey="rating"
-            stroke="var(--color-violet)"
-            strokeWidth={1.5}
-            fill="url(#ratingGrad)"
-            dot={{ fill: "var(--color-violet)", r: 3, strokeWidth: 0 }}
-            activeDot={{ r: 5, fill: "var(--color-violet)", strokeWidth: 0 }}
-            isAnimationActive={false}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
     </div>
   );
 }
@@ -293,10 +213,13 @@ export default function BookDetailPage() {
   // Copie personnelle de l'utilisateur si ce n'est pas son livre
   const [myBook, setMyBook] = useState<Book | null>(null);
 
-  // Notes de session du membre affiché dans la modale
-  const [selectedMemberSessionNotes, setSelectedMemberSessionNotes] = useState<
-    { date: string; session_notes: string; session_photo_url: string | null }[]
-  >([]);
+  // Livre ouvert depuis la lecture d'un ami (l'adresse est celle de sa copie) : on met sa lecture en avant
+  const friendReading = book && userId && book.user_id !== userId
+    ? memberActivity.find((m) => m.userId === book.user_id && m.isFollowed && m.status !== "to-read") ?? null
+    : null;
+  const friendData = useMemberReading(friendReading, book?.title, userId);
+  const otherData = useMemberReading(selectedMember && selectedMember.userId !== friendReading?.userId ? selectedMember : null, book?.title, userId);
+  const selectedData = selectedMember && selectedMember.userId === friendReading?.userId ? friendData : otherData;
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -403,6 +326,7 @@ export default function BookDetailPage() {
             const p = (profiles as any[])?.find((x) => x.id === ob.user_id);
             return {
               userId: ob.user_id,
+              bookId: ob.id,
               displayName: p?.display_name || "Membre",
               avatarUrl: p?.avatar_url || null,
               rating: ob.rating || null,
@@ -458,31 +382,6 @@ export default function BookDetailPage() {
     };
     loadLikes();
   }, [selectedMember, userId, id]);
-
-  // Charge les notes de session du membre sélectionné
-  useEffect(() => {
-    if (!selectedMember || !book) { setSelectedMemberSessionNotes([]); return; }
-    const loadSessionNotes = async () => {
-      const { data: mb } = await supabase
-        .from("books")
-        .select("id")
-        .ilike("title", titleLike(book.title))
-        .eq("user_id", selectedMember.userId)
-        .maybeSingle();
-      if (!mb) { setSelectedMemberSessionNotes([]); return; }
-      const { data: mlogs } = await supabase
-        .from("reading_logs")
-        .select("date, session_notes, session_photo_url, session_private")
-        .eq("book_id", (mb as any).id)
-        .or("session_private.is.null,session_private.eq.false")
-        .not("session_notes", "is", null)
-        .order("date", { ascending: true });
-      setSelectedMemberSessionNotes(
-        ((mlogs as any[]) || []).filter((l) => l.session_notes)
-      );
-    };
-    loadSessionNotes();
-  }, [selectedMember, book]);
 
   const toggleReviewLike = async () => {
     if (!selectedMember?.review || !userId || likeLoading || selectedMember.userId === userId) return;
@@ -545,7 +444,7 @@ export default function BookDetailPage() {
         fetch(`/api/books/enrich?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author)}`)
           .then((r) => (r.ok ? r.json() : { summary: null, year: null, genres: [], isbn: null }))
           .catch(() => ({ summary: null as string | null, year: null as number | null, genres: [] as string[], isbn: null as string | null })),
-        fetch(`/api/books/covers?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author)}`)
+        fetch(`/api/books/covers?${new URLSearchParams({ title, author, isbn: infoDraft.isbn, tome: infoDraft.seriesNumber })}`)
           .then((r) => (r.ok ? r.json() : { covers: [] }))
           .catch(() => ({ covers: [] as string[] })),
       ]);
@@ -934,8 +833,15 @@ export default function BookDetailPage() {
                 </span>
               ))}
             </p>
+            {(book.published_year || book.pages || typicalPages) && (
+              <p className="mt-1.5 text-[11.5px] text-muted">
+                {book.published_year ? book.published_year : null}
+                {book.published_year && book.pages ? " · " : null}
+                {typicalPages ? `environ ${typicalPages} pages` : book.pages ? `${book.pages} pages` : null}
+              </p>
+            )}
             {book.user_id === user?.id && book.owned_physical && (
-              <div className="mt-2 flex flex-col items-start gap-2">
+              <div className="mt-3 flex flex-col items-start gap-2">
                 {book.lent_to ? (
                   <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-card px-3 py-2 text-[12px] text-ink-2">
                     <span>Prêté à <span className="font-semibold text-ink">{book.lent_to}</span>{book.lent_at ? ` le ${new Date(book.lent_at + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : ""}</span>
@@ -947,13 +853,15 @@ export default function BookDetailPage() {
                       }}
                       className="font-semibold text-violet-deep hover:underline"
                     >
-                      Il est revenu
+                      On me l&apos;a rendu
                     </button>
                   </div>
                 ) : lendOpen ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input value={lendTo} onChange={(e) => setLendTo(e.target.value)} placeholder="Prêté à…" className="w-40 rounded-lg border border-line bg-input px-2.5 py-1.5 text-[12.5px] text-ink outline-none focus:border-violet" />
+                  <div className="flex w-full flex-col gap-2 rounded-2xl border border-line bg-card p-3">
+                    <p className="text-[12.5px] font-semibold text-ink">À qui prêtes-tu ce livre ?</p>
+                    <input value={lendTo} onChange={(e) => setLendTo(e.target.value)} placeholder="Prénom" aria-label="Prénom de la personne" className="w-full rounded-lg border border-line bg-input px-2.5 py-1.5 text-[12.5px] text-ink outline-none focus:border-violet" />
                     <DatePicker value={lendAt} onChange={setLendAt} />
+                    <div className="flex items-center gap-2">
                     <button
                       type="button"
                       disabled={!lendTo.trim()}
@@ -963,24 +871,22 @@ export default function BookDetailPage() {
                       }}
                       className="rounded-full bg-violet px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-40"
                     >
-                      Noter le prêt
+                      Enregistrer
                     </button>
+                    <button type="button" onClick={() => { setLendOpen(false); setLendTo(""); }} className="px-2 py-1.5 text-[12px] font-semibold text-muted hover:text-ink">Annuler</button>
+                    </div>
                   </div>
                 ) : (
-                  <button type="button" onClick={() => setLendOpen(true)} className="text-[11.5px] font-semibold text-muted hover:text-violet-deep">Je l'ai prêté</button>
+                  <button type="button" onClick={() => setLendOpen(true)} className="flex items-center gap-1.5 rounded-full border border-violet/40 bg-violet-soft px-3 py-1.5 text-[12px] font-semibold text-violet-deep transition-[transform,border-color] duration-[140ms] hover:border-violet active:scale-95">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4" /></svg>
+                    Prêter ce livre
+                  </button>
                 )}
               </div>
             )}
-            {(book.published_year || book.pages || typicalPages) && (
-              <p className="mt-1.5 text-[11.5px] text-muted">
-                {book.published_year ? book.published_year : null}
-                {book.published_year && book.pages ? " · " : null}
-                {typicalPages ? `environ ${typicalPages} pages` : book.pages ? `${book.pages} pages` : null}
-              </p>
-            )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
+          <div className="flex flex-wrap items-center gap-1.5">
             {book.genre
               ? book.genre.split(", ").filter(Boolean).map((g) => (
                   <Pill key={g} tone="sage">{g}</Pill>
@@ -1075,6 +981,7 @@ export default function BookDetailPage() {
 
         {/* Panneau latéral — le club et ce livre (note, chiffres, membres), puis ma relation au livre */}
         <div className="col-span-2 flex flex-col gap-3 md:col-span-1 md:col-start-3 md:row-span-2">
+          {friendReading && <MemberReadingCard who={friendReading} data={friendData} onOpen={() => setSelectedMember(friendReading)} />}
           {(memberActivity.length > 0 || communityCompleted > 0 || clubRaterCount > 0) && (
             <div data-tour="book-club" className="flex flex-col gap-2.5 border-b border-line pb-4">
               <div className="flex items-center justify-between gap-3">
@@ -1516,7 +1423,7 @@ export default function BookDetailPage() {
       {/* Le club : qui a lu, qui lit, qui veut lire */}
       {clubSheet && (() => {
         const me: ReadonlyArray<MemberEntry> = activeBook && ((clubSheet === "completed" && isCompleted(activeBook)) || (clubSheet !== "completed" && activeBook.status === clubSheet))
-          ? [{ userId: userId ?? "", displayName: "Toi", avatarUrl: null, rating: activeBook.rating || null, review: null, status: activeBook.status, dateRead: activeBook.date_read ?? null, isFollowed: false, progress: activeBook.progress, pages: activeBook.pages, reads: readSessions.length + (isCompleted(activeBook) ? 1 : 0), rereading: activeBook.status === "reading" && readSessions.length > 0 }]
+          ? [{ userId: userId ?? "", bookId: activeBook.id, displayName: "Toi", avatarUrl: null, rating: activeBook.rating || null, review: null, status: activeBook.status, dateRead: activeBook.date_read ?? null, isFollowed: false, progress: activeBook.progress, pages: activeBook.pages, reads: readSessions.length + (isCompleted(activeBook) ? 1 : 0), rereading: activeBook.status === "reading" && readSessions.length > 0 }]
           : [];
         const list = [...me, ...memberActivity.filter((m) => m.status === clubSheet)];
         const tabs = [
@@ -1832,6 +1739,8 @@ export default function BookDetailPage() {
         <CoverPickerModal
           title={infoDraft.title || book.title}
           author={infoDraft.author || book.author}
+          isbn={infoDraft.isbn || null}
+          tome={infoDraft.seriesNumber ? Number(infoDraft.seriesNumber.replace(",", ".")) || null : null}
           currentCover={infoDraft.coverUrl || null}
           onPick={(url) => {
             setInfoDraft((d) => ({ ...d, coverUrl: url }));
@@ -1859,7 +1768,7 @@ export default function BookDetailPage() {
               <div className="min-w-0 flex-1">
                 <p className="font-semibold text-ink">{selectedMember.displayName}</p>
                 <p className="text-[11px] text-muted">
-                  {selectedMember.status === "completed" ? "A terminé ce livre" : "En cours de lecture"}
+                  {memberStatus(selectedMember.status)}
                 </p>
               </div>
               {(selectedMember.rating ?? 0) > 0 && (
@@ -1869,6 +1778,8 @@ export default function BookDetailPage() {
                 </div>
               )}
             </div>
+
+            {selectedMember.status !== "to-read" && <MemberReadingOverview who={selectedMember} data={selectedData} />}
 
             {/* Review globale — bloc ambre */}
             <div className="rounded-xl border border-amber-soft bg-amber-soft p-3.5">
@@ -1905,36 +1816,7 @@ export default function BookDetailPage() {
               )}
             </div>
 
-            {/* Notes de session — bloc violet */}
-            {selectedMemberSessionNotes.length > 0 && (
-              <div className="flex flex-col gap-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-                  Notes de session ({selectedMemberSessionNotes.length})
-                </p>
-                {selectedMemberSessionNotes.map((note, i) => (
-                  <div key={i} className="rounded-xl bg-violet-soft p-3">
-                    <p className="mb-1 text-[10px] font-medium text-muted">{formatDate(note.date)}</p>
-                    {note.session_notes?.startsWith("<") ? (
-                      <div className="prose-review font-serif text-[13px] leading-relaxed text-ink-2" dangerouslySetInnerHTML={{ __html: note.session_notes }} />
-                    ) : (
-                      <p className="font-serif text-[13px] leading-relaxed text-ink-2" style={{ whiteSpace: "pre-line" }}>
-                        {note.session_notes}
-                      </p>
-                    )}
-                    {note.session_photo_url && (
-                      <button
-                        type="button"
-                        onClick={() => setLightboxUrl(note.session_photo_url!)}
-                        className="group relative mt-2 block w-full overflow-hidden rounded-lg border border-line bg-card"
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={note.session_photo_url} alt="" className="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+            <MemberReadingShared data={selectedData} me={userId} onPhoto={setLightboxUrl} />
 
             <Button variant="ghost" onClick={() => setSelectedMember(null)} className="w-full py-2.5">
               Fermer

@@ -7,7 +7,7 @@ import type { Book, ReadingLog } from "../lib/types";
 import { mangaProfileHref, volumeEvents, sumVolumeEvents } from "../lib/manga";
 import { AvatarImg } from "./ui";
 import { useAuth } from "../lib/auth-context";
-import { notifyUser } from "../lib/push.client";
+import { followMember } from "../lib/follow";
 
 interface Profile {
   id: string;
@@ -131,12 +131,11 @@ export default function MembersView({ manga = false }: { manga?: boolean }) {
     if (!meId || busyId || !followingIds) return;
     setBusyId(id);
     const on = followingIds.has(id);
-    const { error } = on
-      ? await supabase.from("user_follows").delete().eq("follower_id", meId).eq("following_id", id)
-      : await supabase.from("user_follows").insert({ follower_id: meId, following_id: id });
-    if (!error) {
+    const ok = on
+      ? !(await supabase.from("user_follows").delete().eq("follower_id", meId).eq("following_id", id)).error
+      : await followMember(meId, id);
+    if (ok) {
       setFollowingIds((prev) => { const n = new Set(prev); if (on) n.delete(id); else n.add(id); return n; });
-      if (!on) notifyUser(id, "Swena", `${user?.user_metadata?.display_name || user?.email?.split("@")[0] || ""} s'est abonné à toi`, `/membre/${meId}`, "follows");
     }
     setBusyId(null);
   };

@@ -571,7 +571,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     book_id: number;
     book_title: string;
     manga?: boolean;
-    kind?: "activity" | "review" | "comment";
+    kind?: "activity" | "review" | "comment" | "quote";
     created_at: string;
     isNew: boolean;
   }[]>([]);
@@ -688,7 +688,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         .from("notifications")
         .select("id, type, from_user_id, book_id, book_title, created_at")
         .eq("user_id", uid)
-        .in("type", ["review_like", "session_like", "session_comment", "manga_like"])
+        .in("type", ["review_like", "session_like", "session_comment", "manga_like", "quote_like"])
         .order("created_at", { ascending: false })
         .limit(20),
       supabase
@@ -737,7 +737,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setNotifFollowers(enriched);
 
     // Likes
-    let enrichedLikes: { id: string; from_user_id: string; from_name: string; book_id: number; book_title: string; manga?: boolean; kind?: "activity" | "review" | "comment"; created_at: string; isNew: boolean }[] = [];
+    let enrichedLikes: { id: string; from_user_id: string; from_name: string; book_id: number; book_title: string; manga?: boolean; kind?: "activity" | "review" | "comment" | "quote"; created_at: string; isNew: boolean }[] = [];
     if (likeRows && likeRows.length > 0) {
       type LikeRow = { id: string; type: string; from_user_id: string; book_id: number; book_title: string; created_at: string };
       const senderIds = [...new Set((likeRows as LikeRow[]).map((r) => r.from_user_id))];
@@ -750,7 +750,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         book_id: r.book_id,
         book_title: r.book_title ?? (r.type === "manga_like" ? "un manga" : "un livre"),
         manga: r.type === "manga_like",
-        kind: r.type === "session_like" || r.type === "manga_like" ? "activity" : r.type === "session_comment" ? "comment" : "review",
+        kind: r.type === "session_like" || r.type === "manga_like" ? "activity" : r.type === "session_comment" ? "comment" : r.type === "quote_like" ? "quote" : "review",
         created_at: r.created_at,
         isNew: r.created_at > lastSeen,
       }));
@@ -866,6 +866,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (user?.id) { fetchAvatar(user.id); fetchNotifications(user.id); }
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // La cloche se met à jour dès qu'une notification arrive, et quand on revient sur l'appli (au plus une fois toutes les 20 s)
+  const lastNotifFetch = useRef(0);
+  useEffect(() => {
+    const uid = user?.id;
+    if (!uid) return;
+    const refresh = () => { lastNotifFetch.current = Date.now(); void fetchNotifications(uid); };
+    const onVisible = () => { if (!document.hidden && Date.now() - lastNotifFetch.current > 20_000) refresh(); };
+    const onMsg = (e: MessageEvent) => { if ((e.data as { type?: string } | null)?.type === "swena:notification") { refresh(); window.dispatchEvent(new Event("swena:chat-groups")); } };
+    document.addEventListener("visibilitychange", onVisible);
+    navigator.serviceWorker?.addEventListener("message", onMsg);
+    return () => { document.removeEventListener("visibilitychange", onVisible); navigator.serviceWorker?.removeEventListener("message", onMsg); };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Clic sur une notification push alors que l'appli est ouverte : le service worker nous
@@ -1381,7 +1394,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     ) : item._type === "like" ? (
                       <Link
                         key={`like-${item.id}`}
-                        href={(item as typeof likeNotifs[0] & { _type: "like" }).manga ? "/manga" : `/livre/${(item as typeof likeNotifs[0] & { _type: "like" }).book_id}`}
+                        href={(item as typeof likeNotifs[0] & { _type: "like" }).manga ? "/manga" : (item as typeof likeNotifs[0] & { _type: "like" }).book_id ? `/livre/${(item as typeof likeNotifs[0] & { _type: "like" }).book_id}` : "/compte"}
                         onClick={() => setShowNotif(false)}
                         className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-violet-soft"
                       >
@@ -1390,7 +1403,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                           <p className="truncate text-[12.5px] font-semibold text-ink">
                             {(item as typeof likeNotifs[0] & { _type: "like" }).from_name}{" "}
                             <span className="font-normal text-muted">
-                              {(() => { const k = (item as typeof likeNotifs[0] & { _type: "like" }).kind; return k === "review" ? "a aimé ta critique sur" : k === "comment" ? "a commenté ton activité sur" : "a aimé ton activité sur"; })()}
+                              {(() => { const k = (item as typeof likeNotifs[0] & { _type: "like" }).kind; return k === "review" ? "a aimé ta critique sur" : k === "comment" ? "a commenté ton activité sur" : k === "quote" ? "a aimé ta citation de" : "a aimé ton activité sur"; })()}
                             </span>
                           </p>
                           <p className="truncate text-[11px] text-muted italic">

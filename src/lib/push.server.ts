@@ -98,6 +98,7 @@ export async function sendPushToUser(
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
           message,
+          { urgency: "high", TTL: 60 * 60 * 24 }, // affichée tout de suite, même téléphone en veille
         );
         sent++;
       } catch (err: unknown) {

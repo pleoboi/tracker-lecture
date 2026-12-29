@@ -6,13 +6,18 @@ import { createPortal } from "react-dom";
 interface Props {
   title: string;
   author: string;
+  isbn?: string | null;
+  /** Numéro de tome, quand le titre ne le dit pas. */
+  tome?: number | null;
   currentCover?: string | null;
   onPick: (url: string) => void;
   onClose: () => void;
 }
 
-export default function CoverPickerModal({ title, author, currentCover, onPick, onClose }: Props) {
+export default function CoverPickerModal({ title, author, isbn, tome, currentCover, onPick, onClose }: Props) {
   const [covers, setCovers] = useState<string[]>([]);
+  const [others, setOthers] = useState<string[]>([]);
+  const [showOthers, setShowOthers] = useState(false);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState<Set<string>>(new Set());
   const markFailed = (url: string) =>
@@ -22,18 +27,20 @@ export default function CoverPickerModal({ title, author, currentCover, onPick, 
     const load = async () => {
       setLoading(true);
       setFailed(new Set());
+      setShowOthers(false);
       try {
-        const params = new URLSearchParams({ title, author });
+        const params = new URLSearchParams({ title, author, ...(isbn ? { isbn } : {}), ...(tome ? { tome: String(tome) } : {}) });
         const res = await fetch(`/api/books/covers?${params.toString()}`);
         if (res.ok) {
           const data = await res.json();
           setCovers((data.covers as string[]) || []);
+          setOthers((data.others as string[]) || []);
         }
       } catch { /* silent */ }
       setLoading(false);
     };
     load();
-  }, [title, author]);
+  }, [title, author, isbn, tome]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -47,7 +54,8 @@ export default function CoverPickerModal({ title, author, currentCover, onPick, 
 
   // La couverture actuelle reste toujours proposée, en tête de liste.
   const current = currentCover?.trim() || null;
-  const allCovers = current ? [current, ...covers.filter((c) => c !== current)] : covers;
+  const picked = showOthers ? [...covers, ...others] : covers;
+  const allCovers = current ? [current, ...picked.filter((c) => c !== current)] : picked;
   const visibleCovers = allCovers.filter((url) => !failed.has(url));
 
   if (typeof document === "undefined") return null;
@@ -83,7 +91,7 @@ export default function CoverPickerModal({ title, author, currentCover, onPick, 
           ) : visibleCovers.length === 0 ? (
             <div className="flex h-48 flex-col items-center justify-center gap-2 text-center text-xs font-medium text-muted">
               <span className="text-2xl">📚</span>
-              Aucune couverture disponible pour ce titre.
+              Aucune couverture trouvée pour ce livre.
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
@@ -118,6 +126,11 @@ export default function CoverPickerModal({ title, author, currentCover, onPick, 
                 );
               })}
             </div>
+          )}
+          {!loading && !showOthers && others.length > 0 && (
+            <button type="button" onClick={() => setShowOthers(true)} className="mt-4 w-full rounded-full border border-line py-2 text-[12.5px] font-semibold text-ink-2 hover:border-violet hover:text-violet-deep">
+              Voir plus de résultats (moins précis)
+            </button>
           )}
         </div>
       </div>

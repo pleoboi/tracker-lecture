@@ -1,5 +1,6 @@
 import { supabase } from "./supabase";
 import { bookKey } from "./quiz";
+import { notifyUser } from "./push.client";
 
 export type Quote = {
   id: number;
@@ -76,7 +77,34 @@ export async function addQuote(input: {
   return { ok: true };
 }
 
-export async function toggleQuoteLike(quoteId: number, userId: string, liked: boolean) {
-  if (liked) await supabase.from("quote_likes").delete().eq("quote_id", quoteId).eq("user_id", userId);
-  else await supabase.from("quote_likes").insert({ quote_id: quoteId, user_id: userId });
+/** Aime ou n'aime plus une citation. Un nouveau « j'aime » prévient son auteur (liste des notifications + push). */
+export async function toggleQuoteLike(quote: Pick<Quote, "id" | "user_id" | "book_id" | "book_title">, userId: string, liked: boolean) {
+  const { error } = liked
+    ? await supabase.from("quote_likes").delete().eq("quote_id", quote.id).eq("user_id", userId)
+    : await supabase.from("quote_likes").insert({ quote_id: quote.id, user_id: userId });
+  if (error) throw error;
+  if (liked || quote.user_id === userId) return;
+  // Le « j'aime » est enregistré : une notification ratée ne doit pas l'annuler à l'écran
+  try {
+    const { data } = await supabase.from("user_profiles").select("display_name").eq("id", userId).maybeSingle();
+    const name = (data as { display_name: string | null } | null)?.display_name || "Un membre";
+    await supabase.from("notifications").insert({ user_id: quote.user_id, from_user_id: userId, type: "quote_like", book_id: quote.book_id, book_title: quote.book_title });
+    notifyUser(quote.user_id, "Swena", `${name} a aimé ta citation de «${quote.book_title}»`, quote.book_id ? `/livre/${quote.book_id}` : undefined, "likes");
+  } catch (e) {
+    console.warn("[citation] notification non envoyée", e);
+  }
+}
+
+export type QuoteLiker = { id: string; name: string; avatar: string | null };
+
+/** Membres qui ont aimé une citation, du plus récent au plus ancien. */
+export async function fetchQuoteLikers(quoteId: number): Promise<QuoteLiker[]> {
+  const { data, error } = await supabase.from("quote_likes").select("user_id").eq("quote_id", quoteId).order("created_at", { ascending: false });
+  if (error) throw error;
+  const ids = ((data ?? []) as { user_id: string }[]).map((l) => l.user_id);
+  if (!ids.length) return [];
+  const { data: profs, error: pErr } = await supabase.from("user_profiles").select("id, display_name, avatar_url").in("id", ids);
+  if (pErr) throw pErr;
+  const pm = new Map(((profs ?? []) as { id: string; display_name: string | null; avatar_url: string | null }[]).map((p) => [p.id, p]));
+  return ids.map((id) => ({ id, name: pm.get(id)?.display_name || "Membre", avatar: pm.get(id)?.avatar_url ?? null }));
 }

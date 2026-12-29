@@ -90,7 +90,7 @@ export function ProgressBar({
 
 const PILL_TONES: Record<string, string> = {
   violet: "bg-violet-soft text-violet-deep",
-  sage: "bg-[#eaede2] text-sage",
+  sage: "bg-[color-mix(in_srgb,var(--color-sage)_16%,var(--color-paper))] text-sage",
   neutral: "bg-card text-ink-2 border border-line",
   success: "bg-success-soft text-success",
   danger: "bg-danger-soft text-danger",
@@ -229,6 +229,7 @@ export function Modal({
   footer,
   centered = false,
   fullscreen = false,
+  above = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -238,6 +239,8 @@ export function Modal({
   children: React.ReactNode;
   /** Sur téléphone : plein écran (recherche avec clavier), au lieu d'un panneau qui monte du bas. */
   fullscreen?: boolean;
+  /** Ouverte depuis la messagerie, elle-même au-dessus de la page. */
+  above?: boolean;
   /** Zone d'action ancrée en bas, hors zone de défilement (reste toujours visible). */
   footer?: React.ReactNode;
 }) {
@@ -260,7 +263,7 @@ export function Modal({
   // un position:fixed enfant (modale coincée dans la zone de contenu).
   return createPortal((
     <div
-      className={`fixed inset-0 z-[60] flex justify-center bg-ink/40 sm:items-center sm:px-4 [touch-action:none] ${centered ? "items-center px-4 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]" : "items-end px-0"}`}
+      className={`fixed inset-0 ${above ? "z-[90]" : "z-[60]"} flex justify-center bg-ink/40 sm:items-center sm:px-4 [touch-action:none] ${centered ? "items-center px-4 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]" : "items-end px-0"}`}
       onClick={onClose}
     >
       <div

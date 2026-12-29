@@ -459,7 +459,7 @@ export default function AddBookModal({
       fetch(`/api/books/enrich?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author)}`)
         .then((r) => (r.ok ? r.json() : { summary: null, genres: [], year: null, isbn: null }))
         .catch(() => ({ summary: null as string | null, genres: [] as string[], year: null as number | null, isbn: null as string | null })),
-      fetch(`/api/books/covers?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author)}`)
+      fetch(`/api/books/covers?${new URLSearchParams({ title, author, isbn: draft.isbn })}`)
         .then((r) => (r.ok ? r.json() : { covers: [] }))
         .catch(() => ({ covers: [] as string[] })),
     ]);
@@ -851,6 +851,7 @@ export default function AddBookModal({
           <CoverPickerModal
             title={selected.title}
             author={selected.author}
+            isbn={selected.isbn}
             currentCover={activeCover}
             onPick={(url) => { setLocalCoverUrl(url); setShowCoverPicker(false); }}
             onClose={() => setShowCoverPicker(false)}

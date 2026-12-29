@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../../lib/supabase";
+import { followMember } from "../../../lib/follow";
 import { maskPrivateSessions } from "../../../lib/privacy";
 import { useAuth } from "../../../lib/auth-context";
 import type { Book, ReadingLog } from "../../../lib/types";
@@ -141,11 +142,10 @@ export default function MembrePage() {
       setIsFollowing(false);
       setFollowersCount((n) => Math.max(0, n - 1));
     } else {
-      await supabase.from("user_follows").insert({ follower_id: user.id, following_id: memberId });
-      setIsFollowing(true);
-      setFollowersCount((n) => n + 1);
-      const senderName = user?.user_metadata?.display_name || user?.email?.split("@")[0] || "";
-      notifyUser(memberId, "Swena", `${senderName} s'est abonné à toi`, `/membre/${user.id}`, "follows");
+      if (await followMember(user.id, memberId)) {
+        setIsFollowing(true);
+        setFollowersCount((n) => n + 1);
+      }
     }
     setLoadingFollow(false);
   };

@@ -9,6 +9,7 @@ import {
   MAX_MESSAGE, REACTIONS, getPhotoUrl, gifMessage, markConversationRead, parseMessage, photoMessage, sendDirectMessage,
   shrinkImage, uploadChatPhoto, type DirectMessage, type Reaction,
 } from "../../lib/chat";
+import { asThreadMessage, markGroupRead, sendGroupMessage, type ChatGroup, type GroupMessage } from "../../lib/chatGroups";
 import QuickActions from "./QuickActions";
 import GifPicker from "./GifPicker";
 
@@ -115,8 +116,8 @@ const CameraIcon = () => (
   </svg>
 );
 
-/** Fil d'une conversation (bulles + saisie), utilisé en pleine page et dans le dock. */
-export default function ChatThread({ otherId, otherName, compact = false, manga = false, initialText = "" }: { otherId: string; otherName?: string; compact?: boolean; manga?: boolean; initialText?: string }) {
+/** Fil d'une conversation (bulles + saisie), utilisé en pleine page et dans le dock : avec un membre (`otherId`) ou dans un groupe (`group`). */
+export default function ChatThread({ otherId = "", group, otherName, compact = false, manga = false, initialText = "" }: { otherId?: string; group?: ChatGroup; otherName?: string; compact?: boolean; manga?: boolean; initialText?: string }) {
   const { user } = useAuth();
   const me = user?.id;
   const myName = user?.user_metadata?.display_name || user?.email?.split("@")[0] || "Un membre";
@@ -129,11 +130,11 @@ export default function ChatThread({ otherId, otherName, compact = false, manga 
 
   // Réactions
   const [reactions, setReactions] = useState<Reaction[]>([]);
-  const [reactionsOn, setReactionsOn] = useState(true);
+  const [reactionsOn, setReactionsOn] = useState(!group); // pas de réactions dans les groupes pour l'instant
   const [pickerFor, setPickerFor] = useState<number | null>(null);
   const [pickerBelow, setPickerBelow] = useState(false);
   const idsRef = useRef<number[]>([]);
-  const reactionsOffRef = useRef(false);
+  const reactionsOffRef = useRef(!!group);
 
   // Photo en attente d'envoi
   const [photo, setPhoto] = useState<{ file: File; preview: string } | null>(null);
@@ -143,8 +144,17 @@ export default function ChatThread({ otherId, otherName, compact = false, manga 
   const cameraInput = useRef<HTMLInputElement>(null);
   const touch = useMemo(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches, []);
 
+  const groupId = group?.id;
   const load = useCallback(async () => {
     if (!me) return;
+    if (groupId) {
+      // Les 500 derniers, remis dans l'ordre
+      const { data } = await supabase.from("chat_group_messages").select("*").eq("group_id", groupId).order("created_at", { ascending: false }).limit(500);
+      setMsgs(((data ?? []) as GroupMessage[]).reverse().map(asThreadMessage));
+      setLoaded(true);
+      void markGroupRead(me, groupId);
+      return;
+    }
     const { data } = await supabase
       .from("direct_messages")
       .select("*")
@@ -154,21 +164,36 @@ export default function ChatThread({ otherId, otherName, compact = false, manga 
     setMsgs((data as DirectMessage[]) ?? []);
     setLoaded(true);
     void markConversationRead(me, otherId);
-  }, [me, otherId]);
+  }, [me, otherId, groupId]);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Message de groupe reçu en direct ; au retour sur l'appli, on recharge ce qu'on a manqué
+  useEffect(() => {
+    if (!groupId || !me) return;
+    const onMsg = (e: Event) => {
+      const m = (e as CustomEvent<GroupMessage>).detail;
+      if (m.group_id !== groupId || m.sender_id === me) return;
+      setMsgs((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, asThreadMessage(m)]));
+      void markGroupRead(me, groupId);
+    };
+    const onVisible = () => { if (!document.hidden) void load(); };
+    window.addEventListener("swena:group-message", onMsg);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { window.removeEventListener("swena:group-message", onMsg); document.removeEventListener("visibilitychange", onVisible); };
+  }, [groupId, me, load]);
 
   // Message reçu en direct (relayé par le dock global)
   useEffect(() => {
     const onMsg = (e: Event) => {
       const m = (e as CustomEvent<DirectMessage>).detail;
-      if (m.sender_id !== otherId || !me) return;
+      if (groupId || m.sender_id !== otherId || !me) return;
       setMsgs((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
       void markConversationRead(me, otherId);
     };
     window.addEventListener("swena:message-received", onMsg);
     return () => window.removeEventListener("swena:message-received", onMsg);
-  }, [me, otherId]);
+  }, [me, otherId, groupId]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -231,7 +256,7 @@ export default function ChatThread({ otherId, otherName, compact = false, manga 
   const deliver = async (body: string) => {
     if (!me || !body.trim()) return false;
     setError(null);
-    const m = await sendDirectMessage(me, myName, otherId, body);
+    const m = group ? await sendGroupMessage(me, myName, group, body) : await sendDirectMessage(me, myName, otherId, body);
     if (!m) { setError("Le message n'est pas parti, réessaie."); return false; }
     setMsgs((prev) => [...prev, m]);
     return true;
@@ -293,7 +318,7 @@ export default function ChatThread({ otherId, otherName, compact = false, manga 
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={scroller} className={`min-h-0 flex-1 overflow-y-auto ${compact ? "px-3 py-3" : "py-4"}`}>
         {loaded && msgs.length === 0 && (
-          <p className="mt-10 text-center text-[13px] text-muted">Dis bonjour{otherName ? ` à ${otherName}` : ""} !</p>
+          <p className="mt-10 text-center text-[13px] text-muted">Dis bonjour{group ? " au groupe" : otherName ? ` à ${otherName}` : ""} !</p>
         )}
         <div className="flex flex-col gap-1.5">
           {msgs.map((m, i) => {
@@ -301,10 +326,13 @@ export default function ChatThread({ otherId, otherName, compact = false, manga 
             const parsed = parseMessage(m.body);
             const newDay = i === 0 || new Date(msgs[i - 1].created_at).toDateString() !== new Date(m.created_at).toDateString();
             const chips = byMessage.get(m.id);
+            // Groupe : le nom de l'auteur au-dessus de son premier message d'affilée
+            const author = group && !mine && (newDay || msgs[i - 1].sender_id !== m.sender_id) ? group.members.find((p) => p.id === m.sender_id)?.name ?? "Ancien membre" : null;
             const time = new Date(m.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
             return (
               <div key={m.id}>
                 {newDay && <p className="my-3 text-center text-[11px] font-semibold capitalize text-muted">{dayLabel(m.created_at)}</p>}
+                {author && <p className="mb-0.5 mt-1.5 pl-1 text-[11.5px] font-semibold text-violet-deep">{author}</p>}
                 <div className={`group relative flex items-end gap-1.5 ${mine ? "flex-row-reverse" : "flex-row"}`}>
                   <div
                     onDoubleClick={() => { if (reactionsOn) void react(m, "👍"); }}
@@ -371,14 +399,14 @@ export default function ChatThread({ otherId, otherName, compact = false, manga 
 
       {error && <p className="px-3 pb-1 text-[12px] font-medium text-danger">{error}</p>}
       <div className="border-t border-line">
-        <QuickActions me={me} otherId={otherId} onSend={deliver} onPrefill={prefill} manga={manga} />
+        {!group && <QuickActions me={me} otherId={otherId} onSend={deliver} onPrefill={prefill} manga={manga} />}
       </div>
 
       {photo && (
         <div className={`flex items-center gap-3 ${compact ? "px-3" : ""} pb-1 pt-1`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={photo.preview} alt="Aperçu de la photo à envoyer" className="h-14 w-14 shrink-0 rounded-xl object-cover ring-1 ring-line" />
-          <p className="min-w-0 flex-1 text-[12px] leading-snug text-muted">Photo prête à envoyer. Elle reste privée : seuls vous deux la voyez.</p>
+          <p className="min-w-0 flex-1 text-[12px] leading-snug text-muted">Photo prête à envoyer. Elle reste privée : {group ? "seul le groupe la voit." : "seuls vous deux la voyez."}</p>
           <button type="button" onClick={clearPhoto} aria-label="Retirer la photo" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-card hover:text-ink">✕</button>
         </div>
       )}
