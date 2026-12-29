@@ -233,7 +233,7 @@ export default function ChatPopup({ demo }: { demo?: { convos: Convo[]; friends?
           aria-label="Messages"
           className={`fixed right-4 z-[60] flex h-12 w-12 items-center justify-center rounded-full bg-violet text-cream shadow-[0_6px_18px_color-mix(in_srgb,var(--color-violet)_45%,transparent)] transition-[transform,opacity] duration-[140ms] ease-[cubic-bezier(0.32,0.72,0,1)] hover:scale-[1.07] active:scale-[0.93] md:hidden ${
             fabHidden ? "pointer-events-none translate-y-4 opacity-0" : "opacity-100"}`}
-          style={{ bottom: "calc(max(env(safe-area-inset-bottom), 8px) + 84px)" }}
+          style={{ bottom: "calc(max(env(safe-area-inset-bottom), 8px) + 84px - var(--bar-shift, 0px))" }}
         >
           <ChatIcon className="h-[22px] w-[22px]" />
           {unread > 0 && (

@@ -18,6 +18,7 @@ import AddBookModal from "./AddBookModal";
 import LogReadingModal from "./LogReadingModal";
 import QuoteComposer, { type QuoteBook } from "./QuoteComposer";
 import { useKeyboardOpen } from "../lib/useKeyboardOpen";
+import { usePinnedBar } from "../lib/usePinnedBar";
 import WrappedStory from "./WrappedStory";
 import AddMangaModal from "./manga/AddMangaModal";
 import LogMangaModal from "./manga/LogMangaModal";
@@ -429,11 +430,13 @@ function BottomNav({ pathname, onPlus, userId, manga }: { pathname: string; onPl
   const navLeft = manga ? mangaMobileNavLeft : mobileNavLeft;
   const navRight = manga ? mangaMobileNavRight : mobileNavRight;
   const keyboardOpen = useKeyboardOpen(pathname);
-  if (keyboardOpen) return null;
+  const bar = useRef<HTMLDivElement>(null);
+  usePinnedBar(bar);
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-50 md:hidden"
-      style={{ paddingBottom: "max(env(safe-area-inset-bottom), 8px)" }}
+      ref={bar}
+      className={`fixed inset-x-0 bottom-0 z-50 md:hidden ${keyboardOpen ? "invisible" : ""}`}
+      style={{ paddingBottom: "max(env(safe-area-inset-bottom), 8px)", transform: "translateY(var(--bar-shift, 0px))" }}
     >
       {/* Fond avec dégradé de masque vers le bas */}
       <div

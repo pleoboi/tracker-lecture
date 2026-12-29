@@ -31,6 +31,8 @@ export function useKeyboardOpen(pathname: string): boolean {
 
     const update = () => {
       const s = shrunk();
+      // Clavier arrivé en retard, ou toujours là après un changement de page
+      if (!typed && s && editing()) typed = true;
       if (typed && s) seen = true;
       // Clavier refermé : la barre revient, même si le champ garde le focus (Android)
       if (typed && !s && (seen || !editing())) {
@@ -67,6 +69,7 @@ export function useKeyboardOpen(pathname: string): boolean {
     window.addEventListener("pageshow", reset);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      setOpen(false);
       timers.forEach((t) => window.clearTimeout(t));
       vv.removeEventListener("resize", update);
       vv.removeEventListener("scroll", update);
