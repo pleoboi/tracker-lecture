@@ -17,6 +17,7 @@ import ReferralPromptModal from "./ReferralPromptModal";
 import AddBookModal from "./AddBookModal";
 import LogReadingModal from "./LogReadingModal";
 import QuoteComposer, { type QuoteBook } from "./QuoteComposer";
+import { useKeyboardOpen } from "../lib/useKeyboardOpen";
 import WrappedStory from "./WrappedStory";
 import AddMangaModal from "./manga/AddMangaModal";
 import LogMangaModal from "./manga/LogMangaModal";
@@ -427,56 +428,7 @@ function NavLink({ item, pathname }: { item: NavItem; pathname: string }) {
 function BottomNav({ pathname, onPlus, userId, manga }: { pathname: string; onPlus: () => void; userId?: string; manga: boolean }) {
   const navLeft = manga ? mangaMobileNavLeft : mobileNavLeft;
   const navRight = manga ? mangaMobileNavRight : mobileNavRight;
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    // Le clavier n'est « ouvert » que si un champ de saisie a le focus : sinon, en revenant dans l'app
-    // (iOS ne prévient pas toujours de la fermeture du clavier), la barre du bas restait cachée.
-    const editing = () => {
-      const el = document.activeElement as HTMLElement | null;
-      return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
-    };
-    // Zone visible rétrécie de plus de 150 px sans zoom = clavier à l'écran
-    const shrunk = () => vv.scale <= 1.02 && window.innerHeight - vv.height > 150;
-    // Un champ a-t-il été touché depuis l'ouverture ou le retour dans l'app ? Sans ça, une zone visible
-    // rétrécie n'est pas un clavier : iOS donne souvent une hauteur périmée au retour dans l'app.
-    let typed = editing();
-    const check = () => setKeyboardOpen(typed && shrunk() && editing());
-    // Quand la zone visible change, un champ touché auparavant suffit, même s'il n'est plus actif (focus
-    // perdu sur un bouton, un GIF…) : iOS colle sinon la barre au-dessus du clavier, au milieu de l'écran.
-    const onViewport = () => {
-      if (!shrunk()) typed = editing(); // clavier refermé
-      setKeyboardOpen(typed && shrunk());
-    };
-    // Retour dans l'app : la barre réapparaît toujours. Elle se recache si un champ est touché de nouveau.
-    const resume = () => {
-      if (document.visibilityState === "hidden") return;
-      typed = false;
-      setKeyboardOpen(false);
-    };
-    check();
-    vv.addEventListener("resize", onViewport);
-    vv.addEventListener("scroll", onViewport);
-    const later = () => { setTimeout(check, 150); };
-    window.addEventListener("focusout", later);
-    const onFocusIn = () => { if (editing()) typed = true; later(); };
-    window.addEventListener("focusin", onFocusIn);
-    // Champ resté actif au retour : le toucher ne redéclenche pas « focusin »
-    const onTouch = (e: PointerEvent) => { if (editing() && e.target === document.activeElement) { typed = true; later(); } };
-    window.addEventListener("pointerdown", onTouch);
-    window.addEventListener("pageshow", resume);
-    document.addEventListener("visibilitychange", resume);
-    return () => {
-      vv.removeEventListener("resize", onViewport);
-      vv.removeEventListener("scroll", onViewport);
-      window.removeEventListener("focusout", later);
-      window.removeEventListener("focusin", onFocusIn);
-      window.removeEventListener("pointerdown", onTouch);
-      window.removeEventListener("pageshow", resume);
-      document.removeEventListener("visibilitychange", resume);
-    };
-  }, []);
+  const keyboardOpen = useKeyboardOpen(pathname);
   if (keyboardOpen) return null;
   return (
     <div

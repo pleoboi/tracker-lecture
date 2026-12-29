@@ -17,15 +17,6 @@ type NextBadge = { def: BadgeDef; value: number };
 const DEF_BY_ID = new Map(BADGE_DEFS.map((d) => [d.id, d]));
 const family = (id: string) => id.replace(/-\d+$/, "");
 
-function ago(iso: string): string {
-  const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
-  if (d <= 0) return "aujourd'hui";
-  if (d === 1) return "hier";
-  if (d < 7) return `il y a ${d} jours`;
-  if (d < 30) return `il y a ${Math.round(d / 7)} sem.`;
-  return `il y a ${Math.round(d / 30)} mois`;
-}
-
 type Detail =
   | { kind: "friend"; def: BadgeDef; name: string; avatar: string | null; at: string }
   | { kind: "next"; def: BadgeDef; value: number };
@@ -179,63 +170,58 @@ export default function HomeBadges({ userId }: { userId: string }) {
   if (friends.length === 0 && next.length === 0) return null;
 
   return (
-    <section className="flex flex-col gap-5">
-      {friends.length > 0 && (
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-serif text-lg font-medium text-ink">Derniers badges de tes amis</h2>
-            <Link href={`/membre/${userId}/badges`} className="text-xs font-medium text-violet-deep">Mes badges →</Link>
-          </div>
-          <div className="flex gap-3 no-scrollbar overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch]">
-            {friends.map((b) => (
+    <section className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <h2 className="font-serif text-lg font-semibold italic text-ink">Badges</h2>
+        <Link href={`/membre/${userId}/badges`} className="text-xs font-medium text-violet-deep">Mes badges →</Link>
+      </div>
+
+      {/* Les miens, bientôt débloqués : une seule ligne */}
+      {next.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <p className="text-[12px] text-muted">Bientôt débloqués</p>
+          <div className="grid grid-cols-3 gap-2">
+            {next.map(({ def, value }) => (
               <button
-                key={`${b.userId}-${b.def.id}`}
+                key={def.id}
                 type="button"
-                onClick={() => setDetail({ kind: "friend", def: b.def, name: b.name, avatar: b.avatar, at: b.at })}
-                className="flex w-[124px] shrink-0 flex-col items-center gap-2 rounded-2xl border border-line bg-card px-3 py-3.5 text-center transition-[transform,border-color] duration-[140ms] ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-0.5 hover:border-violet/40"
+                onClick={() => setDetail({ kind: "next", def, value })}
+                className="flex min-w-0 flex-col items-center gap-1.5 rounded-2xl border border-line bg-card px-2 py-2.5 text-center transition-colors duration-[140ms] hover:border-violet/40"
               >
-                <BookmarkBadge def={b.def} unlocked size={86} />
-                <p className="line-clamp-2 text-[12px] font-semibold leading-tight text-ink">{b.def.name}</p>
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <AvatarImg url={b.avatar} name={b.name} className="h-4 w-4 text-[8px]" />
-                  <span className="truncate text-[11px] text-muted">{b.name}</span>
+                <BookmarkBadge def={def} unlocked={false} progress={value / def.targetValue} size={56} />
+                <span className="w-full truncate text-[11.5px] font-semibold text-ink">{def.name}</span>
+                <span className="h-1 w-full overflow-hidden rounded-full bg-line">
+                  <span className="block h-full rounded-full bg-violet" style={{ width: `${Math.min(100, Math.round((value / def.targetValue) * 100))}%` }} />
                 </span>
-                <span className="text-[10.5px] text-muted">{ago(b.at)}</span>
+                <span className="text-[10.5px] font-semibold text-violet-deep">
+                  {value.toLocaleString("fr-FR")} / {def.targetValue.toLocaleString("fr-FR")}
+                </span>
               </button>
             ))}
           </div>
         </div>
       )}
 
-      {next.length > 0 && (
-        <div className="flex flex-col gap-3">
-          <h2 className="font-serif text-lg font-medium text-ink">Bientôt débloqués</h2>
-          <div className="flex flex-col gap-2">
-            {next.map(({ def, value }) => {
-              const pct = Math.min(100, Math.round((value / def.targetValue) * 100));
-              return (
-                <button
-                  key={def.id}
-                  type="button"
-                  onClick={() => setDetail({ kind: "next", def, value })}
-                  className="flex w-full items-center gap-3 rounded-2xl text-left border border-line bg-card px-4 py-3 transition-[transform,border-color] duration-[140ms] ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-0.5 hover:border-violet/40"
-                >
-                  <BookmarkBadge def={def} unlocked={false} progress={value / def.targetValue} size={62} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p className="truncate text-[13px] font-semibold text-ink">{def.name}</p>
-                      <span className="shrink-0 text-[11.5px] font-semibold text-violet-deep">
-                        {value.toLocaleString("fr-FR")} / {def.targetValue.toLocaleString("fr-FR")}
-                      </span>
-                    </div>
-                    <p className="truncate text-[11.5px] text-muted">{def.description}</p>
-                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-line">
-                      <div className="h-full rounded-full bg-violet transition-[width] duration-500" style={{ width: `${pct}%` }} />
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
+      {/* Ceux des amis : bande à faire défiler, sans cadre */}
+      {friends.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <p className="text-[12px] text-muted">Derniers badges de tes amis</p>
+          <div className="flex gap-2 no-scrollbar overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch]">
+            {friends.map((b) => (
+              <button
+                key={`${b.userId}-${b.def.id}`}
+                type="button"
+                onClick={() => setDetail({ kind: "friend", def: b.def, name: b.name, avatar: b.avatar, at: b.at })}
+                className="flex w-[84px] shrink-0 flex-col items-center gap-1 py-1 text-center transition-opacity duration-[140ms] hover:opacity-80"
+              >
+                <BookmarkBadge def={b.def} unlocked size={56} />
+                <span className="mt-0.5 w-full truncate text-[11.5px] font-semibold text-ink">{b.def.name}</span>
+                <span className="flex max-w-full items-center gap-1">
+                  <AvatarImg url={b.avatar} name={b.name} className="h-3.5 w-3.5 text-[7px]" />
+                  <span className="truncate text-[10.5px] text-muted">{b.name}</span>
+                </span>
+              </button>
+            ))}
           </div>
         </div>
       )}

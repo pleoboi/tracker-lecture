@@ -8,16 +8,23 @@ import CloudBubble from "./CloudBubble";
 
 const DAYS = 3;
 
-/** Accueil : les citations publiques partagées par les membres que tu suis ces 3 derniers jours (rien à afficher : la section disparaît). */
+/** Accueil : tes citations publiques et celles des membres que tu suis, sur les 3 derniers jours (rien à afficher : la section disparaît). */
 export default function FriendsQuotes({ userId }: { userId: string }) {
   const [quotes, setQuotes] = useState<Quote[] | null>(null);
+  const [version, setVersion] = useState(0);
+
+  // Une citation ajoutée ou supprimée : la rangée se met à jour tout de suite
+  useEffect(() => {
+    const refresh = () => setVersion((v) => v + 1);
+    window.addEventListener("swena:quote-added", refresh);
+    return () => window.removeEventListener("swena:quote-added", refresh);
+  }, []);
 
   useEffect(() => {
     let off = false;
     (async () => {
       const { data: fol } = await supabase.from("user_follows").select("following_id").eq("follower_id", userId);
-      const ids = ((fol ?? []) as { following_id: string }[]).map((f) => f.following_id);
-      if (!ids.length) { if (!off) setQuotes([]); return; }
+      const ids = [userId, ...((fol ?? []) as { following_id: string }[]).map((f) => f.following_id)];
       const { data } = await supabase
         .from("book_quotes")
         .select("*")
@@ -30,7 +37,7 @@ export default function FriendsQuotes({ userId }: { userId: string }) {
       if (!off) setQuotes(rows);
     })();
     return () => { off = true; };
-  }, [userId]);
+  }, [userId, version]);
 
   if (!quotes?.length) return null;
   return (
@@ -40,7 +47,7 @@ export default function FriendsQuotes({ userId }: { userId: string }) {
         {quotes.map((q) => (
           <CloudBubble key={q.id} variant="a" className="w-[250px] shrink-0 snap-start">
             <div className="relative px-4 pb-3">
-              <QuoteCard quote={q} me={userId} compact plain />
+              <QuoteCard quote={q} me={userId} compact plain onChange={() => setVersion((v) => v + 1)} />
             </div>
           </CloudBubble>
         ))}

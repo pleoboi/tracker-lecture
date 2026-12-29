@@ -370,7 +370,8 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
   }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    // Cet appareil seulement : par défaut, Supabase déconnectait aussi le téléphone, l'ordinateur et Swena Admin
+    await supabase.auth.signOut({ scope: "local" });
     router.push("/login");
     router.refresh();
   };

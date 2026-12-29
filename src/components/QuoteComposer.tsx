@@ -4,33 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { Modal, Cover } from "./ui";
 import { useAuth } from "../lib/auth-context";
 import { addQuote, MAX_QUOTE } from "../lib/quotes";
+import { readPhoto } from "../lib/ocr";
 import VisibilityToggle from "./VisibilityToggle";
 
 export type QuoteBook = { id: number; title: string; author: string; cover_url?: string | null; status?: string | null };
-
-/** Remet en forme le texte lu sur une photo : coupures de mots, retours à la ligne au milieu des phrases. */
-function tidyOcr(raw: string): string {
-  return raw
-    .replace(/-\n(?=\p{Ll})/gu, "")
-    .replace(/\n{2,}/g, "\u0000")
-    .replace(/\n/g, " ")
-    .replace(/\u0000/g, "\n\n")
-    .replace(/[ \t]{2,}/g, " ")
-    .trim();
-}
-
-async function readPhoto(file: File, onProgress: (p: number) => void): Promise<string> {
-  const { createWorker } = await import("tesseract.js");
-  const worker = await createWorker("fra", 1, {
-    logger: (m: { status: string; progress: number }) => { if (m.status === "recognizing text") onProgress(m.progress); },
-  });
-  try {
-    const { data } = await worker.recognize(file);
-    return tidyOcr(data.text);
-  } finally {
-    await worker.terminate();
-  }
-}
 
 /**
  * Ajout d'une citation : saisie à la main, ou photo de la page dont le texte est lu sur l'appareil
@@ -78,7 +55,7 @@ export default function QuoteComposer({ open, onClose, books, defaultBookId, onS
     setProgress(0);
     try {
       const text = await readPhoto(f, setProgress);
-      if (!text) setError("Je n'ai pas réussi à lire de texte sur cette photo. Cadre mieux la page, ou écris la citation à la main.");
+      if (!text) setError("Je n'arrive pas à lire cette photo. Reprends-la bien droite, de près et avec de la lumière, ou écris la citation à la main.");
       else { setBody(text.slice(0, MAX_QUOTE)); setScanned(true); }
     } catch {
       setError("La lecture de la photo a échoué (connexion nécessaire la première fois). Écris la citation à la main.");
@@ -163,7 +140,7 @@ export default function QuoteComposer({ open, onClose, books, defaultBookId, onS
 
         <div className="flex flex-col gap-2">
           {scanning ? (
-            <p className="rounded-xl border border-line bg-card px-3 py-3 text-center text-[13px] font-semibold text-ink-2">Lecture de la page… {Math.round(progress * 100)} %</p>
+            <p className="rounded-xl border border-line bg-card px-3 py-3 text-center text-[13px] font-semibold text-ink-2">{progress < 1 ? `Lecture de la page… ${Math.round(progress * 100)} %` : "Encore un instant…"}</p>
           ) : (
             <div className="flex gap-2">
               <button type="button" onClick={() => cameraRef.current?.click()} className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card px-3 py-3 text-[13px] font-semibold text-ink-2 transition-[transform,border-color] duration-[140ms] hover:border-violet active:scale-[0.98] disabled:opacity-60">

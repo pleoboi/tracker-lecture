@@ -716,6 +716,19 @@ export default function LogReadingModal({
     );
   }
 
+  const what = sessionNotes.trim() ? (sessionPhotoUrl.trim() ? "ta mini-review et ta photo" : "ta mini-review") : "ta photo";
+  const visibility = (
+    <div>
+      <FieldLabel>Qui voit {what} ?</FieldLabel>
+      <VisibilityToggle
+        isPublic={sessionPublic}
+        onChange={setSessionPublic}
+        publicHint="Visible dans l'activité du club et sur la fiche."
+        privateHint="Visible par toi seul. Les pages lues comptent quand même dans tes statistiques."
+      />
+    </div>
+  );
+
   // ── Render : étape "log" ────────────────────────────────────────────────
   return (
     <Modal
@@ -874,10 +887,16 @@ export default function LogReadingModal({
               </div>
             </div>
 
+            {/* Public ou privé : seulement une fois la mini-review commencée, juste au-dessus du texte */}
+            {!!sessionNotes.trim() && visibility}
+
             <div>
               <FieldLabel>Mini-review du passage (facultatif)</FieldLabel>
               <RichTextEditor compact value={sessionNotes} onChange={setSessionNotes} placeholder="Ce passage était…" />
             </div>
+
+            {/* Une photo sans mini-review doit aussi pouvoir rester privée */}
+            {!sessionNotes.trim() && !!sessionPhotoUrl.trim() && visibility}
 
             <div>
               <FieldLabel>Photo de session (facultatif)</FieldLabel>
@@ -901,18 +920,6 @@ export default function LogReadingModal({
                 </label>
               )}
             </div>
-
-            {(!!sessionNotes.trim() || !!sessionPhotoUrl.trim()) && (
-              <div>
-                <FieldLabel>Qui voit ta mini-review et ta photo ?</FieldLabel>
-                <VisibilityToggle
-                  isPublic={sessionPublic}
-                  onChange={setSessionPublic}
-                  publicHint="Elles apparaissent dans l'activité du club et sur la page du livre."
-                  privateHint="Seul toi les vois. Les pages lues comptent quand même dans tes statistiques."
-                />
-              </div>
-            )}
 
             {book && (
               <div>

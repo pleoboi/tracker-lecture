@@ -272,7 +272,7 @@ export function Modal({
       >
         {/* Corps défilant */}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-6 [touch-action:pan-y]">
-          <div className="mb-5 flex items-center justify-between">
+          <div className="mb-5 flex items-center justify-between gap-3">
             <h2 className="font-serif text-2xl font-black text-ink">{title}</h2>
             <button
               onClick={onClose}

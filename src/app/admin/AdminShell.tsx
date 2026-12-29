@@ -5,6 +5,7 @@ import { adminJson } from "../../lib/adminFetch";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "../../lib/auth-context";
+import { useKeyboardOpen } from "../../lib/useKeyboardOpen";
 import { CLOUD, LOGO_CLOUD_VIEWBOX } from "../../components/SwenaLogo";
 
 const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "";
@@ -28,6 +29,7 @@ function isActive(pathname: string, href: string) {
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const pathname = usePathname() ?? "/admin";
+  const keyboardOpen = useKeyboardOpen(pathname);
 
   useEffect(() => {
     const html = document.documentElement;
@@ -107,8 +109,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         </div>
       )}
 
-      {allowed && (
-        <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-8 border-t border-line bg-paper/95 backdrop-blur md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+      {allowed && !keyboardOpen && (
+        <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-8 border-t border-line bg-paper md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} className={`flex min-w-0 flex-col items-center gap-1 py-2.5 text-[9.5px] font-semibold ${isActive(pathname, n.href) ? "text-violet-deep" : "text-muted"}`}>
               <span className="relative">

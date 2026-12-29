@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { userUniverses, homeFor, needsWelcome } from "./lib/universes";
 
@@ -104,14 +105,43 @@ export async function proxy(request: NextRequest) {
     }
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Attente plafonnée : la librairie réessaie pendant 25 s, or Vercel coupe le proxy à 25 s.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const auth = await Promise.race([
+    supabase.auth.getUser(),
+    new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 8000); }),
+  ]);
+  clearTimeout(timer);
+  const user = auth?.data.user ?? null;
+  const unreachable = !auth || isAuthRetryableFetchError(auth.error);
+
+  const { pathname } = request.nextUrl;
+
+  // Redirection qui transmet la session renouvelée : sans ça, le téléphone gardait l'ancienne, déjà
+  // consommée, et finissait déconnecté (ouverture de l'app sur « / » après plus d'une heure).
+  const redirectTo = (path: string, params?: Record<string, string>) => {
+    const url = request.nextUrl.clone();
+    url.pathname = path;
+    url.search = params ? new URLSearchParams(params).toString() : "";
+    const res = NextResponse.redirect(url);
+    if (user) supabaseResponse.cookies.getAll().forEach((c) => res.cookies.set(c));
+    return res;
+  };
+
+  // Service de connexion injoignable (réseau, panne passagère) : ce n'est pas une déconnexion.
+  // La page s'ouvre avec la session du téléphone ; les données restent protégées par la base.
+  if (!user && unreachable && request.cookies.getAll().some((c) => /^sb-.+-auth-token/.test(c.name))) {
+    if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Connexion momentanément indisponible." }, { status: 503 });
+    return pathname === "/" ? redirectTo("/accueil") : supabaseResponse;
+  }
 
   // Safari (ITP) plafonne à 7 jours les cookies écrits par JavaScript : une appli ouverte rarement
   // (Swena Admin installée sur l'écran d'accueil) perdait sa session. Un cookie posé par le serveur
   // (Set-Cookie) n'est pas plafonné : on ré-émet donc la session avec sa durée longue.
-  if (user) {
+  // Seulement à l'ouverture d'une page ou juste après un renouvellement (/api/session) : ailleurs, une réponse
+  // lente pouvait reposer une ancienne session par-dessus celle que le téléphone venait de renouveler.
+  const opensPage = request.method === "GET" && !request.headers.has("rsc") && (request.headers.get("accept") ?? "").includes("text/html");
+  if (user && (opensPage || pathname === "/api/session")) {
     for (const c of request.cookies.getAll()) {
       if (c.name.startsWith("sb-") && !refreshedCookies.has(c.name)) {
         supabaseResponse.cookies.set(c.name, c.value, { path: "/", sameSite: "lax", maxAge: 400 * 24 * 60 * 60, secure: process.env.NODE_ENV === "production" });
@@ -119,64 +149,38 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  const { pathname } = request.nextUrl;
   const isAuthPage = pathname === "/login" || pathname === "/register" || pathname === "/mot-de-passe-oublie";
   const isLanding = pathname === "/";
 
   // Compte tout neuf sans choix d'univers : page Bienvenue d'abord (une seule fois)
   const welcome = needsWelcome(user);
   if (pathname === "/bienvenue") {
-    if (!user) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/login";
-      return NextResponse.redirect(url);
-    }
-    if (!welcome) {
-      const url = request.nextUrl.clone();
-      url.pathname = homeFor(userUniverses(user));
-      return NextResponse.redirect(url);
-    }
+    if (!user) return redirectTo("/login");
+    if (!welcome) return redirectTo(homeFor(userUniverses(user)));
     return supabaseResponse;
   }
-  if (user && welcome && !pathname.startsWith("/api")) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/bienvenue";
-    return NextResponse.redirect(url);
-  }
+  if (user && welcome && !pathname.startsWith("/api")) return redirectTo("/bienvenue");
 
   // Landing page : accessible à tous
   if (isLanding) {
     if (user) {
-      const url = request.nextUrl.clone();
       // Ouverture de l'app : retour côté manga si c'est là qu'on était la
       // dernière fois (cookie posé par AppShell), sinon l'accueil livres.
       const universes = userUniverses(user);
       const last = request.cookies.get("swena_last_manga")?.value;
-      url.pathname =
-        universes.includes("manga") && last && /^\/manga(\/[\w-]+)*$/.test(last) ? last : homeFor(universes);
-      return NextResponse.redirect(url);
+      return redirectTo(universes.includes("manga") && last && /^\/manga(\/[\w-]+)*$/.test(last) ? last : homeFor(universes));
     }
     return supabaseResponse;
   }
 
   // Pages auth : accessibles seulement si déconnecté
-  if (isAuthPage) {
-    if (user) {
-      const url = request.nextUrl.clone();
-      url.pathname = homeFor(userUniverses(user));
-      return NextResponse.redirect(url);
-    }
-    return supabaseResponse;
-  }
+  if (isAuthPage) return user ? redirectTo(homeFor(userUniverses(user))) : supabaseResponse;
 
-  // Toutes les autres pages : requièrent une session
+  // Toutes les autres pages : requièrent une session.
+  // Swena Admin : après la reconnexion, on revient dans l'admin (sinon on tombait sur Swena normal)
   if (!user) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    url.search = "";
-    // Swena Admin : après la reconnexion, on revient dans l'admin (sinon on tombait sur Swena normal)
-    if (pathname === "/admin" || pathname.startsWith("/admin/")) url.searchParams.set("next", pathname);
-    return NextResponse.redirect(url);
+    const admin = pathname === "/admin" || pathname.startsWith("/admin/");
+    return redirectTo("/login", admin ? { next: pathname } : undefined);
   }
 
   return supabaseResponse;
