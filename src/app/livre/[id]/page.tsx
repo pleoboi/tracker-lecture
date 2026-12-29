@@ -30,6 +30,7 @@ import { tomeLabel } from "../../../lib/series";
 import { splitAuthors, authorHref } from "../../../lib/authors";
 import { tagBookSeries } from "../../../lib/seriesTag";
 import { CANONICAL_GENRES, normalizeGenres } from "../../../lib/genres";
+import { isAdminUser } from "../../../lib/admins";
 
 const GENRES: string[] = [...CANONICAL_GENRES];
 
@@ -210,7 +211,7 @@ export default function BookDetailPage() {
   const router = useRouter();
   const { user } = useAuth();
   const userId = user?.id;
-  const isAdmin = user?.email === process.env.NEXT_PUBLIC_ADMIN_EMAIL;
+  const isAdmin = isAdminUser(user);
   const id = Number(params.id);
 
   const [book, setBook] = useState<Book | null>(null);

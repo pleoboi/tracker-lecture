@@ -1,25 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
+import { isAdminUser } from "./admins";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "";
 
 /**
- * Vérifie côté serveur que l'appel vient bien du compte admin : le jeton de session
- * (en-tête Authorization) est validé par Supabase, puis l'email comparé à l'admin.
+ * Vérifie côté serveur que l'appel vient bien d'un compte admin : le jeton de session
+ * (en-tête Authorization) est validé par Supabase, puis le compte comparé à la liste des admins.
  * Ne jamais se fier à un email envoyé dans le corps de la requête.
  */
 export async function requireAdmin(
   req: NextRequest
 ): Promise<{ user: User; db: SupabaseClient } | { error: NextResponse }> {
   const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
-  if (!token || !ADMIN_EMAIL) return { error: NextResponse.json({ error: "Accès refusé" }, { status: 403 }) };
+  if (!token) return { error: NextResponse.json({ error: "Accès refusé" }, { status: 403 }) };
   const anon = createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false } });
   const { data } = await anon.auth.getUser(token);
   const user = data.user;
-  if (!user || user.email !== ADMIN_EMAIL) {
+  if (!user || !isAdminUser(user)) {
     return { error: NextResponse.json({ error: "Accès refusé" }, { status: 403 }) };
   }
   const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });

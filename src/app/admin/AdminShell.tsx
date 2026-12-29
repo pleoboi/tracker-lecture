@@ -7,8 +7,7 @@ import { usePathname } from "next/navigation";
 import { useAuth } from "../../lib/auth-context";
 import { useKeyboardOpen } from "../../lib/useKeyboardOpen";
 import { CLOUD, LOGO_CLOUD_VIEWBOX } from "../../components/SwenaLogo";
-
-const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "";
+import { isAdminUser } from "../../lib/admins";
 
 const NAV: { href: string; label: string; icon: React.ReactNode }[] = [
   { href: "/admin", label: "Tableau de bord", icon: <path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 4v4h6V4z" /> },
@@ -25,7 +24,7 @@ function isActive(pathname: string, href: string) {
   return href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
 }
 
-/** Habillage de Swena Admin : palette graphite, navigation propre, accès réservé au compte admin. */
+/** Habillage de Swena Admin : palette graphite, navigation propre, accès réservé aux comptes admin. */
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const pathname = usePathname() ?? "/admin";
@@ -38,7 +37,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     return () => html.classList.remove("admin");
   }, []);
 
-  const allowed = !!user?.email && !!ADMIN_EMAIL && user.email === ADMIN_EMAIL;
+  const allowed = isAdminUser(user);
 
   // Pastille : nombre de suggestions à traiter (mise à jour à chaque changement de page, au retour sur l'appli et après un traitement)
   const [openSuggestions, setOpenSuggestions] = useState(0);
@@ -85,7 +84,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       ) : !allowed ? (
         <div className="mx-auto flex max-w-sm flex-col items-center gap-3 px-6 py-24 text-center">
           <h1 className="text-lg font-bold">Accès réservé</h1>
-          <p className="text-sm text-muted">Cet espace est réservé à l&apos;administrateur de Swena.</p>
+          <p className="text-sm text-muted">Cet espace est réservé aux administrateurs de Swena.</p>
           <Link href={user ? "/accueil" : "/login"} className="mt-2 rounded-full bg-violet px-4 py-2 text-sm font-semibold text-white">
             {user ? "Retour à Swena" : "Se connecter"}
           </Link>

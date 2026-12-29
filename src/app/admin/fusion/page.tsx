@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../../lib/supabase";
 import { adminFetch } from "../../../lib/adminFetch";
+import { isAdminUser } from "../../../lib/admins";
 
-const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "";
 
 type Book = {
   id: string;
@@ -58,7 +58,7 @@ export default function AdminPage() {
     supabase.auth.getUser().then(({ data }) => {
       const userEmail = data.user?.email ?? null;
       setEmail(userEmail);
-      if (!userEmail || userEmail !== ADMIN_EMAIL) {
+      if (!userEmail || !isAdminUser(data.user)) {
         router.replace("/");
       } else {
         setAuthLoading(false);

@@ -35,6 +35,7 @@ import { compressImage } from "../../../lib/image";
 import { titleLike } from "../../../lib/bookMatch";
 import { isHtmlNote } from "../../../lib/noteHtml";
 import RichTextEditor from "../../../components/RichTextEditor";
+import { isAdminUser } from "../../../lib/admins";
 
 function fmtDate(iso: string) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -45,7 +46,7 @@ export default function MangaDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { user } = useAuth();
-  const isAdmin = !!user?.email && user.email === process.env.NEXT_PUBLIC_ADMIN_EMAIL;
+  const isAdmin = isAdminUser(user);
   const id = Number(params.id);
   const [manga, setManga] = useState<Manga | null>(null);
   const [logs, setLogs] = useState<MangaLog[]>([]);

@@ -3,8 +3,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
+import { isAdminUser } from "../../../lib/admins";
 
-const ADMIN_EMAIL = process.env.NEXT_PUBLIC_ADMIN_EMAIL ?? "";
 
 const GENRES = [
   "Roman", "Fiction", "Non-Fiction", "Classique", "Nouvelle",
@@ -49,8 +49,7 @@ export default function QualifierPage() {
   // ── Auth ──────────────────────────────────────────────────────────────────
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      const email = session?.user?.email ?? null;
-      if (!email || email !== ADMIN_EMAIL) {
+      if (!isAdminUser(session?.user)) {
         router.replace("/");
         return;
       }

@@ -17,6 +17,7 @@ import { knownBook } from "../../../lib/knownSeries";
 import { userUniverses } from "../../../lib/universes";
 import { MANGA_SHELF_RE, matchManga, importMangaSeries, type MangaRow, type MangaImportResult } from "../../../lib/mangaImport";
 import type { AniListResult } from "../../../lib/manga";
+import { isAdminUser } from "../../../lib/admins";
 
 // ── CSV Goodreads parser ────────────────────────────────────────────────────
 
@@ -858,7 +859,7 @@ function EnrichLibrary({ userId, onDone }: { userId: string; onDone: () => void 
   const [serviceKeyMissing, setServiceKeyMissing] = useState(false);
   // Enrichir tout le club modifie les livres de tous les membres : réservé à l'admin
   const { user } = useAuth();
-  const isAdmin = !!user?.email && user.email === process.env.NEXT_PUBLIC_ADMIN_EMAIL;
+  const isAdmin = isAdminUser(user);
 
   // ── Enrichissement via route admin (tous les livres) ──────────────────────
   const handleEnrichAll = async () => {

@@ -15,6 +15,7 @@ import { userUniverses, ALL_UNIVERSES, type Universe } from "../lib/universes";
 import ReferralSection from "./ReferralSection";
 import ImageCropper from "./ImageCropper";
 import { uploadProfileImage } from "../lib/uploadImage";
+import { isAdminUser } from "../lib/admins";
 
 // ── Favorite Book Picker ────────────────────────────────────────────────────
 // Se charge tout seul depuis Supabase — pas de dépendance sur l'onglet Biblio
@@ -787,7 +788,7 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
 
           {/* Liens rapides */}
           <div className="flex flex-col gap-2">
-            {!isManga && user?.email === process.env.NEXT_PUBLIC_ADMIN_EMAIL && (
+            {!isManga && isAdminUser(user) && (
               <Link
                 href="/admin"
                 className="flex items-center justify-between rounded-2xl border border-violet/30 bg-violet-soft p-4 transition-colors hover:border-violet/60"
