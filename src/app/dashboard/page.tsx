@@ -20,6 +20,7 @@ import PaperStats from "../../components/PaperStats";
 import SupportStats from "../../components/SupportStats";
 import BookSheet, { BOOK_PANEL, type SheetState } from "../../components/BookSheet";
 import WrappedStory, { IconGlyph } from "../../components/WrappedStory";
+import WrappedYearCard from "../../components/wrapped-year/WrappedYearCard";
 import { getMonthlyWrapped, type WrappedStats } from "../../lib/wrapped";
 import {
   GenreBreakdown,
@@ -515,6 +516,8 @@ export default function DashboardPage() {
               </div>
             </div>
           </button>
+
+          <WrappedYearCard />
 
           <button
             onClick={openLastWrapped}

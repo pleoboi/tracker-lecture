@@ -20,6 +20,7 @@ import Lightbox from "../../components/Lightbox";
 import FriendsQuotes from "../../components/FriendsQuotes";
 import { isHtmlNote, noteToHtml } from "../../lib/noteHtml";
 import WrappedStory, { IconGlyph } from "../../components/WrappedStory";
+import WrappedYearCard from "../../components/wrapped-year/WrappedYearCard";
 import { getMonthlyWrapped, type WrappedStats } from "../../lib/wrapped";
 import { notifyUser } from "../../lib/push.client";
 import HomeSuggestions from "../../components/HomeSuggestions";
@@ -965,6 +966,9 @@ export default function AccueilPage() {
           );
         })()}
       </section>
+
+      {/* Wrapped de l'année (janvier) */}
+      <WrappedYearCard />
 
       {/* Citations partagées par les amis */}
       {userId && <FriendsQuotes userId={userId} />}

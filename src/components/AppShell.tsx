@@ -23,6 +23,8 @@ import WrappedStory from "./WrappedStory";
 import AddMangaModal from "./manga/AddMangaModal";
 import LogMangaModal from "./manga/LogMangaModal";
 import { getMonthlyWrapped, type WrappedStats } from "../lib/wrapped";
+import { WRAPPED_YEAR_PATH, wrappedYearOpen, wrappedYearSeason, wrappedYearSeenKey } from "../lib/wrappedYear";
+import { fetchWrappedYear } from "../lib/wrappedYear.client";
 import { isMangaPath, mangaProfileHref } from "../lib/manga";
 import { userUniverses, universeRedirect } from "../lib/universes";
 
@@ -989,6 +991,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user?.id || typeof window === "undefined") return;
     const today = new Date();
+    // En janvier, celui de l'année passe devant (celui de décembre reste sur l'accueil)
+    if (wrappedYearSeason(today)) return;
     if (today.getDate() > 7) return;
     const prevMonthDate = new Date(today.getFullYear(), today.getMonth() - 1, 1);
     const year = prevMonthDate.getFullYear();
@@ -1000,6 +1004,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       if (stats) setWrapped(stats);
     }).catch(() => {});
   }, [user?.id]);
+
+  // Wrapped de l'année : du 1er janvier 9 h (heure du téléphone) au 7, ouvert une fois tout seul, depuis un écran principal
+  const onTabScreen = !!TAB_SCREENS[pathname];
+  useEffect(() => {
+    if (!user?.id || !onTabScreen || showGuide) return;
+    const key = wrappedYearSeenKey(user.id);
+    let alive = true;
+    const check = () => {
+      if (document.visibilityState === "hidden" || !wrappedYearSeason() || !wrappedYearOpen() || new Date().getDate() > 7 || localStorage.getItem(key)) return;
+      fetchWrappedYear().then((data) => {
+        if (!alive || localStorage.getItem(key)) return;
+        if (data) router.push(WRAPPED_YEAR_PATH);
+        else localStorage.setItem(key, "1");
+      }).catch(() => { /* on réessaiera au prochain retour dans l'app */ });
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    return () => { alive = false; document.removeEventListener("visibilitychange", check); };
+  }, [user?.id, onTabScreen, showGuide, router]);
 
   // Habillage manga (palette « Encre & trame ») sur toutes les pages /manga
   const manga = isMangaPath(pathname);

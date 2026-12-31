@@ -43,11 +43,11 @@ export function LogoStacked({ className = "", title }: { className?: string; tit
  */
 export function LogoLockup({ className = "", style, mono = false }: { className?: string; style?: React.CSSProperties; mono?: boolean }) {
   return (
-    <svg viewBox="0 0 251 43.6" className={className} style={style} role="img" aria-label="Swena">
-      <g transform="scale(0.5)" className={mono ? "fill-current" : "fill-violet"}>
+    <svg viewBox="0 0 251 43.6" className={mono ? `fill-current ${className}` : className} style={style} role="img" aria-label="Swena">
+      <g transform="scale(0.5)" className={mono ? undefined : "fill-violet"}>
         {CLOUD.map((d, i) => <path key={i} d={d} />)}
       </g>
-      <g transform="translate(106 9.4)" className={mono ? "fill-current" : "fill-[#1c1720] dark:fill-[#e9ecef]"}>
+      <g transform="translate(106 9.4)" className={mono ? undefined : "fill-[#1c1720] dark:fill-[#e9ecef]"}>
         {WORD.map((d, i) => <path key={i} d={d} />)}
       </g>
     </svg>

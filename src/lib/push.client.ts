@@ -104,7 +104,7 @@ export async function ensurePushSubscription(force = false): Promise<PushSyncRes
         "Content-Type": "application/json",
         Authorization: `Bearer ${session.access_token}`,
       },
-      body: JSON.stringify({ endpoint: sub.endpoint, p256dh, auth }),
+      body: JSON.stringify({ endpoint: sub.endpoint, p256dh, auth, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
     });
 
     if (!res.ok) {

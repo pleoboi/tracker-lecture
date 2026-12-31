@@ -14,7 +14,7 @@ async function getUser(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const { endpoint, p256dh, auth } = await req.json();
+  const { endpoint, p256dh, auth, timezone } = await req.json();
   if (!endpoint || !p256dh || !auth) {
     return NextResponse.json({ error: "Champs manquants" }, { status: 400 });
   }
@@ -48,6 +48,12 @@ export async function POST(req: NextRequest) {
   if (dbError) {
     console.error("[push/subscribe] erreur DB:", dbError.message, dbError.code);
     return NextResponse.json({ error: dbError.message }, { status: 500 });
+  }
+
+  // Fuseau de l'appareil : à part, pour que l'abonnement passe même si la colonne manque
+  if (typeof timezone === "string" && /^[A-Za-z0-9_+\-/]{2,60}$/.test(timezone)) {
+    const { error } = await admin.from("user_push_subscriptions").update({ timezone }).eq("endpoint", endpoint);
+    if (error) console.warn("[push/subscribe] fuseau non enregistré:", error.message);
   }
 
   return NextResponse.json({ ok: true });

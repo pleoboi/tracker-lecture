@@ -2,21 +2,43 @@
 
 import { useEffect, useState } from "react";
 import { Button, Modal } from "./ui";
-import { LogoCloud } from "./SwenaLogo";
+import { LogoCloud, LogoLockup } from "./SwenaLogo";
 import { inviteUrl } from "../lib/invite";
 
-/** QR code dessiné sur l'appareil (le lien n'est envoyé à aucun service). Toujours sombre sur blanc : lisible en mode sombre aussi. */
+/** Repère d'angle du QR code, arrondi (7 modules de côté). */
+function Eye({ x, y }: { x: number; y: number }) {
+  return (
+    <>
+      <rect x={x + 0.5} y={y + 0.5} width="6" height="6" rx="1.9" fill="none" stroke="#5A1DCA" strokeWidth="1" />
+      <rect x={x + 2} y={y + 2} width="3" height="3" rx="1" fill="#723FD1" />
+    </>
+  );
+}
+
+/**
+ * QR code aux couleurs de Swena, dessiné sur l'appareil (le lien n'est envoyé à aucun service).
+ * Toujours violet foncé sur blanc : le contraste reste suffisant pour tous les appareils photo, en mode sombre aussi.
+ */
 function QrCode({ value }: { value: string }) {
   const [qr, setQr] = useState<{ size: number; path: string } | null>(null);
   useEffect(() => {
     let alive = true;
     import("@zxing/library")
       .then(({ QRCodeEncoder, QRCodeDecoderErrorCorrectionLevel }) => {
-        // Niveau M : 15 % du code peut être caché, le nuage du centre en couvre environ 4 %
+        // Niveau M : 15 % du code peut être caché, le nuage du centre en couvre environ 5 %
         const m = QRCodeEncoder.encode(value, QRCodeDecoderErrorCorrectionLevel.M).getMatrix();
         const size = m.getWidth();
+        const eye = (x: number, y: number) => (y < 7 && (x < 7 || x >= size - 7)) || (y >= size - 7 && x < 7);
+        const logo = (x: number, y: number) => Math.abs(x - (size - 1) / 2) < size * 0.12 && Math.abs(y - (size - 1) / 2) < size * 0.085;
+        const on = (x: number, y: number) => x >= 0 && y >= 0 && x < size && y < size && !eye(x, y) && !logo(x, y) && m.get(x, y) === 1;
+        // Des points ronds, reliés entre voisins d'une même ligne
         let path = "";
-        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (m.get(x, y) === 1) path += `M${x} ${y}h1v1h-1z`;
+        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+          if (!on(x, y) || on(x - 1, y)) continue;
+          let n = 1;
+          while (on(x + n, y)) n++;
+          path += `M${x + 0.5} ${y + 0.04}h${n - 1}a.46 .46 0 0 1 0 .92h-${n - 1}a.46 .46 0 0 1 0 -.92z`;
+        }
         if (alive) setQr({ size, path });
       })
       .catch(() => { /* le lien reste disponible en dessous */ });
@@ -24,17 +46,19 @@ function QrCode({ value }: { value: string }) {
   }, [value]);
 
   return (
-    <div className="relative aspect-square w-full max-w-[250px] rounded-3xl border border-line bg-white p-5">
-      {qr && (
-        <>
-          <svg viewBox={`0 0 ${qr.size} ${qr.size}`} role="img" aria-label="QR code d'invitation" shapeRendering="crispEdges" className="h-full w-full">
-            <path d={qr.path} fill="#241b33" />
-          </svg>
-          <span className="absolute left-1/2 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-xl bg-white text-[#723fd1]">
-            <LogoCloud className="w-8" />
-          </span>
-        </>
-      )}
+    <div className="flex w-full max-w-[270px] flex-col items-center gap-3 rounded-[28px] p-3 pb-3.5" style={{ background: "linear-gradient(160deg, #AA8CE2, #723FD1 45%, #5A1DCA)" }}>
+      <div className="relative aspect-square w-full rounded-[20px] bg-white p-[18px]">
+        {qr && (
+          <>
+            <svg viewBox={`0 0 ${qr.size} ${qr.size}`} role="img" aria-label="QR code d'invitation" className="h-full w-full">
+              <path d={qr.path} fill="#5A1DCA" />
+              <Eye x={0} y={0} /><Eye x={qr.size - 7} y={0} /><Eye x={0} y={qr.size - 7} />
+            </svg>
+            <LogoCloud className="absolute left-1/2 top-1/2 w-[42px] -translate-x-1/2 -translate-y-1/2 text-[#723FD1]" />
+          </>
+        )}
+      </div>
+      <LogoLockup mono className="h-[20px] w-auto text-white" />
     </div>
   );
 }
