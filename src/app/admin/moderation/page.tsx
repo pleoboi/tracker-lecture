@@ -11,7 +11,7 @@ type Feedback = { id: string; kind: string; message: string; page: string | null
 type Tab = "flagged" | "recent" | "photos" | "feedback";
 
 const KIND_LABEL: Record<Flag["kind"], string> = { haine: "Haine", insulte: "Insulte", menace: "Menace" };
-const FB_LABEL: Record<string, string> = { bug: "Bug", idee: "Idée", retour: "Retour" };
+const FB_LABEL: Record<string, string> = { bug: "Bug", idee: "Idée", retour: "Retour", jaime: "J'aime" };
 
 function TextCard({ item, onDelete }: { item: TextItem; onDelete: () => void }) {
   const [open, setOpen] = useState(false);

@@ -3,21 +3,23 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AvatarImg, Modal } from "./ui";
-import { fetchQuoteLikers, type QuoteLiker } from "../lib/quotes";
+import type { Liker } from "../lib/likers";
 
-/** Liste des membres qui ont aimé une citation. */
-export default function QuoteLikers({ quoteId, me, onClose }: { quoteId: number; me?: string | null; onClose: () => void }) {
-  const [people, setPeople] = useState<QuoteLiker[] | null>(null);
+/** Liste des membres qui ont aimé une citation, une activité ou une critique. */
+export default function Likers({ title, load, me, onClose, above = false }: { title: string; load: () => Promise<Liker[]>; me?: string | null; onClose: () => void; above?: boolean }) {
+  const [people, setPeople] = useState<Liker[] | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let off = false;
-    fetchQuoteLikers(quoteId).then((p) => { if (!off) setPeople(p); }).catch(() => { if (!off) setFailed(true); });
+    load().then((p) => { if (!off) setPeople(p); }).catch(() => { if (!off) setFailed(true); });
     return () => { off = true; };
-  }, [quoteId]);
+    // Chargée une fois, à l'ouverture
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
-    <Modal open onClose={onClose} title="Ont aimé cette citation">
+    <Modal open onClose={onClose} title={title} above={above}>
       {failed ? (
         <p className="py-6 text-center text-[13px] text-muted">Impossible de charger la liste. Réessaie dans un instant.</p>
       ) : !people ? (

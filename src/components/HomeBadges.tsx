@@ -10,6 +10,7 @@ import { fetchBadgeStats } from "./BadgesSection";
 import BookmarkBadge from "./BookmarkArt";
 import { artFor } from "../lib/badgeArt";
 import { AvatarImg } from "./ui";
+import { todayCollectors, type Collector } from "../lib/collector";
 
 type FriendBadge = { def: BadgeDef; userId: string; name: string; avatar: string | null; at: string };
 type NextBadge = { def: BadgeDef; value: number };
@@ -19,7 +20,8 @@ const family = (id: string) => id.replace(/-\d+$/, "");
 
 type Detail =
   | { kind: "friend"; def: BadgeDef; name: string; avatar: string | null; at: string }
-  | { kind: "next"; def: BadgeDef; value: number };
+  | { kind: "next"; def: BadgeDef; value: number }
+  | { kind: "collector"; def: BadgeDef; collector: Collector };
 
 /** Petite fenêtre : à quoi correspond ce badge, et qui l'a / où j'en suis. */
 function BadgeInfoModal({ detail, onClose }: { detail: Detail; onClose: () => void }) {
@@ -64,6 +66,13 @@ function BadgeInfoModal({ detail, onClose }: { detail: Detail; onClose: () => vo
                 </p>
               </div>
             </div>
+          ) : detail.kind === "collector" ? (
+            <div className="rounded-2xl border border-line bg-card px-4 py-3">
+              <p className="text-[13px] font-semibold text-ink">{detail.collector.how}.</p>
+              <p className="mt-0.5 text-[12px] text-muted">
+                C&apos;est aujourd&apos;hui. Une seule chance par an.
+              </p>
+            </div>
           ) : (
             <div>
               <div className="flex items-baseline justify-between">
@@ -101,6 +110,7 @@ function BadgeInfoModal({ detail, onClose }: { detail: Detail; onClose: () => vo
 export default function HomeBadges({ userId }: { userId: string }) {
   const [friends, setFriends] = useState<FriendBadge[] | null>(null);
   const [next, setNext] = useState<NextBadge[] | null>(null);
+  const [collectors, setCollectors] = useState<Collector[]>([]);
   const [detail, setDetail] = useState<Detail | null>(null);
 
   useEffect(() => {
@@ -146,6 +156,7 @@ export default function HomeBadges({ userId }: { userId: string }) {
         fetchBadgeStats(userId),
       ]);
       const unlocked = new Set(((mine ?? []) as { badge_id: string }[]).map((r) => r.badge_id));
+      if (!cancelled) setCollectors(todayCollectors(unlocked));
       const today = new Date().toISOString().slice(0, 10);
       const firstLockedOfFamily = new Map<string, BadgeDef>();
       for (const def of BADGE_DEFS) {
@@ -167,7 +178,7 @@ export default function HomeBadges({ userId }: { userId: string }) {
   }, [userId]);
 
   if (friends === null || next === null) return null;
-  if (friends.length === 0 && next.length === 0) return null;
+  if (friends.length === 0 && next.length === 0 && collectors.length === 0) return null;
 
   return (
     <section className="flex flex-col gap-3">
@@ -201,6 +212,23 @@ export default function HomeBadges({ userId }: { userId: string }) {
           </div>
         </div>
       )}
+
+      {/* Collector : affiché seulement le jour où on peut le gagner */}
+      {collectors.map((c) => (
+        <button
+          key={c.def.id}
+          type="button"
+          onClick={() => setDetail({ kind: "collector", def: c.def, collector: c })}
+          className="flex items-center gap-3 rounded-2xl border border-violet bg-violet-soft px-3 py-2.5 text-left"
+        >
+          <BookmarkBadge def={c.def} unlocked={false} size={52} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[11px] font-semibold text-violet-deep">À gagner aujourd&apos;hui seulement</span>
+            <span className="block truncate text-[13.5px] font-semibold text-ink">{c.def.name}</span>
+            <span className="block text-[12px] leading-snug text-ink-2">{c.how}</span>
+          </span>
+        </button>
+      ))}
 
       {/* Ceux des amis : bande à faire défiler, sans cadre */}
       {friends.length > 0 && (

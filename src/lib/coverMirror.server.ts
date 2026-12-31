@@ -38,7 +38,6 @@ export async function mirrorCover(url: string | null | undefined, fixedPath?: st
   try {
     await ensureBucket();
     const path = fixedPath ?? `${createHash("sha1").update(url).digest("hex")}.webp`;
-    const pub = client().storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 
     // MangaDex refuse (403) les agents qui se font passer pour un navigateur : on s'y présente tel quel
     const ua = /(^|\.)mangadex\.org$/i.test(new URL(url).hostname) ? "Swena/1.0 (miroir de couvertures)" : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
@@ -49,6 +48,16 @@ export async function mirrorCover(url: string | null | undefined, fixedPath?: st
     if (!res.ok) return null;
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length < 800 || buf.length > 12 * 1024 * 1024) return null;
+    return await storeCover(buf, path);
+  } catch {
+    return null;
+  }
+}
+
+/** Range une image de couverture dans notre stockage, réduite et légère. Renvoie son adresse, ou null. */
+export async function storeCover(buf: Buffer, path: string): Promise<string | null> {
+  try {
+    await ensureBucket();
     const img = sharp(buf);
     const meta = await img.metadata();
     // Les espaces réservés (image 1x1, « pas de couverture ») ne valent pas la peine d'être gardés
@@ -56,7 +65,7 @@ export async function mirrorCover(url: string | null | undefined, fixedPath?: st
     const out = await img.resize({ width: WIDTH, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
     const { error } = await client().storage.from(BUCKET).upload(path, out, { contentType: "image/webp", upsert: true, cacheControl: "31536000" });
     if (error) return null;
-    return pub;
+    return client().storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
   } catch {
     return null;
   }

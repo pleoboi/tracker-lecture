@@ -86,6 +86,39 @@ const NONFICTION_SIGNALS = new Set(["Biographie", "Essai", "Témoignage", "Déve
 const FICTION_FORMATS = new Set(["BD / Roman graphique", "Manga", "Comics", "Jeunesse", "Young Adult"]);
 const WEB_NOISY = ["Sport", "Cinéma", "Musique", "Art", "Voyage", "Religion", "Bien-être"];
 
+/** Indices dans un résumé français : le genre n'est retenu qu'à partir du nombre d'indices différents demandé. */
+const SUMMARY_HINTS: [string, number, RegExp[]][] = [
+  ["Policier", 2, [/\benquet(e|es|eur|eurs|rice|er)\b/, /\b(commissaire|inspecteur|inspectrice|capitaine|lieutenant|gendarme|policier|policiere|detective)\b/, /\b(meurtres?|assassinats?|assassinee?s?|cadavres?|homicides?)\b/, /\b(police|brigade|crimes?)\b/, /\b(roman policier|polar)\b/]],
+  ["Thriller", 1, [/\bthriller\b/, /\b(tueur|tueuse) en serie\b/, /\bcourse contre la montre\b/]],
+  ["Histoire", 1, [/\b(roman|recit|fresque) historique\b/, /\b(1[0-9]|x|xi|xii|xiii|xiv|xv|xvi|xvii|xviii|xix)e siecle\b/, /\bdynastie\b/, /\bmoyen age\b/, /\brevolution francaise\b/, /\b(napoleon|louis xi?v|antiquite)\b/]],
+  ["Guerre", 1, [/\b(premiere|seconde|deuxieme|grande) guerre\b/, /\bguerre (mondiale|d algerie|civile|froide|du vietnam)\b/, /\b(nazis?|deportation|tranchees|occupation allemande)\b/]],
+  ["Romance", 1, [/\bhistoire d amour\b/, /\bcoup de foudre\b/, /\bromance\b/, /\btomber amoureu(x|se)\b/]],
+  ["Fantasy", 2, [/\b(magie|magique|magiques)\b/, /\b(sorciers?|sorcieres?|mages?)\b/, /\bdragons?\b/, /\b(royaume|royaumes)\b/, /\b(elfes?|fae|demons?|creatures?)\b/, /\bprophetie\b/]],
+  ["Science-Fiction", 2, [/\bscience fiction\b/, /\b(vaisseau|spatiale?|galaxie|planetes?)\b/, /\bextraterrestres?\b/, /\bfutur (proche|lointain)\b/, /\bintelligence artificielle\b/, /\b(androides?|robots?)\b/]],
+  ["Dystopie", 1, [/\bdystopi(e|que)\b/]],
+  ["Horreur", 1, [/\b(roman|recit|histoire) d (horreur|epouvante)\b/, /\bepouvante\b/]],
+  ["Économie", 1, [/\b(entrepreneurs?|entrepreneuse|entrepreneuriat|entreprendre)\b/, /\bstart ?ups?\b/, /\b(femme|homme) d affaires\b/, /\bchef(fe)? d entreprise\b/]],
+  ["Témoignage", 1, [/\btemoignage\b/, /\bautobiographi(e|que)\b/, /\b(raconte|livre|retrace|partage) son (parcours|histoire|enfance|combat|experience)\b/, /\bde (son|mon) parcours\b/, /\bse (livre|confie)\b/, /\balpinis(me|tes?)\b/]],
+  ["Biographie", 1, [/\bbiographie\b/, /\bautobiographi(e|que)\b/]],
+  ["Développement personnel", 1, [/\bdeveloppement personnel\b/, /\bconfiance en soi\b/, /\bconseils (pratiques|concrets)\b/, /\bchanger (de|sa|votre) vie\b/]],
+  ["Philosophie", 1, [/\bphilosoph(e|es|ie|ique|iques)\b/]],
+  ["Aventure", 1, [/\b(roman|recit) d aventures?\b/]],
+  ["Sport", 1, [/\b(alpinis(me|tes?)|footballeurs?|boxeurs?|marathonien)\b/]],
+  ["Drame", 2, [/\bdeuil\b/, /\bdrames?\b/, /\bsecrets? de famille\b/, /\btragedie\b/, /\bdisparition\b/]],
+  ["Humour", 1, [/\bhilarante?\b/, /\bplein d humour\b/, /\bcomedie\b/]],
+  ["Nouvelle", 1, [/\brecueil de nouvelles\b/]],
+  ["Essai", 1, [/\b(cet|un|son|bel) essai\b/]],
+  ["Roman", 1, [/\b(ce|un|premier|son|nouveau) roman\b/]],
+];
+
+/** Genres suggérés par le titre et le résumé d'un livre, quand aucune base de livres ne les donne. */
+export function genresFromSummary(text: string): string[] {
+  const t = norm(text.replace(/['’]/g, " "));
+  const out = SUMMARY_HINTS.filter(([, min, res]) => res.filter((re) => re.test(t)).length >= min).map(([g]) => g);
+  // Un roman peut parler d'un témoignage ou d'une start-up sans en être un
+  return out.includes("Roman") ? out.filter((g) => !NONFICTION_SIGNALS.has(g)) : out;
+}
+
 export type NormalizedGenre = {
   genre: string;
   fiction: "Fiction" | "Non-Fiction" | null;

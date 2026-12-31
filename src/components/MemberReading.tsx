@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { bookKey } from "../lib/quiz";
-import { formatDate } from "../lib/books";
+import { formatDateYear } from "../lib/books";
 import { hydrateQuotes, type Quote } from "../lib/quotes";
 import { AvatarImg } from "./ui";
 import QuoteCard from "./QuoteCard";
@@ -88,8 +88,8 @@ const Label = ({ children }: { children: React.ReactNode }) => <p className="tex
 export function MemberReadingOverview({ who, data }: { who: Who; data: MemberReadingData | null }) {
   if (!data) return <p className="py-2 text-center text-[12px] text-muted">Chargement de sa lecture…</p>;
   const facts: [string, string][] = [];
-  if (data.firstDate) facts.push(["Début", formatDate(data.firstDate)]);
-  if (who.status === "completed" && (who.dateRead || data.lastDate)) facts.push(["Fin", formatDate((who.dateRead ?? data.lastDate)!)]);
+  if (data.firstDate) facts.push(["Début", formatDateYear(data.firstDate)]);
+  if (who.status === "completed" && (who.dateRead || data.lastDate)) facts.push(["Fin", formatDateYear((who.dateRead ?? data.lastDate)!)]);
   else if (who.pages > 0 && who.progress > 0) facts.push(["Avancée", `p. ${who.progress} / ${who.pages}`]);
   if (data.sessions > 0) facts.push(["Sessions", String(data.sessions)]);
   const end = Math.max(who.status === "completed" ? who.pages : who.progress, ...data.ratings.map((r) => r.page_at));
@@ -123,7 +123,7 @@ export function MemberReadingShared({ data, me, onPhoto }: { data: MemberReading
           <Label>Notes de session ({data.notes.length})</Label>
           {data.notes.map((note, i) => (
             <div key={i} className="rounded-xl bg-violet-soft p-3">
-              <p className="mb-1 text-[10px] font-medium text-muted">{formatDate(note.date)}</p>
+              <p className="mb-1 text-[10px] font-medium text-muted">{formatDateYear(note.date)}</p>
               {note.session_notes && (note.session_notes.startsWith("<") ? (
                 <div className="prose-review font-serif text-[13px] leading-relaxed text-ink-2" dangerouslySetInnerHTML={{ __html: note.session_notes }} />
               ) : (

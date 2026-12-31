@@ -7,14 +7,21 @@ const KINDS = [
   { id: "bug", label: "Bug", title: "Signaler un bug", short: "Quelque chose ne marche pas", hint: "Quelque chose ne marche pas" },
   { id: "idee", label: "Idée", title: "Proposer une idée", short: "Une fonctionnalité qui manque", hint: "Une fonctionnalité qui te manque" },
   { id: "retour", label: "Remarque", title: "Donner un avis", short: "Un avis, une suggestion", hint: "Un avis, une suggestion" },
+  { id: "jaime", label: "J'aime", title: "Ce que tu aimes", short: "Tes fonctionnalités préférées", hint: "Les fonctionnalités que tu aimes bien, pour savoir quoi garder et améliorer" },
 ] as const;
 
 function KindIcon({ id }: { id: string }) {
   const c = { viewBox: "0 0 24 24", className: "h-[19px] w-[19px]", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   if (id === "bug") return (<svg {...c}><path d="M9 7.5a3 3 0 0 1 6 0" /><rect x="7.5" y="7.5" width="9" height="11" rx="4.5" /><path d="M12 10.5v8M3.5 12h4M16.5 12h4M4.5 6.5l3 2.5M19.5 6.5 16.5 9M4.5 19l3-2.5M19.5 19l-3-2.5" /></svg>);
   if (id === "idee") return (<svg {...c}><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" /></svg>);
+  if (id === "jaime") return (<svg {...c}><path d="M12 20.5s-7.5-4.6-9.2-9.3C1.7 8 3.6 5 6.7 5c1.9 0 3.5 1 5.3 3 1.8-2 3.4-3 5.3-3 3.1 0 5 3 3.9 6.2-1.7 4.7-9.2 9.3-9.2 9.3Z" /></svg>);
   return (<svg {...c}><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M8 9h8M8 12.5h5" /></svg>);
 }
+
+const FEATURES = {
+  books: ["Suivi de lecture", "Statistiques", "Badges", "Champion du jour", "Citations", "Quiz", "Clubs", "Messages", "Wrapped", "Import Goodreads"],
+  manga: ["Suivi des chapitres", "Sorties", "Statistiques", "Badges", "Activité des amis", "Planches", "Messages", "Wrapped"],
+};
 
 const MAX_IMAGES = 3;
 
@@ -40,6 +47,7 @@ export default function FeedbackCard({ universe, userId }: { universe: "books" |
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<(typeof KINDS)[number]["id"]>("bug");
   const [message, setMessage] = useState("");
+  const [liked, setLiked] = useState<string[]>([]);
   const [images, setImages] = useState<{ file: File; url: string }[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +58,7 @@ export default function FeedbackCard({ universe, userId }: { universe: "books" |
 
   const close = () => {
     setOpen(false);
-    if (done) { setDone(false); setMessage(""); setImages([]); setKind("bug"); }
+    if (done) { setDone(false); setMessage(""); setLiked([]); setImages([]); setKind("bug"); }
     setError(null);
   };
 
@@ -62,13 +70,15 @@ export default function FeedbackCard({ universe, userId }: { universe: "books" |
     if (input.current) input.current.value = "";
   };
 
+  const fullMessage = [kind === "jaime" && liked.length ? `J'aime : ${liked.join(", ")}` : "", message.trim()].filter(Boolean).join("\n\n");
+
   const send = async () => {
     setSending(true);
     setError(null);
     try {
       const fd = new FormData();
       fd.set("kind", kind);
-      fd.set("message", message);
+      fd.set("message", fullMessage);
       fd.set("page", window.location.pathname);
       images.forEach((i) => fd.append("images", i.file));
       const res = await fetch("/api/feedback", { method: "POST", body: fd });
@@ -105,19 +115,19 @@ export default function FeedbackCard({ universe, userId }: { universe: "books" |
               Chaque message est lu. Les idées qui reviennent finissent dans une prochaine mise à jour.
             </p>
 
-            <div className="mt-4 grid grid-cols-3 gap-2.5">
+            <div className="mt-4 grid grid-cols-4 gap-2">
               {KINDS.map((k) => (
                 <button
                   key={k.id}
+                  title={k.short}
                   type="button"
                   onClick={() => { setKind(k.id); setOpen(true); }}
-                  className={`btn-press group flex flex-col items-center gap-2 px-2 pb-3 pt-3.5 text-center transition-colors ${manga ? "rounded-md border-2 border-ink bg-paper shadow-[2px_2px_0_var(--color-ink)]" : "rounded-2xl border border-line bg-paper hover:border-violet/60"}`}
+                  className={`btn-press group flex flex-col items-center gap-1.5 px-1 pb-2.5 pt-3 text-center transition-colors ${manga ? "rounded-md border-2 border-ink bg-paper shadow-[2px_2px_0_var(--color-ink)]" : "rounded-2xl border border-line bg-paper hover:border-violet/60"}`}
                 >
                   <span className={`flex h-10 w-10 items-center justify-center rounded-full ${manga ? "bg-violet text-cream" : "bg-violet-soft text-violet-deep transition-colors group-hover:bg-violet group-hover:text-cream"}`}>
                     <KindIcon id={k.id} />
                   </span>
-                  <span className="text-[13px] font-bold text-ink">{k.label}</span>
-                  <span className="text-[10.5px] leading-tight text-muted">{k.short}</span>
+                  <span className="text-[12px] font-bold text-ink">{k.label}</span>
                 </button>
               ))}
             </div>
@@ -139,7 +149,7 @@ export default function FeedbackCard({ universe, userId }: { universe: "books" |
           ) : (
             <div className="flex gap-2">
               <Button variant="ghost" onClick={close} className="flex-1 py-2.5">Annuler</Button>
-              <Button onClick={send} disabled={sending || message.trim().length < 5} className="flex-1 py-2.5">{sending ? "Envoi…" : "Envoyer"}</Button>
+              <Button onClick={send} disabled={sending || fullMessage.length < 5} className="flex-1 py-2.5">{sending ? "Envoi…" : "Envoyer"}</Button>
             </div>
           )
         }
@@ -150,12 +160,31 @@ export default function FeedbackCard({ universe, userId }: { universe: "books" |
           <div className="flex flex-col gap-4">
             <p className="-mt-2 text-[13px] text-muted">{KINDS.find((k) => k.id === kind)!.hint}.</p>
 
+            {kind === "jaime" && (
+              <div className="flex flex-wrap gap-2">
+                {FEATURES[universe].map((f) => {
+                  const on = liked.includes(f);
+                  return (
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setLiked((l) => (on ? l.filter((x) => x !== f) : [...l, f]))}
+                      className={`rounded-full border px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${on ? "border-violet bg-violet text-cream" : "border-line bg-card text-ink-2 hover:border-violet/60"}`}
+                    >
+                      {f}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             <textarea
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              rows={6}
+              rows={kind === "jaime" ? 3 : 6}
               maxLength={4000}
-              placeholder={kind === "bug" ? "Que s'est-il passé ? Sur quelle page ?" : kind === "idee" ? "Décris ce que tu aimerais pouvoir faire…" : "Écris ce que tu veux nous dire…"}
+              placeholder={kind === "bug" ? "Que s'est-il passé ? Sur quelle page ?" : kind === "idee" ? "Décris ce que tu aimerais pouvoir faire…" : kind === "jaime" ? "Pourquoi ? (facultatif)" : "Écris ce que tu veux nous dire…"}
               className="w-full resize-none rounded-xl border border-line bg-input px-3 py-2.5 text-[14px] text-ink outline-none focus:border-violet"
             />
 

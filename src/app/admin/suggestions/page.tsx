@@ -13,6 +13,7 @@ const KIND: Record<string, { label: string; cls: string }> = {
   bug: { label: "Bug", cls: "bg-[#ffedd5] text-[#c2410c]" },
   idee: { label: "Idée", cls: "bg-violet-soft text-violet-deep" },
   retour: { label: "Remarque", cls: "bg-[#ccfbf1] text-[#0f766e]" },
+  jaime: { label: "J'aime", cls: "bg-[#fce7f3] text-[#be185d]" },
 };
 
 /** « iPhone · Safari »… à partir de l'identifiant du navigateur. */
@@ -27,7 +28,7 @@ export default function AdminSuggestions() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [tab, setTab] = useState<"new" | "done" | "discarded">("new");
-  const [kind, setKind] = useState<"all" | "bug" | "idee" | "retour">("all");
+  const [kind, setKind] = useState<"all" | "bug" | "idee" | "retour" | "jaime">("all");
   const [zoom, setZoom] = useState<string | null>(null);
   const [copied, setCopied] = useState<number | null>(null);
   const [copiedImg, setCopiedImg] = useState<string | null>(null);
@@ -102,7 +103,7 @@ export default function AdminSuggestions() {
         { key: "discarded", label: "Jetées", count: items ? count("discarded") : undefined },
       ]} />
       <div className="mb-4 flex flex-wrap gap-1.5">
-        {(["all", "bug", "idee", "retour"] as const).map((k) => (
+        {(["all", "bug", "idee", "retour", "jaime"] as const).map((k) => (
           <button key={k} onClick={() => setKind(k)} className={`rounded-full border px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${kind === k ? "border-ink bg-ink text-paper" : "border-line text-muted hover:text-ink"}`}>
             {k === "all" ? "Tout" : KIND[k].label}
           </button>

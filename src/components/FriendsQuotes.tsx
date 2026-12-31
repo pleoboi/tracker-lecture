@@ -6,9 +6,9 @@ import { hydrateQuotes, type Quote } from "../lib/quotes";
 import QuoteCard from "./QuoteCard";
 import CloudBubble from "./CloudBubble";
 
-const DAYS = 3;
+const HOURS = 24;
 
-/** Accueil : tes citations publiques et celles des membres que tu suis, sur les 3 derniers jours (rien à afficher : la section disparaît). */
+/** Accueil : tes citations publiques et celles des membres que tu suis, depuis 24 heures (rien à afficher : la section disparaît). */
 export default function FriendsQuotes({ userId }: { userId: string }) {
   const [quotes, setQuotes] = useState<Quote[] | null>(null);
   const [version, setVersion] = useState(0);
@@ -30,7 +30,7 @@ export default function FriendsQuotes({ userId }: { userId: string }) {
         .select("*")
         .in("user_id", ids)
         .eq("is_public", true)
-        .gte("created_at", new Date(Date.now() - DAYS * 86400000).toISOString())
+        .gte("created_at", new Date(Date.now() - HOURS * 3600000).toISOString())
         .order("created_at", { ascending: false })
         .limit(12);
       const rows = await hydrateQuotes((data ?? []) as Parameters<typeof hydrateQuotes>[0], userId);

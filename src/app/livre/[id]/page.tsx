@@ -11,7 +11,7 @@ import { supabase } from "../../../lib/supabase";
 import { startReread } from "../../../lib/reread";
 import { useAuth } from "../../../lib/auth-context";
 import type { Book, ReadingLog, ReadSession } from "../../../lib/types";
-import { pct, isCompleted, isAbandoned, readingStats, formatDate, formatDateLong, todayISO } from "../../../lib/books";
+import { pct, isCompleted, isAbandoned, readingStats, formatDateYear, formatDateLong, todayISO } from "../../../lib/books";
 import { Cover, ProgressBar, Pill, Button, AvatarImg, Modal } from "../../../components/ui";
 import { inviteUrl } from "../../../lib/invite";
 import ShareBookModal from "../../../components/ShareBookModal";
@@ -21,12 +21,12 @@ import AddToLibraryModal from "../../../components/AddToLibraryModal";
 import CoverPickerModal from "../../../components/CoverPickerModal";
 import RichTextEditor from "../../../components/RichTextEditor";
 import Lightbox from "../../../components/Lightbox";
-import { notifyUser } from "../../../lib/push.client";
 import { stripHtml } from "../../../lib/googleBooks";
 import { type ReadFormat } from "../../../components/BookSupportFields";
 import ReadSupportRow from "../../../components/ReadSupportRow";
 import DatePicker from "../../../components/DatePicker";
 import { tomeLabel } from "../../../lib/series";
+import { reviewHref } from "../../../lib/reviews";
 import { splitAuthors, authorHref } from "../../../lib/authors";
 import { tagBookSeries } from "../../../lib/seriesTag";
 import { CANONICAL_GENRES, normalizeGenres } from "../../../lib/genres";
@@ -71,6 +71,7 @@ interface MemberEntry {
   userId: string;
   /** Sa copie du livre */
   bookId: number;
+  bookTitle: string;
   displayName: string;
   avatarUrl: string | null;
   rating: number | null;
@@ -160,9 +161,6 @@ export default function BookDetailPage() {
   const [selectedMember, setSelectedMember] = useState<MemberEntry | null>(null);
 
   // Likes de reviews
-  const [reviewLikeCount, setReviewLikeCount] = useState(0);
-  const [reviewLiked, setReviewLiked] = useState(false);
-  const [likeLoading, setLikeLoading] = useState(false);
 
   // Cover picker dans le formulaire d'édition admin
   const [showCoverPickerEdit, setShowCoverPickerEdit] = useState(false);
@@ -328,6 +326,7 @@ export default function BookDetailPage() {
             return {
               userId: ob.user_id,
               bookId: ob.id,
+              bookTitle: ob.title,
               displayName: p?.display_name || "Membre",
               avatarUrl: p?.avatar_url || null,
               rating: ob.rating || null,
@@ -356,70 +355,6 @@ export default function BookDetailPage() {
     load();
   }, [load]);
 
-  // Charge le statut de like quand un membre est sélectionné (a une review)
-  useEffect(() => {
-    if (!selectedMember?.review || !userId) {
-      setReviewLikeCount(0);
-      setReviewLiked(false);
-      return;
-    }
-    const loadLikes = async () => {
-      const [{ count }, { data: myLike }] = await Promise.all([
-        supabase
-          .from("review_likes")
-          .select("*", { count: "exact", head: true })
-          .eq("book_id", id)
-          .eq("reviewer_user_id", selectedMember.userId),
-        supabase
-          .from("review_likes")
-          .select("id")
-          .eq("book_id", id)
-          .eq("reviewer_user_id", selectedMember.userId)
-          .eq("liker_user_id", userId)
-          .maybeSingle(),
-      ]);
-      setReviewLikeCount(count ?? 0);
-      setReviewLiked(!!myLike);
-    };
-    loadLikes();
-  }, [selectedMember, userId, id]);
-
-  const toggleReviewLike = async () => {
-    if (!selectedMember?.review || !userId || likeLoading || selectedMember.userId === userId) return;
-    setLikeLoading(true);
-    if (reviewLiked) {
-      await supabase
-        .from("review_likes")
-        .delete()
-        .eq("book_id", id)
-        .eq("reviewer_user_id", selectedMember.userId)
-        .eq("liker_user_id", userId);
-      setReviewLiked(false);
-      setReviewLikeCount((c) => Math.max(0, c - 1));
-    } else {
-      await supabase.from("review_likes").insert({
-        book_id: id,
-        reviewer_user_id: selectedMember.userId,
-        liker_user_id: userId,
-      });
-      setReviewLiked(true);
-      setReviewLikeCount((c) => c + 1);
-      // Notification pour l'auteur de la review
-      if (selectedMember.userId !== userId && book) {
-        await supabase.from("notifications").insert({
-          user_id: selectedMember.userId,
-          type: "review_like",
-          from_user_id: userId,
-          book_id: id,
-          book_title: book.title,
-        });
-        const senderName = user?.user_metadata?.display_name || user?.email?.split("@")[0] || "Quelqu'un";
-        notifyUser(selectedMember.userId, "Swena", `${senderName} a aimé ta critique sur «${book.title}»`, `/livre/${id}`, "likes");
-      }
-    }
-    setLikeLoading(false);
-  };
-
   const setRating = async (value: number) => {
     if (!activeBook) return;
     updateActiveBook({ ...activeBook, rating: value });
@@ -442,7 +377,7 @@ export default function BookDetailPage() {
     setEnrichInfoMsg(null);
     try {
       const [enrichRes, coversRes] = await Promise.all([
-        fetch(`/api/books/enrich?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author)}`)
+        fetch(`/api/books/enrich?${new URLSearchParams({ title, author, isbn: infoDraft.isbn })}`)
           .then((r) => (r.ok ? r.json() : { summary: null, year: null, genres: [], isbn: null }))
           .catch(() => ({ summary: null as string | null, year: null as number | null, genres: [] as string[], isbn: null as string | null })),
         fetch(`/api/books/covers?${new URLSearchParams({ title, author, isbn: infoDraft.isbn, tome: infoDraft.seriesNumber })}`)
@@ -462,7 +397,7 @@ export default function BookDetailPage() {
       // Genres : ajoutés directement à ceux du livre (liste canonique, étiquette Fiction / Non-Fiction
       // déduite). Visibles et modifiables dans le formulaire avant d'enregistrer.
       const currentGenres = infoDraft.genre.split(", ").filter(Boolean);
-      const mergedGenres = normalizeGenres([...currentGenres, ...((enrichRes.genres ?? []) as string[])], { web: true }).genre;
+      const mergedGenres = normalizeGenres([...currentGenres, ...((enrichRes.genres ?? []) as string[])]).genre;
       const newGenres = mergedGenres.split(", ").filter((g) => g && !currentGenres.includes(g));
       if (mergedGenres) setInfoDraft((d) => ({ ...d, genre: mergedGenres }));
 
@@ -1181,8 +1116,8 @@ export default function BookDetailPage() {
             </div>
             {(stats.startDate || stats.endDate || stats.durationDays || stats.pagesPerDay) && (
               <div className="flex justify-between">
-                <Stat label="Commencé" value={formatDate(stats.startDate)} />
-                <Stat label={done ? "Terminé" : "Dernière"} value={formatDate(stats.endDate)} />
+                <Stat label="Commencé" value={formatDateYear(stats.startDate)} />
+                <Stat label={done ? "Terminé" : "Dernière"} value={formatDateYear(stats.endDate)} />
                 <Stat label="Durée" value={stats.durationDays ? `${stats.durationDays} j` : "—"} accent="text-violet-deep" />
                 <Stat label="Rythme" value={stats.pagesPerDay ? `${stats.pagesPerDay} p./j` : "—"} accent="text-sage" />
               </div>
@@ -1262,9 +1197,9 @@ export default function BookDetailPage() {
                     <div key={e.key} className="flex items-center gap-2 py-0.5">
                       <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${e.now ? "border border-violet text-violet-deep" : "bg-violet text-cream"}`}>{i + 1}</span>
                       <div className="min-w-0 flex-1">
-                        {e.start && <span className="text-[11px] text-muted">{formatDate(e.start)} →{" "}</span>}
+                        {e.start && <span className="text-[11px] text-muted">{formatDateYear(e.start)} →{" "}</span>}
                         <span className="text-[11.5px] font-medium text-ink">
-                          {e.now ? "en cours" : e.end ? formatDate(e.end) : "Date inconnue"}
+                          {e.now ? "en cours" : e.end ? formatDateYear(e.end) : "Date inconnue"}
                         </span>
                         {i > 0 && (
                           <span className="ml-1.5 rounded-md bg-violet-soft px-1.5 py-0.5 text-[9.5px] font-medium text-violet-deep">Relecture</span>
@@ -1399,6 +1334,9 @@ export default function BookDetailPage() {
             ) : (
               <p className="text-[13px] text-ink-2">Aucune review pour le moment.</p>
             )}
+            {!editingNotes && activeBook!.notes && userId && (
+              <Link href={reviewHref(activeBook!.id, userId)} className="inline-flex min-h-9 items-center self-start text-[12px] font-semibold text-amber-label">J&apos;aime et commentaires ›</Link>
+            )}
           </div>}
 
           {/* Sessions de lecture : un résumé, la liste complète s'ouvre dans une fenêtre */}
@@ -1424,7 +1362,7 @@ export default function BookDetailPage() {
       {/* Le club : qui a lu, qui lit, qui veut lire */}
       {clubSheet && (() => {
         const me: ReadonlyArray<MemberEntry> = activeBook && ((clubSheet === "completed" && isCompleted(activeBook)) || (clubSheet !== "completed" && activeBook.status === clubSheet))
-          ? [{ userId: userId ?? "", bookId: activeBook.id, displayName: "Toi", avatarUrl: null, rating: activeBook.rating || null, review: null, status: activeBook.status, dateRead: activeBook.date_read ?? null, isFollowed: false, progress: activeBook.progress, pages: activeBook.pages, reads: readSessions.length + (isCompleted(activeBook) ? 1 : 0), rereading: activeBook.status === "reading" && readSessions.length > 0 }]
+          ? [{ userId: userId ?? "", bookId: activeBook.id, bookTitle: activeBook.title, displayName: "Toi", avatarUrl: null, rating: activeBook.rating || null, review: null, status: activeBook.status, dateRead: activeBook.date_read ?? null, isFollowed: false, progress: activeBook.progress, pages: activeBook.pages, reads: readSessions.length + (isCompleted(activeBook) ? 1 : 0), rereading: activeBook.status === "reading" && readSessions.length > 0 }]
           : [];
         const list = [...me, ...memberActivity.filter((m) => m.status === clubSheet)];
         const tabs = [
@@ -1465,7 +1403,7 @@ export default function BookDetailPage() {
                             <span className="shrink-0 text-[11px] text-muted">{m.pages > 0 ? `p. ${m.progress} / ${m.pages} · ${pc} %` : `p. ${m.progress}`}</span>
                           </div>
                         ) : clubSheet === "completed" ? (
-                          m.dateRead && <p className="text-[11px] text-muted">Lu le {formatDate(m.dateRead)}</p>
+                          m.dateRead && <p className="text-[11px] text-muted">Lu le {formatDateYear(m.dateRead)}</p>
                         ) : (
                           <p className="text-[11px] text-muted">Dans sa liste « envie de lire »</p>
                         )}
@@ -1797,20 +1735,9 @@ export default function BookDetailPage() {
                       « {selectedMember.review} »
                     </p>
                   )}
-                  {selectedMember.userId !== userId && (
-                    <button
-                      onClick={toggleReviewLike}
-                      disabled={likeLoading}
-                      className={`mt-3 flex items-center gap-2 rounded-xl border px-3 py-2 text-[12px] font-semibold transition-colors ${
-                        reviewLiked
-                          ? "border-danger/30 bg-danger-soft text-danger"
-                          : "border-line bg-paper text-muted hover:border-danger/30 hover:text-danger"
-                      }`}
-                    >
-                      <span className="text-sm">{reviewLiked ? "♥" : "♡"}</span>
-                      {reviewLikeCount > 0 ? `${reviewLikeCount} j'aime` : "J'aime"}
-                    </button>
-                  )}
+                  <Link href={reviewHref(selectedMember.bookId, selectedMember.userId)} className="mt-3 inline-flex min-h-9 items-center text-[12.5px] font-semibold text-violet-deep">
+                    Aimer ou commenter ›
+                  </Link>
                 </>
               ) : (
                 <p className="text-[13px] italic text-ink-2">Pas encore de review pour ce livre.</p>

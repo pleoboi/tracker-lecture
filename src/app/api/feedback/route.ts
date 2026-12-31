@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 const BUCKET = "feedback";
-const KINDS: Record<string, string> = { bug: "Bug", idee: "Idée de fonctionnalité", retour: "Retour / remarque" };
+const KINDS: Record<string, string> = { bug: "Bug", idee: "Idée de fonctionnalité", retour: "Retour / remarque", jaime: "Fonctionnalités aimées" };
 const MAX_IMAGES = 3;
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
 
   // Alerte push sur Swena Admin dès qu'un retour est enregistré (le mail seul ne suffisait pas : il peut ne pas arriver)
   if (!dbError) {
-    const KIND_PUSH: Record<string, string> = { bug: "Bug signalé", idee: "Nouvelle idée", retour: "Nouvel avis" };
+    const KIND_PUSH: Record<string, string> = { bug: "Bug signalé", idee: "Nouvelle idée", retour: "Nouvel avis", jaime: "Ce que j'aime" };
     await notifyAdmin({
       title: `${KIND_PUSH[kind] ?? "Nouveau retour"} · ${name}`,
       body: message.length > 110 ? message.slice(0, 110) + "…" : message,

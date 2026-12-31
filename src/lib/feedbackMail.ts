@@ -6,6 +6,7 @@ const KIND: Record<string, { label: string; color: string; soft: string; sentenc
   bug: { label: "Bug", color: "#c2410c", soft: "#ffedd5", sentence: "signale un bug" },
   idee: { label: "Idée", color: "#5a1dca", soft: "#e6dff6", sentence: "propose une idée" },
   retour: { label: "Remarque", color: "#0f766e", soft: "#ccfbf1", sentence: "donne son avis" },
+  jaime: { label: "J'aime", color: "#be185d", soft: "#fce7f3", sentence: "dit ce qui lui plaît" },
 };
 
 /** « iPhone · Safari », « Windows · Chrome »… à partir de l'identifiant du navigateur. */

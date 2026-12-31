@@ -31,12 +31,12 @@ type Palette = { eyebrow: string; name: string; pages: string; muted: string; st
 
 function Content({ champion, yesterday, p, label = "Champion du jour", note }: { champion: ChampionData; yesterday: ChampionData | null; p: Palette; label?: string; note?: string }) {
   return (
-    <div className="relative flex flex-col gap-3 px-5 pb-9 pt-5">
+    <div className="relative flex flex-col gap-1.5 px-4 pb-6 pt-3.5">
       <p className={`text-[10px] font-semibold uppercase tracking-[0.22em] ${p.eyebrow}`}>{label}</p>
       <div className="flex items-end justify-between gap-4">
-        <p className={`min-w-0 truncate font-serif text-[26px] font-black leading-none ${p.name}`}>{champion.name}</p>
+        <p className={`min-w-0 truncate font-serif text-[22px] font-black leading-none ${p.name}`}>{champion.name}</p>
         <p className={`shrink-0 font-serif leading-none ${p.pages}`}>
-          <span className="text-[34px] font-black">{champion.pages}</span>
+          <span className="text-[28px] font-black">{champion.pages}</span>
           <span className={`ml-1 text-[12px] font-medium ${p.muted}`}>pages</span>
         </p>
       </div>
@@ -138,7 +138,7 @@ export function ChampionFrost({ champion, yesterday, onOpen, label, note }: Prop
   return (
     <Shell onOpen={onOpen} className="rounded-2xl border border-[#d5e4f7] shadow-sm" style={{ background: "linear-gradient(180deg, #f4f9ff 0%, #dbe9fb 100%)" }}>
       <Snowfall color="#8fb4e6" />
-      <SnowGround fill="#ffffff" h={22} />
+      <SnowGround fill="#ffffff" h={16} />
       <Content champion={champion} yesterday={yesterday} label={label} note={note} p={{ eyebrow: "text-[#4a76b8]", name: "text-[#17325c]", pages: "text-[#17325c]", muted: "text-[#5f7fa8]", strong: "text-[#17325c]" }} />
     </Shell>
   );

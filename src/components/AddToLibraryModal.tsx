@@ -1,6 +1,8 @@
 "use client";
 
 import { completedBookLogs } from "../lib/spreadPages";
+import ReadWhen, { defaultWhen, type When } from "./ReadWhen";
+import { todayISO } from "../lib/books";
 import { useState, useEffect } from "react";
 import { canonicalBook } from "@/lib/canonicalBook";
 import { titleLike } from "@/lib/bookMatch";
@@ -50,6 +52,7 @@ export default function AddToLibraryModal({
   const [endDate, setEndDate] = useState("");
   const [pages, setPages] = useState("");
   const [currentPage, setCurrentPage] = useState("");
+  const [readWhen, setReadWhen] = useState<When | null>(null);
   // Unité de saisie de la progression — purement présentationnelle : la page
   // atteinte est toujours convertie et stockée en pages (progress).
   const [progressMode, setProgressMode] = useState<"pages" | "percent">("pages");
@@ -65,7 +68,7 @@ export default function AddToLibraryModal({
       setStartDate("");
       setEndDate("");
       setPages(book.pages ? String(book.pages) : "");
-      setCurrentPage("");
+      setCurrentPage(""); setReadWhen(null);
       setProgressMode("pages");
       setRating(0); setReadFormat(null); setOwnedPaper(false);
       setCoverUrl(book.cover_url ?? null);
@@ -78,6 +81,7 @@ export default function AddToLibraryModal({
 
   // Pages totales effectives : le champ saisi, sinon celles déjà connues du livre.
   const effectivePages = Number(pages) || book.pages || 0;
+  const pagesSoFar = !currentPage || effectivePages <= 0 ? 0 : progressMode === "percent" ? Math.round((Math.min(Number(currentPage), 100) / 100) * effectivePages) : Math.min(Number(currentPage), effectivePages);
 
   const handleSave = async () => {
     if (!user) return;
@@ -151,6 +155,11 @@ export default function AddToLibraryModal({
       return;
     }
     if (!book.series) void tagBookSeries(inserted.id, book.title, book.author);
+
+    // Pages déjà lues le jour de l'ajout : une vraie session, sinon elles manquent aux stats et au classement
+    if (status === "reading" && currentAsPages > 0 && (readWhen ?? defaultWhen(currentAsPages, startDate)) === "today") {
+      await supabase.from("reading_logs").insert({ book_id: inserted.id, date: todayISO(), pages_read: currentAsPages, end_page: currentAsPages, user_id: user.id });
+    }
 
     if (status === "completed" && endDate && n > 0) {
       await supabase.from("reading_logs").insert(
@@ -276,7 +285,7 @@ export default function AddToLibraryModal({
                     <button
                       key={m}
                       type="button"
-                      onClick={() => { setProgressMode(m); setCurrentPage(""); }}
+                      onClick={() => { setProgressMode(m); setCurrentPage(""); setReadWhen(null); }}
                       className={`min-h-[34px] px-3.5 py-2 transition-colors active:opacity-80 ${
                         progressMode === m ? "bg-violet text-cream" : "bg-card text-muted"
                       }`}
@@ -323,6 +332,8 @@ export default function AddToLibraryModal({
               />
             </div>
           )}
+
+          {status === "reading" && <ReadWhen pages={pagesSoFar} value={readWhen ?? defaultWhen(pagesSoFar, startDate)} onChange={setReadWhen} />}
 
           {/* Date de fin */}
           {status === "completed" && (

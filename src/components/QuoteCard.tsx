@@ -8,7 +8,15 @@ import { AvatarImg } from "./ui";
 import { BOOK_PANEL } from "./BookSheet";
 import { toggleQuoteLike, type Quote } from "../lib/quotes";
 import { supabase } from "../lib/supabase";
-import QuoteLikers from "./QuoteLikers";
+import Likers from "./Likers";
+import { fetchLikers } from "../lib/likers";
+
+/** La carte ajoute déjà les guillemets : on retire ceux tapés autour de la citation. */
+const bare = (t: string) => {
+  const s = t.trim();
+  const inner = /^(?:«\s*([^«»]*?)\s*»|"([^"]*)"|“([^“”]*)”)$/.exec(s);
+  return (inner && (inner[1] ?? inner[2] ?? inner[3])) || s;
+};
 
 /** Aperçu des citations en nuage : au-delà, texte coupé avec « … » (un appui ouvre la citation entière). */
 const PREVIEW_MAX = 110;
@@ -80,7 +88,7 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
       <div className="animate-cloudOpen relative w-full max-w-[360px]">
         <CloudBubble variant="b">
         <div className="relative flex max-h-[60vh] flex-col gap-3 overflow-y-auto px-6 pb-6">
-          <p className="font-serif text-[17px] font-medium italic leading-relaxed text-ink">« {quote.body} »</p>
+          <p className="font-serif text-[17px] font-medium italic leading-relaxed text-ink">« {bare(quote.body)} »</p>
           <p className="text-[12.5px] text-muted">
             <span className="font-semibold text-ink-2">{quote.book_title}</span>
             {quote.book_author ? ` · ${quote.book_author}` : ""}
@@ -108,14 +116,14 @@ export default function QuoteCard({ quote, me, showBook = true, showMember = tru
   return (
     <>
     {cloud}
-    {showLikers && <QuoteLikers quoteId={quote.id} me={me} onClose={() => setShowLikers(false)} />}
+    {showLikers && <Likers title="Ont aimé cette citation" load={() => fetchLikers("quote", quote.id)} me={me} onClose={() => setShowLikers(false)} />}
     <article className={`flex flex-col ${plain ? "gap-1.5" : compact ? "gap-1.5 rounded-2xl border border-line p-3 bg-card" : `gap-3 p-4 ${BOOK_PANEL}`}`}>
       {compact ? (
         <button type="button" onClick={() => setOpen(true)} aria-label="Lire la citation en entier" className="cursor-pointer text-left font-serif text-[13px] font-medium italic leading-snug text-ink">
-          {quote.body.length > PREVIEW_MAX ? `« ${quote.body.slice(0, PREVIEW_MAX).trimEnd()}… ` : `« ${quote.body} »`}
+          {bare(quote.body).length > PREVIEW_MAX ? `« ${bare(quote.body).slice(0, PREVIEW_MAX).trimEnd()}… »` : `« ${bare(quote.body)} »`}
         </button>
       ) : (
-        <p className="font-serif text-[15px] font-medium italic leading-relaxed text-ink">« {quote.body} »</p>
+        <p className="font-serif text-[15px] font-medium italic leading-relaxed text-ink">« {bare(quote.body)} »</p>
       )}
 
       {showBook && (

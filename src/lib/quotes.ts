@@ -94,17 +94,3 @@ export async function toggleQuoteLike(quote: Pick<Quote, "id" | "user_id" | "boo
     console.warn("[citation] notification non envoyée", e);
   }
 }
-
-export type QuoteLiker = { id: string; name: string; avatar: string | null };
-
-/** Membres qui ont aimé une citation, du plus récent au plus ancien. */
-export async function fetchQuoteLikers(quoteId: number): Promise<QuoteLiker[]> {
-  const { data, error } = await supabase.from("quote_likes").select("user_id").eq("quote_id", quoteId).order("created_at", { ascending: false });
-  if (error) throw error;
-  const ids = ((data ?? []) as { user_id: string }[]).map((l) => l.user_id);
-  if (!ids.length) return [];
-  const { data: profs, error: pErr } = await supabase.from("user_profiles").select("id, display_name, avatar_url").in("id", ids);
-  if (pErr) throw pErr;
-  const pm = new Map(((profs ?? []) as { id: string; display_name: string | null; avatar_url: string | null }[]).map((p) => [p.id, p]));
-  return ids.map((id) => ({ id, name: pm.get(id)?.display_name || "Membre", avatar: pm.get(id)?.avatar_url ?? null }));
-}

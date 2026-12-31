@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { stripHtml, mapCategoriesToGenres, pickBookExtract, isFrench } from "../../../../lib/googleBooks";
+import { findGenres } from "../../../../lib/findGenres.server";
 
 export const dynamic = "force-dynamic";
 
@@ -71,7 +72,8 @@ async function fromGoogleBooks(title: string, author: string) {
       const pool = matches.length > 0 ? matches : items;
 
       for (const it of pool) {
-        (it.volumeInfo?.categories || []).forEach((c) => categories.add(c));
+        // Jamais les genres d'un autre livre quand aucun titre ne correspond
+        if (matches.length > 0) (it.volumeInfo?.categories || []).forEach((c) => categories.add(c));
         if (year == null) {
           const m = (it.volumeInfo?.publishedDate || "").match(/\d{4}/);
           if (m) year = Number(m[0]);
@@ -131,7 +133,7 @@ async function fromGoogleBooks(title: string, author: string) {
       isbnCandidates.find((c) => c.fr) ??
       isbnCandidates[0])?.isbn ?? null;
 
-  return { summary, genres: mapCategoriesToGenres([...categories]), year, isbn };
+  return { summary, categories: [...categories, ...mapCategoriesToGenres([...categories])], year, isbn };
 }
 
 // Repli résumé : Wikipédia FR, avec vérification stricte livre ≠ film/série.
@@ -158,9 +160,11 @@ export async function GET(req: Request) {
   const author = url.searchParams.get("author")?.trim() || "";
   if (!title) return NextResponse.json({ summary: null, genres: [], year: null, isbn: null });
 
+  const isbn = (url.searchParams.get("isbn") ?? "").replace(/[^0-9Xx]/g, "");
   const gb = await fromGoogleBooks(title, author);
   let summary: string | null = gb.summary;
   if (!summary) summary = await fromWikipedia(title, author);
 
-  return NextResponse.json({ summary, genres: gb.genres, year: gb.year, isbn: gb.isbn });
+  const genres = await findGenres({ title, author, isbn: isbn || gb.isbn, summary, categories: gb.categories, year: gb.year });
+  return NextResponse.json({ summary, genres, year: gb.year, isbn: gb.isbn });
 }

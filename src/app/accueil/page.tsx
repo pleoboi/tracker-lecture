@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../lib/auth-context";
 import type { Book, ReadingLog } from "../../lib/types";
@@ -26,6 +27,10 @@ import { notifyUser } from "../../lib/push.client";
 import HomeSuggestions from "../../components/HomeSuggestions";
 import { maskPrivateSessions } from "../../lib/privacy";
 import HomeBadges from "../../components/HomeBadges";
+import CollectorReminder from "../../components/CollectorReminder";
+import Likers from "../../components/Likers";
+import { fetchLikers } from "../../lib/likers";
+import { reviewHref } from "../../lib/reviews";
 
 const today = new Intl.DateTimeFormat("fr-FR", {
   weekday: "long",
@@ -131,6 +136,7 @@ export default function AccueilPage() {
   const [activityLoading, setActivityLoading] = useState(true);
   const [todayChampion, setTodayChampion] = useState<Champion | null>(null);
   const [yesterdayChampion, setYesterdayChampion] = useState<Champion | null>(null);
+  const [likersOf, setLikersOf] = useState<{ title: string; load: () => ReturnType<typeof fetchLikers> } | null>(null);
   const [showPodium, setShowPodium] = useState(false);
   const [selectedChallenge, setSelectedChallenge] = useState<ChallengeSummary | null>(null);
   const [likeMap, setLikeMap] = useState<Map<string, { count: number; liked: boolean }>>(new Map());
@@ -151,7 +157,6 @@ export default function AccueilPage() {
 
   // Mini-modal note / review
   const [noteModal, setNoteModal] = useState<{
-    type: "review" | "session";
     text: string;
     member: string;
     date?: string;
@@ -580,15 +585,13 @@ export default function AccueilPage() {
   };
 
   // Like + commentaires — chargés à l'ouverture de la modale.
-  // Type "session" → like sur la session (session_likes) et commentaires (session_comments).
-  // Type "review"  → like sur la review du livre (review_likes), pas de commentaires.
+  // Notes de session seulement : une critique s'ouvre sur sa propre page.
   useEffect(() => {
     if (!noteModal || !userId) {
       setNoteLiked(false); setNoteLikeCount(0); setComments([]); setCommentText("");
       return;
     }
     const fetchAll = async () => {
-      if (noteModal.type === "session") {
         const logIdStr = String(noteModal.logId);
         const [{ count }, { data: mine }] = await Promise.all([
           supabase.from("session_likes").select("*", { count: "exact", head: true })
@@ -619,28 +622,15 @@ export default function AccueilPage() {
           name: profMap.get(c.user_id)?.name ?? "Membre",
           avatar: profMap.get(c.user_id)?.avatar ?? null,
         })));
-      } else {
-        const [{ count }, { data: mine }] = await Promise.all([
-          supabase.from("review_likes").select("*", { count: "exact", head: true })
-            .eq("book_id", noteModal.bookId).eq("reviewer_user_id", noteModal.reviewerUserId),
-          supabase.from("review_likes").select("id")
-            .eq("book_id", noteModal.bookId).eq("reviewer_user_id", noteModal.reviewerUserId)
-            .eq("liker_user_id", userId).maybeSingle(),
-        ]);
-        setNoteLikeCount(count ?? 0);
-        setNoteLiked(!!mine);
-        setComments([]);
-      }
       setCommentText("");
     };
     fetchAll();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [noteModal?.logId, noteModal?.type, noteModal?.bookId, noteModal?.reviewerUserId, userId]);
+  }, [noteModal?.logId, noteModal?.bookId, noteModal?.reviewerUserId, userId]);
 
   const toggleNoteLike = async () => {
     if (!noteModal || !userId || noteModal.reviewerUserId === userId || noteLikeLoading) return;
     setNoteLikeLoading(true);
-    if (noteModal.type === "session") {
       const logIdStr = String(noteModal.logId);
       if (noteLiked) {
         await supabase.from("session_likes").delete()
@@ -666,36 +656,6 @@ export default function AccueilPage() {
           "likes",
         );
       }
-    } else {
-      if (noteLiked) {
-        await supabase.from("review_likes").delete()
-          .eq("book_id", noteModal.bookId).eq("reviewer_user_id", noteModal.reviewerUserId)
-          .eq("liker_user_id", userId);
-        setNoteLiked(false);
-        setNoteLikeCount((n) => Math.max(0, n - 1));
-      } else {
-        await supabase.from("review_likes").upsert(
-          { book_id: noteModal.bookId, reviewer_user_id: noteModal.reviewerUserId, liker_user_id: userId },
-          { onConflict: "book_id,reviewer_user_id,liker_user_id" }
-        );
-        setNoteLiked(true);
-        setNoteLikeCount((n) => n + 1);
-        await supabase.from("notifications").insert({
-          user_id: noteModal.reviewerUserId,
-          type: "review_like",
-          from_user_id: userId,
-          book_id: noteModal.bookId,
-          book_title: noteModal.bookTitle,
-        });
-        notifyUser(
-          noteModal.reviewerUserId,
-          "Swena",
-          `${displayName} a aimé ta critique sur «${noteModal.bookTitle || "ton livre"}»`,
-          noteModal.bookId ? `/livre/${noteModal.bookId}` : undefined,
-          "likes",
-        );
-      }
-    }
     setNoteLikeLoading(false);
   };
 
@@ -954,8 +914,9 @@ export default function AccueilPage() {
                         likeData={likeMap.get(String(log.id))}
                         currentUserId={userId}
                         onLike={() => handleLike(log)}
-                        onNoteClick={(type, text, photoUrl, date, bookId, reviewerUserId, bookTitle, logId) =>
-                          setNoteModal({ type, text, member: log.memberName, date, photoUrl, bookId, reviewerUserId, bookTitle, logId })
+                        onLikers={() => setLikersOf({ title: "Ont aimé cette activité", load: () => fetchLikers("session", log.id) })}
+                        onNoteClick={(text, photoUrl, date, bookId, reviewerUserId, bookTitle, logId) =>
+                          setNoteModal({ text, member: log.memberName, date, photoUrl, bookId, reviewerUserId, bookTitle, logId })
                         }
                       />
                     ))}
@@ -1116,12 +1077,8 @@ export default function AccueilPage() {
           >
             {/* Header fixe */}
             <div className="flex shrink-0 items-center justify-between px-5 pt-5 pb-3">
-              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
-                noteModal.type === "review"
-                  ? "bg-amber-soft text-amber-label"
-                  : "bg-violet-soft text-violet-deep"
-              }`}>
-                {noteModal.type === "review" ? "Review globale" : "Note de session"}
+              <span className="rounded-full bg-violet-soft px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-violet-deep">
+                Note de session
               </span>
               <div className="text-right">
                 <p className="text-[11px] font-semibold text-ink">{noteModal.member}</p>
@@ -1168,8 +1125,7 @@ export default function AccueilPage() {
               )}
 
               {/* Commentaires (sessions uniquement) */}
-              {noteModal.type === "session" && (
-                <div className="mt-1 flex flex-col gap-2 border-t border-line pt-3">
+              <div className="mt-1 flex flex-col gap-2 border-t border-line pt-3">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">
                     {comments.length > 0 ? `Commentaires (${comments.length})` : "Commentaires"}
                   </p>
@@ -1199,14 +1155,12 @@ export default function AccueilPage() {
                     ))
                   )}
                 </div>
-              )}
             </div>
 
             {/* Footer fixe */}
             <div className="flex shrink-0 flex-col gap-2 border-t border-line px-5 py-4">
               {/* Champ commentaire (sessions uniquement) */}
-              {noteModal.type === "session" && (
-                <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={commentText}
@@ -1224,7 +1178,6 @@ export default function AccueilPage() {
                     {commentSending ? "…" : "Envoyer"}
                   </button>
                 </div>
-              )}
 
               {noteModal.reviewerUserId !== userId ? (
                 <button
@@ -1237,14 +1190,18 @@ export default function AccueilPage() {
                   }`}
                 >
                   <span className="text-sm">{noteLiked ? "♥" : "♡"}</span>
-                  {noteLikeCount > 0 ? `${noteLikeCount} j'aime` : "J'aime"} cette {noteModal.type === "review" ? "critique" : "activité"}
+                  {noteLikeCount > 0 ? `${noteLikeCount} j'aime` : "J'aime"} cette activité
                 </button>
               ) : (
                 noteLikeCount > 0 && (
-                  <p className="flex items-center gap-1.5 px-1 text-[12px] font-medium text-muted">
+                  <button
+                    type="button"
+                    onClick={() => setLikersOf({ title: "Ont aimé cette activité", load: () => fetchLikers("session", noteModal.logId) })}
+                    className="flex items-center gap-1.5 self-start px-1 text-[12px] font-medium text-muted underline decoration-current/30 underline-offset-2 hover:text-ink"
+                  >
                     <span className="text-danger">♥</span>
-                    {noteLikeCount} j&apos;aime sur cette {noteModal.type === "review" ? "critique" : "activité"}
-                  </p>
+                    {noteLikeCount} j&apos;aime sur cette activité
+                  </button>
                 )
               )}
               <button
@@ -1258,6 +1215,8 @@ export default function AccueilPage() {
         </div>
       )}
 
+      {likersOf && <Likers {...likersOf} me={userId} above onClose={() => setLikersOf(null)} />}
+      {userId && <CollectorReminder userId={userId} />}
       <Lightbox src={lightboxUrl} onClose={() => setLightboxUrl(null)} />
     </div>
   );
@@ -1268,24 +1227,24 @@ function BookCard({ book }: { book: Book }) {
   const p = pct(book);
   return (
     <Link href={`/livre/${book.id}`} className="card-lift bezel block">
-      <div className="bezel-inner flex items-center gap-3.5 p-3">
+      <div className="bezel-inner flex items-center gap-3 px-2.5 py-2">
         <Cover
           id={book.id}
           title={book.title}
           coverUrl={book.cover_url}
-          className="h-[80px] w-[56px] shrink-0"
+          className="h-[60px] w-[42px] shrink-0"
           rounded="rounded-[3px]"
         />
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div>
-            <h3 className="truncate font-serif text-[15px] font-semibold text-ink">{book.title}</h3>
-            <p className="truncate text-[11.5px] text-muted">{book.author}</p>
+            <h3 className="truncate font-serif text-[14px] leading-tight font-semibold text-ink">{book.title}</h3>
+            <p className="truncate text-[11px] leading-tight text-muted">{book.author}</p>
           </div>
-          <div className="nums flex items-center justify-between text-[11px]">
+          <div className="nums flex items-center justify-between text-[10.5px] leading-tight">
             <span className="font-medium text-ink-2">p. {book.progress} / {book.pages}</span>
             <span className="font-bold text-violet-deep">{p}%</span>
           </div>
-          <ProgressBar value={p / 100} className="h-1.5" />
+          <ProgressBar value={p / 100} className="h-1" />
         </div>
       </div>
     </Link>
@@ -1298,6 +1257,7 @@ function ActivityCarouselItem({
   likeData,
   currentUserId,
   onLike,
+  onLikers,
   onNoteClick,
 }: {
   log: ActivityLog;
@@ -1305,10 +1265,14 @@ function ActivityCarouselItem({
   likeData?: { count: number; liked: boolean };
   currentUserId?: string;
   onLike?: (logId: string) => void;
-  onNoteClick?: (type: "review" | "session", text: string, photoUrl: string | null | undefined, date: string, bookId: number, reviewerUserId: string, bookTitle: string, logId: number) => void;
+  onLikers?: () => void;
+  onNoteClick?: (text: string, photoUrl: string | null | undefined, date: string, bookId: number, reviewerUserId: string, bookTitle: string, logId: number) => void;
 }) {
+  const router = useRouter();
   const todayStr = todayISO();
   const showBadge = isChampion && log.date === todayStr;
+  const own = log.user_id === currentUserId;
+  const count = likeData?.count ?? 0;
 
   const actionLabel = log.eventType === "start"
     ? { text: "Commencé", color: "text-violet-deep" }
@@ -1381,7 +1345,7 @@ function ActivityCarouselItem({
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  onNoteClick?.("review", log.bookReview!, null, log.date, log.bookId, log.user_id!, log.bookTitle, log.id);
+                  router.push(reviewHref(log.bookId, log.user_id!));
                 }}
                 className="flex h-[18px] w-[18px] items-center justify-center rounded bg-[#e4c97e] text-[9px] font-bold text-[#7a5c00]"
                 title="Voir la review"
@@ -1395,7 +1359,6 @@ function ActivityCarouselItem({
                   e.preventDefault();
                   e.stopPropagation();
                   onNoteClick?.(
-                    "session",
                     (log.allNotes && log.allNotes.length > 1)
                       ? (log.allNotes.some(isHtmlNote) ? log.allNotes.map(noteToHtml).join("<hr />") : log.allNotes.join("\n\n— \n\n"))
                       : (log.allNotes?.[0] ?? log.session_notes ?? ""),
@@ -1443,37 +1406,29 @@ function ActivityCarouselItem({
             <span className="truncate text-[10px] font-medium text-muted">{log.memberName}</span>
           </>
         )}
-        {log.eventType !== "start" && (
-          log.user_id !== currentUserId ? (
+        {/* Le cœur aime ou n'aime plus ; le chiffre montre qui a aimé. Sur sa propre activité, tout ouvre la liste. */}
+        {log.eventType !== "start" && (own ? count > 0 : true) && (
+          <div className="flex shrink-0 items-center" style={own || likeData?.liked ? { color: "#e05c7a" } : undefined}>
             <button
-              onClick={(e) => { e.preventDefault(); e.stopPropagation(); onLike?.(String(log.id)); }}
-              className="flex shrink-0 items-center gap-1 transition-transform active:scale-90"
+              type="button"
+              onClick={() => (own ? onLikers?.() : onLike?.(String(log.id)))}
+              aria-pressed={own ? undefined : !!likeData?.liked}
+              aria-label={own ? `Voir qui a aimé (${count})` : likeData?.liked ? "Retirer mon like" : "Aimer cette activité"}
+              className={`-my-2 py-2 pl-2 text-[18px] leading-none transition-transform active:scale-90 ${own || likeData?.liked ? "" : count > 0 ? "text-muted" : "text-line"}`}
             >
-              {likeData && likeData.count > 0 ? (
-                <>
-                  <span
-                    className={`text-[18px] leading-none ${likeData.liked ? "" : "text-muted"}`}
-                    style={likeData.liked ? { color: "#e05c7a" } : undefined}
-                  >
-                    {likeData.liked ? "♥" : "♡"}
-                  </span>
-                  <span
-                    className={`text-[11px] ${likeData.liked ? "font-bold" : "font-medium text-muted"}`}
-                    style={likeData.liked ? { color: "#e05c7a" } : undefined}
-                  >
-                    {likeData.count}
-                  </span>
-                </>
-              ) : (
-                <span className="text-[18px] leading-none text-line">♡</span>
-              )}
+              {own || likeData?.liked ? "♥" : "♡"}
             </button>
-          ) : likeData && likeData.count > 0 ? (
-            <span className="flex shrink-0 items-center gap-1">
-              <span className="text-[18px] leading-none" style={{ color: "#e05c7a" }}>♥</span>
-              <span className="text-[11px] font-bold" style={{ color: "#e05c7a" }}>{likeData.count}</span>
-            </span>
-          ) : null
+            {count > 0 && (
+              <button
+                type="button"
+                onClick={() => onLikers?.()}
+                aria-label={`Voir qui a aimé (${count})`}
+                className={`-my-2 py-2 pl-1 pr-1.5 text-[11px] underline decoration-current/30 underline-offset-2 ${own || likeData?.liked ? "font-bold" : "font-medium text-muted"}`}
+              >
+                {count}
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>

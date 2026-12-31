@@ -7,6 +7,7 @@ import { supabase } from "../../../../lib/supabase";
 import type { Book } from "../../../../lib/types";
 import { isCompleted } from "../../../../lib/books";
 import { Cover } from "../../../../components/ui";
+import { reviewHref } from "../../../../lib/reviews";
 import MemberSectionHeader from "../../../../components/MemberSectionHeader";
 
 export default function MemberReviewsPage() {
@@ -73,6 +74,7 @@ export default function MemberReviewsPage() {
                 >
                   {!b.notes?.trimStart().startsWith("<") ? b.notes : undefined}
                 </div>
+                <Link href={reviewHref(b.id, memberId)} className="mt-1.5 inline-flex min-h-9 items-center text-[12px] font-semibold text-violet-deep">J&apos;aime et commentaires ›</Link>
               </div>
             </div>
           ))}

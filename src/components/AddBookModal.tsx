@@ -1,6 +1,8 @@
 "use client";
 
 import { completedBookLogs } from "../lib/spreadPages";
+import ReadWhen, { defaultWhen, type When } from "./ReadWhen";
+import { todayISO } from "../lib/books";
 import { useState, useEffect, useRef } from "react";
 import { canonicalBook } from "@/lib/canonicalBook";
 import { titleLike } from "@/lib/bookMatch";
@@ -11,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "../lib/auth-context";
 import { searchBooks, type BookSuggestion } from "../lib/googleBooks";
 import type { Book } from "../lib/types";
+import { CANONICAL_GENRES, normalizeGenres } from "../lib/genres";
 import { Modal, Button, FieldLabel, inputClass, Cover, HalfStarPicker } from "./ui";
 import CoverPickerModal from "./CoverPickerModal";
 import BarcodeScannerModal from "./BarcodeScannerModal";
@@ -31,17 +34,7 @@ const STATUS_OPTIONS: { value: Status; label: string }[] = [
 type Draft = { title: string; author: string; pages: string; genre: string; year: string; isbn: string };
 const emptyDraft: Draft = { title: "", author: "", pages: "", genre: "", year: "", isbn: "" };
 
-const GENRE_LIST = [
-  "Roman", "Fiction", "Non-Fiction", "Classique", "Nouvelle",
-  "Thriller", "Thriller psychologique", "Policier", "Crime", "Mystère",
-  "Fantasy", "Science-Fiction", "Dystopie", "Littérature contemporaine",
-  "Histoire", "Biographie", "Témoignage", "Jeunesse", "Young Adult", "LGBTQ+",
-  "BD / Roman graphique", "Manga", "Comics",
-  "Développement personnel", "Philosophie", "Poésie", "Psychologie",
-  "Économie", "Science", "Sciences humaines", "Sciences politiques",
-  "Essai", "Aventure", "Romance", "Dark Romance", "Humour", "Sport", "Cinéma",
-  "Musique", "Drame", "Suspense", "Théâtre", "Guerre",
-];
+const GENRE_LIST: readonly string[] = CANONICAL_GENRES;
 
 type ClubSuggestion = BookSuggestion & { pages?: number; memberCount?: number };
 
@@ -82,6 +75,7 @@ export default function AddBookModal({
   const [ownedPaper, setOwnedPaper] = useState(false);
 
   const [currentPage, setCurrentPage] = useState("");
+  const [readWhen, setReadWhen] = useState<When | null>(null);
   // Unité de saisie de la progression — purement présentationnelle : la page
   // atteinte est toujours convertie et stockée en pages (progress), pour que
   // l'activité des amis et les stats restent en pages quel que soit ce choix.
@@ -132,7 +126,7 @@ export default function AddBookModal({
       setDraft(emptyDraft);
       setStatus("reading");
       setPages("");
-      setCurrentPage("");
+      setCurrentPage(""); setReadWhen(null);
       setProgressMode("pages");
       setStartDate("");
       setEndDate("");
@@ -264,7 +258,7 @@ export default function AddBookModal({
     setSelected(r);
     setError(null);
     setPages(r.pages ? String(r.pages) : "");
-    setCurrentPage("");
+    setCurrentPage(""); setReadWhen(null);
     setStatus("reading");
     setStartDate("");
     setEndDate("");
@@ -384,6 +378,11 @@ export default function AddBookModal({
     // Genres complétés tout seuls (même livre chez les autres membres, sinon Hardcover)
     void fetch("/api/books/auto-genres", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookId: inserted.id }) }).catch(() => {});
 
+    // Pages déjà lues le jour de l'ajout : une vraie session, sinon elles manquent aux stats et au classement
+    if (status === "reading" && currentAsPages > 0 && (readWhen ?? defaultWhen(currentAsPages, startDate)) === "today") {
+      await supabase.from("reading_logs").insert({ book_id: inserted.id, date: todayISO(), pages_read: currentAsPages, end_page: currentAsPages, user_id: user.id });
+    }
+
     if (status === "completed" && endDate && b.pages > 0) {
       await supabase.from("reading_logs").insert(
         completedBookLogs({ bookId: inserted.id, userId: user.id, startDate, endDate, pages: b.pages })
@@ -456,7 +455,7 @@ export default function AddBookModal({
   const runEnrichment = async (title: string, author: string) => {
     const [results, enrichRes, coversRes] = await Promise.all([
       searchBooks(`${title} ${author}`.trim()).catch((): BookSuggestion[] => []),
-      fetch(`/api/books/enrich?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author)}`)
+      fetch(`/api/books/enrich?${new URLSearchParams({ title, author, isbn: draft.isbn })}`)
         .then((r) => (r.ok ? r.json() : { summary: null, genres: [], year: null, isbn: null }))
         .catch(() => ({ summary: null as string | null, genres: [] as string[], year: null as number | null, isbn: null as string | null })),
       fetch(`/api/books/covers?${new URLSearchParams({ title, author, isbn: draft.isbn })}`)
@@ -474,17 +473,9 @@ export default function AddBookModal({
 
     // Genres : on ajoute tous ceux détectés qui existent dans la liste canonique,
     // sans retirer ceux déjà choisis à la main.
-    const canonical = new Set(GENRE_LIST);
     const detected: string[] = [...(enrichRes.genres || [])];
-    if (best?.genre) detected.push(best.genre);
-    const toAdd = detected.filter((g) => canonical.has(g));
-    if (toAdd.length > 0) {
-      setSelectedGenres((prev) => {
-        const s = new Set(prev);
-        toAdd.forEach((g) => s.add(g));
-        return [...s];
-      });
-    }
+    if (best?.genre) detected.push(...best.genre.split(","));
+    if (detected.length > 0) setSelectedGenres((prev) => normalizeGenres([...prev, ...detected]).genre.split(", ").filter(Boolean));
 
     if (enrichRes.summary) setSummary(enrichRes.summary);
 
@@ -561,7 +552,7 @@ export default function AddBookModal({
       if (best) {
         setSelected(fromSwena ? { ...best, pages: fromSwena.pages || undefined } : best);
         setPages(fromSwena?.pages ? String(fromSwena.pages) : "");
-        setCurrentPage("");
+        setCurrentPage(""); setReadWhen(null);
         setStatus("reading");
         setStartDate("");
         setEndDate("");
@@ -578,7 +569,7 @@ export default function AddBookModal({
         });
         setStatus("reading");
         setPages("");
-        setCurrentPage("");
+        setCurrentPage(""); setReadWhen(null);
         setStartDate("");
         setEndDate("");
         setRating(0);
@@ -644,6 +635,7 @@ export default function AddBookModal({
   // Pages totales effectives : le champ saisi, sinon celles déjà connues du
   // livre choisi dans les résultats de recherche (mode "selected").
   const effectivePages = pages.trim() ? Number(pages) : (selected?.pages ?? 0);
+  const pagesSoFar = !currentPage || effectivePages <= 0 ? 0 : progressMode === "percent" ? Math.round((Math.min(Number(currentPage), 100) / 100) * effectivePages) : Math.min(Number(currentPage), effectivePages);
 
   // Champs conditionnels partagés entre "selected" et "manual"
   const renderStatusFields = (autoFocusPages = false, part: "all" | "status" | "details" = "all") => (
@@ -709,7 +701,7 @@ export default function AddBookModal({
                 <button
                   key={m}
                   type="button"
-                  onClick={() => { setProgressMode(m); setCurrentPage(""); }}
+                  onClick={() => { setProgressMode(m); setCurrentPage(""); setReadWhen(null); }}
                   className={`px-2.5 py-1 transition-colors ${
                     progressMode === m ? "bg-violet text-cream" : "bg-card text-muted hover:text-ink"
                   }`}
@@ -756,6 +748,8 @@ export default function AddBookModal({
           />
         </div>
       )}
+
+      {status === "reading" && <ReadWhen pages={pagesSoFar} value={readWhen ?? defaultWhen(pagesSoFar, startDate)} onChange={setReadWhen} />}
 
       {/* Date de fin — Terminé seulement */}
       {status === "completed" && (
@@ -1292,7 +1286,7 @@ export default function AddBookModal({
                     setSelected(r);
                     setError(null);
                     setPages(r.pages ? String(r.pages) : "");
-                    setCurrentPage("");
+                    setCurrentPage(""); setReadWhen(null);
                     setStatus("reading");
                     setStartDate("");
                     setEndDate("");
@@ -1375,7 +1369,7 @@ export default function AddBookModal({
             setDraft({ ...emptyDraft, title: query.trim() });
             setStatus("reading");
             setPages("");
-            setCurrentPage("");
+            setCurrentPage(""); setReadWhen(null);
             setStartDate("");
             setEndDate("");
             setRating(0);

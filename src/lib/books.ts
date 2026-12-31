@@ -97,6 +97,12 @@ export function formatDate(d: Date | string | null): string {
   return FR_DATE.format(typeof d === "string" ? new Date(d) : d);
 }
 
+/** Avec l'année : pour les dates qui peuvent remonter à plusieurs années. */
+export function formatDateYear(d: Date | string | null): string {
+  if (!d) return "—";
+  return (typeof d === "string" ? new Date(d) : d).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+}
+
 export function formatDateLong(d: Date | string | null): string {
   if (!d) return "—";
   return FR_DATE_LONG.format(typeof d === "string" ? new Date(d) : d);
