@@ -67,6 +67,7 @@ export async function proxy(request: NextRequest) {
   if (
     reqPath === "/faq" ||
     reqPath === "/installer" ||
+    reqPath === "/rejoindre" ||
     reqPath === "/mentions-legales" ||
     reqPath === "/confidentialite" ||
     reqPath === "/conditions"

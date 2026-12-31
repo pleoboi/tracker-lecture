@@ -43,6 +43,14 @@ export async function publicBook(id: number): Promise<CatalogBook | null> {
   return cat.find((b) => b.title.toLowerCase() === t && b.author === ((data as { author: string | null }).author ?? "")) ?? null;
 }
 
+/** Prénom affiché sur la page d'invitation : la personne a partagé elle-même son lien. Rien si son compte est privé. */
+export async function inviterName(ref: string): Promise<string | null> {
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(ref)) return null;
+  const { data } = await db().from("user_profiles").select("display_name, is_private").eq("id", ref).maybeSingle();
+  const p = data as { display_name: string | null; is_private: boolean | null } | null;
+  return p && !p.is_private ? p.display_name?.trim().slice(0, 40) || null : null;
+}
+
 export type PublicMemberList = { id: string; title: string; description: string | null; owner: string; count: number; covers: (string | null)[]; likes: number };
 
 /** Listes publiques de membres (3 livres minimum), les plus aimées d'abord. */

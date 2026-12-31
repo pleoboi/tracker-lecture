@@ -117,7 +117,7 @@ const mangaMobileNavLeft  = [mangaHomeItem, mangaCommunityItem];
 const mangaMobileNavRight = [mangaStatsItem, allNavItems[5]];
 
 // Pages publiques : elles ont leur propre en-tête et pied de page (SiteChrome)
-const NO_SHELL_PATHS = ["/login", "/register", "/mot-de-passe-oublie", "/nouveau-mot-de-passe", "/", "/email-sent", "/bienvenue", "/faq", "/installer", "/conditions", "/confidentialite", "/mentions-legales"];
+const NO_SHELL_PATHS = ["/login", "/register", "/mot-de-passe-oublie", "/nouveau-mot-de-passe", "/", "/email-sent", "/bienvenue", "/faq", "/installer", "/rejoindre", "/conditions", "/confidentialite", "/mentions-legales"];
 
 function isActive(pathname: string, href: string, userId?: string) {
   if (href === "/accueil") return pathname === "/accueil";

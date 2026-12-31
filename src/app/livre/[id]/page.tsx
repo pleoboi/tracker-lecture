@@ -13,6 +13,7 @@ import { useAuth } from "../../../lib/auth-context";
 import type { Book, ReadingLog, ReadSession } from "../../../lib/types";
 import { pct, isCompleted, isAbandoned, readingStats, formatDate, formatDateLong, todayISO } from "../../../lib/books";
 import { Cover, ProgressBar, Pill, Button, AvatarImg, Modal } from "../../../components/ui";
+import { inviteUrl } from "../../../lib/invite";
 import ShareBookModal from "../../../components/ShareBookModal";
 import type { ShareCardInput } from "../../../lib/shareCard";
 import LogReadingModal from "../../../components/LogReadingModal";
@@ -738,7 +739,7 @@ export default function BookDetailPage() {
   // Partage du lien d'invitation avec un mot sur la lecture
   const shareLink = async () => {
     if (!user?.id || !book) return;
-    const url = `${window.location.origin}/register?ref=${user.id}`;
+    const url = inviteUrl(user.id);
     const text = `${rating > 0 ? `J'ai noté « ${book.title} » ${rating}/5` : `Je lis « ${book.title} »`} sur Swena.`;
     try {
       if (navigator.share) await navigator.share({ title: book.title, text, url });
