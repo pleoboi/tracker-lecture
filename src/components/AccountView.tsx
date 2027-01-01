@@ -1,8 +1,8 @@
 ﻿"use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth-context";
 import type { Book } from "../lib/types";
@@ -16,6 +16,10 @@ import ReferralSection from "./ReferralSection";
 import ImageCropper from "./ImageCropper";
 import { uploadProfileImage } from "../lib/uploadImage";
 import { isAdminUser } from "../lib/admins";
+import { savedTheme, setTheme, type Theme } from "../lib/theme";
+import AccountSecurity from "./AccountSecurity";
+import DataExport from "./DataExport";
+import { CONTACT_EMAIL } from "./SiteChrome";
 
 // ── Favorite Book Picker ────────────────────────────────────────────────────
 // Se charge tout seul depuis Supabase — pas de dépendance sur l'onglet Biblio
@@ -114,29 +118,56 @@ function FavoriteBookPicker({
 
 // ── Main Page ───────────────────────────────────────────────────────────────
 
+const SECTIONS = [
+  { key: "profil", title: "Profil", desc: "Photo, pseudo, bio et favoris" },
+  { key: "securite", title: "Compte et sécurité", desc: "Adresse e-mail, mot de passe, appareils" },
+  { key: "confidentialite", title: "Confidentialité", desc: "Compte privé, ce que les autres voient" },
+  { key: "notifications", title: "Notifications", desc: "Les activer et choisir lesquelles" },
+  { key: "affichage", title: "Affichage", desc: "Thème clair ou sombre, livres et manga" },
+  { key: "donnees", title: "Mes données", desc: "Télécharger, importer, outils" },
+  { key: "aide", title: "Aide et infos", desc: "Guides, questions fréquentes, contact" },
+] as const;
+type SectionKey = (typeof SECTIONS)[number]["key"];
+
+const THEMES: { key: Theme; label: string }[] = [{ key: "light", label: "Clair" }, { key: "dark", label: "Sombre" }, { key: "auto", label: "Automatique" }];
+
+const HELP = [
+  { href: "/faq", label: "Questions fréquentes" },
+  { href: "/installer", label: "Installer Swena" },
+  { href: "/confidentialite", label: "Politique de confidentialité" },
+  { href: "/conditions", label: "Conditions d'utilisation" },
+  { href: "/mentions-legales", label: "Mentions légales" },
+];
+
 /**
  * Paramètres du compte. Deux versions du même écran : « livres » (/compte) et
  * « manga » (/manga/compte, habillage manga). Le profil, la bio, les
  * notifications, le thème et la suppression du compte sont communs ; les
  * favoris, outils et raccourcis suivent l'univers affiché.
  */
-export default function AccountView({ variant = "books" }: { variant?: "books" | "manga" }) {
+export default function AccountView(props: { variant?: "books" | "manga" }) {
+  return <Suspense><AccountSettings {...props} /></Suspense>;
+}
+
+function AccountSettings({ variant = "books" }: { variant?: "books" | "manga" }) {
   const isManga = variant === "manga";
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const userId = user?.id;
 
-  // Dark mode
-  const [darkMode, setDarkMode] = useState(false);
-  useEffect(() => {
-    setDarkMode(document.documentElement.classList.contains("dark"));
-  }, []);
-  const toggleDark = () => {
-    const next = !darkMode;
-    setDarkMode(next);
-    if (next) { document.documentElement.classList.add("dark"); localStorage.setItem("theme", "dark"); }
-    else { document.documentElement.classList.remove("dark"); localStorage.setItem("theme", "light"); }
+  // Rubrique ouverte : dans l'adresse (?r=…), pour que le bouton retour du téléphone revienne au menu
+  const basePath = isManga ? "/manga/compte" : "/compte";
+  const wanted = useSearchParams().get("r");
+  const section = SECTIONS.find((s) => s.key === wanted)?.key ?? null;
+  const openSection = (key: SectionKey | null) => {
+    window.history.pushState(null, "", key ? `${basePath}?r=${key}` : basePath);
+    window.scrollTo(0, 0);
   };
+
+  // Thème
+  const [theme, setThemeChoice] = useState<Theme>("light");
+  useEffect(() => { setThemeChoice(savedTheme()); }, []);
+  const chooseTheme = (t: Theme) => { setThemeChoice(t); setTheme(t); };
 
   // Notifications push
   const [notifStatus, setNotifStatus] = useState<"granted" | "default" | "denied" | null>(null);
@@ -501,6 +532,57 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
   return (
     <div className="animate-fadeIn flex flex-col gap-5 pt-4">
         <div className="flex flex-col gap-4">
+          {section ? (
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={() => openSection(null)} aria-label="Retour aux paramètres" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-card text-lg text-ink-2 transition-colors hover:text-ink">‹</button>
+              <h2 className="font-serif text-xl font-semibold text-ink">{SECTIONS.find((s) => s.key === section)?.title}</h2>
+            </div>
+          ) : (
+            <>
+              <button type="button" onClick={() => openSection("profil")} className="flex w-full items-center gap-4 rounded-2xl border border-line bg-card p-4 text-left transition-colors hover:border-violet/40">
+                {avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={avatarUrl} alt="" className="h-14 w-14 shrink-0 rounded-full object-cover ring-2 ring-violet/20" />
+                ) : (
+                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-violet font-serif text-2xl font-semibold text-cream">{initial}</span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-serif text-lg font-semibold text-ink">{displayName}</span>
+                  <span className="block truncate text-xs text-muted">Photo, pseudo, bio et favoris</span>
+                </span>
+                <span className="text-lg text-muted" aria-hidden="true">›</span>
+              </button>
+              <div className="overflow-hidden rounded-2xl border border-line bg-card">
+                {SECTIONS.filter((s) => s.key !== "profil").map((s) => (
+                  <button key={s.key} type="button" onClick={() => openSection(s.key)} className="flex w-full items-center justify-between gap-3 border-b border-line px-4 py-3.5 text-left transition-colors last:border-b-0 hover:bg-violet-soft">
+                    <span className="min-w-0">
+                      <span className="block font-serif text-[15px] font-medium text-ink">{s.title}</span>
+                      <span className="block text-xs text-muted">{s.desc}</span>
+                    </span>
+                    <span className="text-lg text-muted" aria-hidden="true">›</span>
+                  </button>
+                ))}
+              </div>
+            {!isManga && isAdminUser(user) && (
+              <Link
+                href="/admin"
+                className="flex items-center justify-between rounded-2xl border border-violet/30 bg-violet-soft p-4 transition-colors hover:border-violet/60"
+              >
+                <div>
+                  <p className="font-serif text-[15px] font-medium text-violet-deep">Administration</p>
+                  <p className="mt-0.5 text-xs text-muted">Fusion de livres, outils admin</p>
+                </div>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0 text-violet-deep">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
+              </Link>
+            )}
+            </>
+          )}
+
+
+          {section === "profil" && (
+            <>
           {/* Carte profil */}
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-card p-5">
             <div className="relative">
@@ -666,35 +748,6 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
             )}
           </div>
 
-          {/* Univers : livres et/ou manga */}
-          <div className="rounded-2xl border border-line bg-card p-4">
-            <h3 className="font-serif text-[15px] font-medium text-ink">Mes univers</h3>
-            <p className="mt-0.5 text-[11px] text-muted">Choisis ce que tu veux suivre sur Swena (au moins un).</p>
-            <div className="mt-3 flex flex-col gap-2">
-              {([
-                { key: "books", label: "Livres", desc: "Lectures, objectifs, club, badges" },
-                { key: "manga", label: "Manga", desc: "Mangathèque, chapitres, sorties" },
-              ] as const).map((o) => {
-                const on = universes.includes(o.key);
-                return (
-                  <button
-                    key={o.key}
-                    onClick={() => toggleUniverse(o.key)}
-                    disabled={savingUniverses || (on && universes.length === 1)}
-                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-3.5 py-3 text-left transition-colors hover:border-violet/40 disabled:opacity-60"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-[14px] font-semibold text-ink">{o.label}</p>
-                      <p className="text-[11px] text-muted">{o.desc}</p>
-                    </div>
-                    <Toggle on={on} />
-                  </button>
-                );
-              })}
-            </div>
-            {universeMsg && <p className="mt-2 text-[11.5px] font-medium text-muted">{universeMsg}</p>}
-          </div>
-
           {/* Top 4 favoris */}
           {isManga ? (
             <Link
@@ -766,42 +819,6 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
           </div>
           )}
 
-          {/* Outils avancés (livres) / invitation (manga) */}
-          {isManga ? (
-            <ReferralSection userId={userId} universe="manga" />
-          ) : (
-          <Link
-            href="/compte/outils"
-            className="flex items-center justify-between rounded-2xl border border-line bg-card p-4 transition-colors hover:border-violet/40"
-          >
-            <div>
-              <h3 className="font-serif text-[15px] font-medium text-ink">Outils avancés</h3>
-              <p className="mt-0.5 text-[11px] text-muted">
-                Frise historique, import Goodreads, couvertures manquantes, parrainage.
-              </p>
-            </div>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0 text-muted">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 18l6-6-6-6" />
-            </svg>
-          </Link>
-          )}
-
-          {/* Liens rapides */}
-          <div className="flex flex-col gap-2">
-            {!isManga && isAdminUser(user) && (
-              <Link
-                href="/admin"
-                className="flex items-center justify-between rounded-2xl border border-violet/30 bg-violet-soft p-4 transition-colors hover:border-violet/60"
-              >
-                <div>
-                  <p className="font-serif text-[15px] font-medium text-violet-deep">Administration</p>
-                  <p className="mt-0.5 text-xs text-muted">Fusion de livres, outils admin</p>
-                </div>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0 text-violet-deep">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                </svg>
-              </Link>
-            )}
             {user?.id && (
               <Link
                 href={isManga ? mangaProfileHref(user.id) : `/membre/${user.id}`}
@@ -816,6 +833,7 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
                 </svg>
               </Link>
             )}
+
             <Link
               href={isManga ? "/manga/membres" : "/membres"}
               className="flex items-center justify-between rounded-2xl border border-line bg-card p-4 transition-colors hover:border-violet/40"
@@ -842,8 +860,17 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
               </svg>
             </Link>
-          </div>
+            </>
+          )}
 
+          {section === "securite" && (
+            <>
+              {user && <AccountSecurity user={user} path={`${basePath}?r=securite`} />}
+            </>
+          )}
+
+          {section === "confidentialite" && (
+            <>
           {/* Compte privé */}
           <button
             onClick={togglePrivate}
@@ -860,25 +887,26 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
             <Toggle on={isPrivate} />
           </button>
 
-          {/* Toggle mode sombre */}
-          <button
-            onClick={toggleDark}
-            className="flex w-full items-center justify-between rounded-2xl border border-line bg-card p-4 transition-colors hover:border-violet/40"
-          >
-            <div className="flex items-center gap-3">
-              <span className="text-lg">{darkMode ? "☀️" : "🌙"}</span>
-              <div>
-                <p className="text-left font-serif text-[15px] font-medium text-ink">
-                  {darkMode ? "Mode clair" : "Mode sombre"}
-                </p>
-                <p className="text-left text-xs text-muted">
-                  {darkMode ? "Revenir au thème clair" : "Activer le thème sombre"}
-                </p>
-              </div>
-            </div>
-            <Toggle on={darkMode} />
-          </button>
+            {user?.id && (
+              <Link
+                href={isManga ? mangaProfileHref(user.id) : `/membre/${user.id}`}
+                className="flex items-center justify-between rounded-2xl border border-line bg-card p-4 transition-colors hover:border-violet/40"
+              >
+                <div>
+                  <p className="font-serif text-[15px] font-medium text-ink">Voir mon profil public</p>
+                  <p className="mt-0.5 text-xs text-muted">Ce que les autres membres voient de toi</p>
+                </div>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0 text-muted">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
+              </Link>
+            )}
+            </>
+          )}
 
+          {section === "notifications" && (
+            <>
+              {notifStatus === null && <p className="rounded-2xl border border-line bg-card p-4 text-[13px] leading-relaxed text-ink-2">Ce navigateur ne permet pas les notifications. Sur iPhone, installe d&apos;abord Swena sur ton écran d&apos;accueil.</p>}
           {/* Toggle notifications */}
           {notifStatus !== null && (
             <div className="flex flex-col gap-2">
@@ -979,7 +1007,83 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
               )}
             </div>
           )}
+            </>
+          )}
 
+          {section === "affichage" && (
+            <>
+              <div className="rounded-2xl border border-line bg-card p-4">
+                <h3 className="font-serif text-[15px] font-medium text-ink">Thème</h3>
+                <div role="radiogroup" aria-label="Thème" className="mt-3 flex gap-1 rounded-xl border border-line bg-paper p-1">
+                  {THEMES.map((t) => (
+                    <button key={t.key} type="button" role="radio" aria-checked={theme === t.key} onClick={() => chooseTheme(t.key)}
+                      className={`flex-1 rounded-lg py-2.5 text-[13px] font-semibold transition-colors ${theme === t.key ? "bg-violet text-cream" : "text-ink-2 hover:text-ink"}`}>
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] text-muted">{theme === "auto" ? "Swena suit le réglage clair ou sombre de ton appareil." : "Ce choix vaut pour cet appareil."}</p>
+              </div>
+
+          {/* Univers : livres et/ou manga */}
+          <div className="rounded-2xl border border-line bg-card p-4">
+            <h3 className="font-serif text-[15px] font-medium text-ink">Mes univers</h3>
+            <p className="mt-0.5 text-[11px] text-muted">Choisis ce que tu veux suivre sur Swena (au moins un).</p>
+            <div className="mt-3 flex flex-col gap-2">
+              {([
+                { key: "books", label: "Livres", desc: "Lectures, objectifs, club, badges" },
+                { key: "manga", label: "Manga", desc: "Mangathèque, chapitres, sorties" },
+              ] as const).map((o) => {
+                const on = universes.includes(o.key);
+                return (
+                  <button
+                    key={o.key}
+                    onClick={() => toggleUniverse(o.key)}
+                    disabled={savingUniverses || (on && universes.length === 1)}
+                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-3.5 py-3 text-left transition-colors hover:border-violet/40 disabled:opacity-60"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[14px] font-semibold text-ink">{o.label}</p>
+                      <p className="text-[11px] text-muted">{o.desc}</p>
+                    </div>
+                    <Toggle on={on} />
+                  </button>
+                );
+              })}
+            </div>
+            {universeMsg && <p className="mt-2 text-[11.5px] font-medium text-muted">{universeMsg}</p>}
+          </div>
+            </>
+          )}
+
+          {section === "donnees" && (
+            <>
+              {userId && <DataExport userId={userId} email={user?.email} />}
+
+          {/* Outils avancés (livres) / invitation (manga) */}
+          {isManga ? (
+            <ReferralSection userId={userId} universe="manga" />
+          ) : (
+          <Link
+            href="/compte/outils"
+            className="flex items-center justify-between rounded-2xl border border-line bg-card p-4 transition-colors hover:border-violet/40"
+          >
+            <div>
+              <h3 className="font-serif text-[15px] font-medium text-ink">Outils avancés</h3>
+              <p className="mt-0.5 text-[11px] text-muted">
+                Frise historique, import Goodreads, couvertures manquantes, parrainage.
+              </p>
+            </div>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0 text-muted">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 18l6-6-6-6" />
+            </svg>
+          </Link>
+          )}
+            </>
+          )}
+
+          {section === "aide" && (
+            <>
           {/* Guides : visite de départ + guides de chaque onglet, à revoir */}
           <button
             type="button"
@@ -993,6 +1097,26 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
             <span className="text-lg text-violet-deep" aria-hidden="true">›</span>
           </button>
 
+              <div className="overflow-hidden rounded-2xl border border-line bg-card">
+                {HELP.map((h) => (
+                  <Link key={h.href} href={h.href} className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5 transition-colors last:border-b-0 hover:bg-violet-soft">
+                    <span className="font-serif text-[15px] font-medium text-ink">{h.label}</span>
+                    <span className="text-lg text-muted" aria-hidden="true">›</span>
+                  </Link>
+                ))}
+                <a href={`mailto:${CONTACT_EMAIL}`} className="flex items-center justify-between gap-3 border-t border-line px-4 py-3.5 transition-colors hover:bg-violet-soft">
+                  <span className="min-w-0">
+                    <span className="block font-serif text-[15px] font-medium text-ink">Nous écrire</span>
+                    <span className="block text-xs text-muted">{CONTACT_EMAIL}</span>
+                  </span>
+                  <span className="text-lg text-muted" aria-hidden="true">›</span>
+                </a>
+              </div>
+            </>
+          )}
+
+          {!section && (
+            <>
           <Button
             variant="ghost"
             onClick={handleLogout}
@@ -1007,25 +1131,14 @@ export default function AccountView({ variant = "books" }: { variant?: "books" |
           >
             Supprimer mon compte
           </button>
+            </>
+          )}
 
           <NotificationPrefsModal
             open={showNotifPrefs}
             onClose={() => setShowNotifPrefs(false)}
             userId={user?.id}
           />
-
-          {/* Informations légales */}
-          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 border-t border-line pt-4">
-            <Link href="/mentions-legales" className="text-[11px] text-muted transition-colors hover:text-ink">
-              Mentions légales
-            </Link>
-            <Link href="/confidentialite" className="text-[11px] text-muted transition-colors hover:text-ink">
-              Confidentialité
-            </Link>
-            <Link href="/conditions" className="text-[11px] text-muted transition-colors hover:text-ink">
-              Conditions d&apos;utilisation
-            </Link>
-          </div>
         </div>
 
       {/* ── Modale suppression compte ── */}

@@ -92,6 +92,13 @@ export default function DashboardPage() {
   const [logs, setLogs] = useState<ReadingLog[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Lien « Définir mon objectif » d'un badge : on descend aux objectifs une fois la page prête
+  useEffect(() => {
+    if (loading || window.location.hash !== "#objectifs") return;
+    const t = setTimeout(() => document.querySelector('[data-tour="stats-goals"]')?.scrollIntoView({ block: "center", behavior: "smooth" }), 400);
+    return () => clearTimeout(t);
+  }, [loading]);
   const [championDays, setChampionDays] = useState(0);
   const [showAllAuthors, setShowAllAuthors] = useState(false);
   const [sheet, setSheet] = useState<SheetState>(null);

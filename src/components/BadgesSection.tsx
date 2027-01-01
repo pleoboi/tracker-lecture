@@ -8,6 +8,7 @@ import {
   type BadgeDef, type BadgeTier, type IconKey, type BadgeType, type UserBadgeStats,
 } from "../lib/badges";
 import BookmarkBadge from "./BookmarkArt";
+import { BadgeActionButton, BadgeGenres } from "./BadgeHelp";
 import { artFor } from "../lib/badgeArt";
 import { championScope } from "../lib/championScope";
 
@@ -286,8 +287,10 @@ export function VictoryModal({ def, onClose }: { def: BadgeDef; onClose: () => v
 }
 
 // ── Badge Detail Sheet ────────────────────────────────────────────────────────
-function BadgeDetailSheet({ def, unlocked, unlockedAt, onClose }: {
+function BadgeDetailSheet({ def, unlocked, unlockedAt, helpFor, onClose }: {
   def: BadgeDef; unlocked: boolean; unlockedAt?: string; onClose: () => void;
+  /** La personne qui regarde, si elle n'a pas encore ce badge : on lui montre comment le gagner. */
+  helpFor?: string;
 }) {
   const [holders, setHolders] = useState<{ display_name: string; avatar_url: string | null }[]>([]);
 
@@ -309,7 +312,7 @@ function BadgeDetailSheet({ def, unlocked, unlockedAt, onClose }: {
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-ink/50 px-4 pt-4 pb-24 [touch-action:none]"
       onClick={onClose}>
-      <div className="w-full max-w-sm overflow-hidden rounded-t-3xl bg-paper sm:rounded-3xl"
+      <div className="max-h-full w-full max-w-sm overflow-y-auto overscroll-contain rounded-3xl bg-paper [touch-action:pan-y]"
         onClick={(e) => e.stopPropagation()}>
         <div className="flex justify-center pt-3"><div className="h-1 w-10 rounded-full bg-line" /></div>
         <div className="flex flex-col items-center gap-3 px-6 pt-5 pb-4">
@@ -342,6 +345,7 @@ function BadgeDetailSheet({ def, unlocked, unlockedAt, onClose }: {
               <p className="text-[12.5px] font-medium text-muted">Non obtenu{def.fresh && ` · compté depuis le ${new Date(`${PLAYFUL_SINCE}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`}</p>
             </div>
           )}
+          {helpFor && <BadgeGenres def={def} userId={helpFor} onDone={onClose} />}
         </div>
         {holders.length > 0 && (
           <div className="px-5 pb-4">
@@ -364,7 +368,8 @@ function BadgeDetailSheet({ def, unlocked, unlockedAt, onClose }: {
             </div>
           </div>
         )}
-        <div className="px-5 pb-8">
+        <div className="flex flex-col gap-2 px-5 pb-6">
+          {helpFor && <BadgeActionButton def={def} userId={helpFor} onDone={onClose} />}
           <button onClick={onClose}
             className="w-full rounded-2xl border border-line py-3 text-sm font-semibold text-muted
               transition-colors hover:border-violet/40 hover:text-ink">
@@ -860,6 +865,7 @@ export function BadgesHub({ memberId, currentUserId, onClose, embedded }: {
           def={selected}
           unlocked={unlockedSet.has(selected.id)}
           unlockedAt={unlocked.find((u) => u.badge_id === selected.id)?.unlocked_at}
+          helpFor={currentUserId && !viewer.has(selected.id) ? currentUserId : undefined}
           onClose={() => setSelected(null)}
         />
       )}

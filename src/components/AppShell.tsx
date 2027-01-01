@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "../lib/auth-context";
+import { watchTheme } from "../lib/theme";
 import ChatPopup, { ChatButton } from "./ChatPopup";
 import { reviewHref } from "../lib/reviews";
 import { supabase, clearDataCache } from "../lib/supabase";
@@ -1053,11 +1054,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Restaure le thème persisté dès le montage
-  useEffect(() => {
-    const saved = typeof window !== "undefined" ? localStorage.getItem("theme") : null;
-    if (saved === "dark") document.documentElement.classList.add("dark");
-    else document.documentElement.classList.remove("dark");
-  }, []);
+  useEffect(() => watchTheme(), []);
 
   useEffect(() => {
     const onUpdate = () => { if (user?.id) fetchAvatar(user.id); };
@@ -1102,8 +1099,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       setReadingBooks((data as Book[]) || []);
       setShowLog(true);
     };
+    const onAdd = () => setShowAdd(true);
     window.addEventListener("swena:open-log", onOpen);
-    return () => window.removeEventListener("swena:open-log", onOpen);
+    window.addEventListener("swena:open-add", onAdd);
+    return () => { window.removeEventListener("swena:open-log", onOpen); window.removeEventListener("swena:open-add", onAdd); };
   }, [user?.id]);
 
   // Swena Admin : appli à part, avec son propre habillage (src/app/admin/layout.tsx)

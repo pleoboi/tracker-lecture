@@ -20,7 +20,7 @@ export default function NewPasswordPage() {
     if (pw.length < 8) { setError("Le mot de passe doit faire au moins 8 caractères."); return; }
     if (pw !== pw2) { setError("Les deux mots de passe ne sont pas identiques."); return; }
     setLoading(true);
-    const { error: err } = await supabase.auth.updateUser({ password: pw });
+    const { error: err } = await supabase.auth.updateUser({ password: pw, data: { has_password: true } });
     if (err) {
       setLoading(false);
       setError(/same|different/i.test(err.message) ? "Choisis un mot de passe différent de l'ancien." : "Impossible de changer le mot de passe. Refais une demande depuis la page de connexion.");

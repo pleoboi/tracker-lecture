@@ -10,6 +10,7 @@ import { fetchBadgeStats } from "./BadgesSection";
 import BookmarkBadge from "./BookmarkArt";
 import { artFor } from "../lib/badgeArt";
 import { AvatarImg } from "./ui";
+import { BadgeActionButton, BadgeGenres } from "./BadgeHelp";
 import { todayCollectors, type Collector } from "../lib/collector";
 
 type FriendBadge = { def: BadgeDef; userId: string; name: string; avatar: string | null; at: string };
@@ -24,7 +25,7 @@ type Detail =
   | { kind: "collector"; def: BadgeDef; collector: Collector };
 
 /** Petite fenêtre : à quoi correspond ce badge, et qui l'a / où j'en suis. */
-function BadgeInfoModal({ detail, onClose }: { detail: Detail; onClose: () => void }) {
+function BadgeInfoModal({ detail, userId, owned, onClose }: { detail: Detail; userId: string; owned: boolean; onClose: () => void }) {
   const { def } = detail;
   const meta = TIER_META[def.tier as BadgeTier];
 
@@ -41,7 +42,7 @@ function BadgeInfoModal({ detail, onClose }: { detail: Detail; onClose: () => vo
   return createPortal(
     <div className="fixed inset-0 z-[95] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={def.name}>
       <div className="absolute inset-0 bg-ink/50" onClick={onClose} />
-      <div className="animate-fadeUp relative z-10 w-full max-w-sm overflow-hidden rounded-t-[28px] bg-paper shadow-2xl sm:rounded-3xl">
+      <div className="animate-fadeUp relative z-10 max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-t-[28px] bg-paper shadow-2xl sm:rounded-3xl">
         <div className={`flex flex-col items-center gap-3 px-6 pb-5 pt-7 ${meta.bgClass}`}>
           <BookmarkBadge def={def} unlocked={detail.kind === "friend"} progress={detail.kind === "next" ? detail.value / def.targetValue : undefined} size={190} />
           <div className="text-center">
@@ -87,12 +88,16 @@ function BadgeInfoModal({ detail, onClose }: { detail: Detail; onClose: () => vo
               <p className="mt-2 text-[12px] text-muted">Plus que {missing.toLocaleString("fr-FR")} pour le débloquer.</p>
             </div>
           )}
+          {owned
+            ? detail.kind === "friend" && <p className="mt-3 text-center text-[12px] text-muted">Tu as déjà ce badge, toi aussi.</p>
+            : <BadgeGenres def={def} userId={userId} onDone={onClose} />}
         </div>
 
-        <div className="flex gap-2 px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4">
+        <div className="flex flex-col gap-2 px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4">
+          {!owned && <BadgeActionButton def={def} userId={userId} onDone={onClose} />}
           <button
             onClick={onClose}
-            className="flex-1 rounded-2xl bg-violet py-3 text-sm font-bold text-cream transition-[opacity,transform] duration-[140ms] hover:opacity-90 active:scale-[0.98]"
+            className="w-full rounded-2xl border border-line bg-card py-3 text-sm font-semibold text-ink-2 transition-[opacity,transform] duration-[140ms] hover:opacity-90 active:scale-[0.98]"
           >
             Fermer
           </button>
@@ -254,7 +259,7 @@ export default function HomeBadges({ userId }: { userId: string }) {
           </div>
         </div>
       )}
-      {detail && <BadgeInfoModal detail={detail} onClose={() => setDetail(null)} />}
+      {detail && <BadgeInfoModal detail={detail} userId={userId} owned={mine.has(detail.def.id)} onClose={() => setDetail(null)} />}
     </section>
   );
 }
