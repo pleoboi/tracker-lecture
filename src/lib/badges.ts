@@ -3,7 +3,7 @@ export type BadgeType =
   | "volume" | "genre" | "sessions" | "pages" | "review" | "streak" | "monthly"
   | "event" | "time_of_day" | "performance" | "social" | "monthly_books"
   | "goal" | "monthly_goal" | "author" | "champion_month" | "challenge"
-  | "milestone" | "referral" | "genre_specific";
+  | "milestone" | "referral" | "genre_specific" | "secret" | "duo" | "duel";
 
 export type IconKey =
   | "books" | "compass" | "lightning" | "quill" | "pages" | "flame" | "calendar"
@@ -22,7 +22,20 @@ export interface BadgeDef {
   startDate?: string;
   endDate?: string;
   isSpecial?: true; // checked via API logic, not getStatValue
+  /** Compté seulement à partir de PLAYFUL_SINCE. */
+  fresh?: true;
+  /** Badge surprise : ni son nom ni sa règle ne s'affichent tant qu'on ne l'a pas trouvé. */
+  secret?: true;
+  /** Version cachée d'un badge secret, voir maskSecret. */
+  masked?: true;
 }
+
+/** Un badge secret que la personne qui regarde n'a pas encore trouvé perd son nom et sa règle, même chez un ami qui l'a. */
+export const maskSecret = (def: BadgeDef, mine: Set<string>): BadgeDef =>
+  def.secret && !mine.has(def.id) ? { ...def, name: "???", description: "Badge secret : à toi de découvrir comment le gagner.", masked: true } : def;
+
+/** Sortie des badges ludiques : tout ce qui a été lu ou noté avant ne compte pas. */
+export const PLAYFUL_SINCE = "2027-01-02";
 
 export interface UserBadgeStats {
   booksCompleted: number;
@@ -204,6 +217,27 @@ export const BADGE_DEFS: BadgeDef[] = [
   { id:"referral-1",  name:"Le Parrain", description:"Parrainer 1 ami qui rejoint Swena",     type:"referral", tier:1, targetValue:1,  points:20,  iconKey:"invite", isSpecial:true },
   { id:"referral-3",  name:"Le Parrain", description:"Parrainer 3 amis qui rejoignent Swena", type:"referral", tier:2, targetValue:3,  points:60,  iconKey:"invite", isSpecial:true },
   { id:"referral-10", name:"Le Parrain", description:"Parrainer 10 amis qui rejoignent Swena",type:"referral", tier:3, targetValue:10, points:200, iconKey:"invite", isSpecial:true },
+
+  // ── Ludiques : comptés seulement à partir de PLAYFUL_SINCE (règles dans playfulBadges.server.ts) ──
+  { id:"secret-page394", name:"Page 394", description:"Terminer une session pile à la page 394", type:"secret", tier:2, targetValue:1, points:40, iconKey:"pages", isSpecial:true, fresh:true, secret:true },
+  { id:"secret-round", name:"Compte rond", description:"S'arrêter pile à la page 100, 200 ou 300", type:"secret", tier:1, targetValue:1, points:15, iconKey:"pages", isSpecial:true, fresh:true, secret:true },
+  { id:"secret-onemore", name:"Encore un chapitre", description:"Noter deux sessions le même soir après 22h", type:"secret", tier:2, targetValue:1, points:25, iconKey:"moon", isSpecial:true, fresh:true, secret:true },
+  { id:"secret-rainbow", name:"Arc-en-ciel", description:"Terminer 5 livres avec chacun une couleur différente dans le titre", type:"secret", tier:3, targetValue:1, points:80, iconKey:"books", isSpecial:true, fresh:true, secret:true },
+  { id:"duo-telepathy", name:"Télépathie", description:"Lire le même livre qu'un ami, le même jour", type:"duo", tier:2, targetValue:1, points:35, iconKey:"invite", isSpecial:true, fresh:true },
+  { id:"duo-advice", name:"Bon conseil", description:"Un ami termine un livre que tu lui as recommandé", type:"duo", tier:2, targetValue:1, points:35, iconKey:"heart", isSpecial:true, fresh:true },
+  { id:"duo-soulmates", name:"Âmes sœurs", description:"Mettre la même note qu'un ami à 5 livres (à 0,2 près)", type:"duo", tier:3, targetValue:1, points:60, iconKey:"heart", isSpecial:true, fresh:true },
+  { id:"duo-disagree", name:"Pas d'accord", description:"Au moins 3 points d'écart avec un ami sur le même livre", type:"duo", tier:1, targetValue:1, points:20, iconKey:"chart", isSpecial:true, fresh:true },
+  { id:"champion-photofinish", name:"Photo-finish", description:"Être champion du jour avec moins de 5 pages d'avance", type:"duel", tier:2, targetValue:1, points:35, iconKey:"crown", isSpecial:true, fresh:true },
+  { id:"champion-heist", name:"Hold-up", description:"Passer devant après 22h et finir champion du jour", type:"duel", tier:3, targetValue:1, points:50, iconKey:"crown", isSpecial:true, fresh:true },
+  { id:"champion-second", name:"Éternel second", description:"Finir 5 fois deuxième du champion du jour", type:"duel", tier:1, targetValue:1, points:20, iconKey:"crown", isSpecial:true, fresh:true },
+  { id:"book-pageturner", name:"Page-turner", description:"Terminer un livre de 300 pages ou plus en 3 jours maximum", type:"performance", tier:2, targetValue:1, points:35, iconKey:"lightning", isSpecial:true, fresh:true },
+  { id:"book-revived", name:"Ressuscité", description:"Terminer un livre commencé il y a plus de 6 mois", type:"performance", tier:2, targetValue:1, points:30, iconKey:"flame", isSpecial:true, fresh:true },
+  { id:"book-timetravel", name:"Voyage dans le temps", description:"Terminer des livres parus dans 5 décennies différentes", type:"author", tier:3, targetValue:1, points:50, iconKey:"compass", isSpecial:true, fresh:true },
+  { id:"book-reread", name:"Madeleine de Proust", description:"Relire jusqu'au bout un livre déjà terminé", type:"performance", tier:1, targetValue:1, points:20, iconKey:"books", isSpecial:true, fresh:true },
+  { id:"event-apr1", name:"Poisson d'avril", description:"Lire un livre drôle ou de moins de 100 pages le 1er avril", type:"event", tier:2, targetValue:1, points:30, iconKey:"calendar", isSpecial:true, fresh:true },
+  { id:"event-apr23", name:"Journée du livre", description:"Session de lecture le 23 avril", type:"event", tier:2, targetValue:1, points:30, iconKey:"calendar", isSpecial:true, fresh:true },
+  { id:"event-jun21", name:"Le jour le plus long", description:"Session de lecture le 21 juin", type:"event", tier:2, targetValue:1, points:30, iconKey:"sunrise", isSpecial:true, fresh:true },
+  { id:"event-fri13", name:"Vendredi 13", description:"Lire un thriller ou un livre d'horreur un vendredi 13", type:"event", tier:3, targetValue:1, points:40, iconKey:"moon", isSpecial:true, fresh:true },
 ];
 
 // ── Helpers date ─────────────────────────────────────────────────────────────

@@ -65,7 +65,7 @@ export default function CollectorReminder({ userId }: { userId: string }) {
         <BookmarkBadge def={badge.def} unlocked size={150} />
         <p className="font-serif text-[22px] font-black leading-tight text-ink">{badge.def.name}</p>
         <p className="text-[14px] leading-snug text-ink-2">{badge.how} pour le débloquer.</p>
-        <p className="text-[12.5px] text-muted">Il ne se gagne qu&apos;un jour par an, et c&apos;est aujourd&apos;hui.</p>
+        <p className="text-[12.5px] text-muted">{badge.def.id === "event-fri13" ? "Il ne se gagne qu'un vendredi 13, et c'est aujourd'hui." : "Il ne se gagne qu'un jour par an, et c'est aujourd'hui."}</p>
       </div>
     </Modal>
   );

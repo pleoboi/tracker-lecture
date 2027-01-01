@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
-import { BADGE_DEFS, TIER_META, getStatValue, type BadgeDef, type BadgeTier } from "../lib/badges";
+import { BADGE_DEFS, TIER_META, getStatValue, maskSecret, type BadgeDef, type BadgeTier } from "../lib/badges";
 import { isMangaBadgeId } from "../lib/mangaBadges";
 import { fetchBadgeStats } from "./BadgesSection";
 import BookmarkBadge from "./BookmarkArt";
@@ -48,7 +48,7 @@ function BadgeInfoModal({ detail, onClose }: { detail: Detail; onClose: () => vo
             <p className={`text-[10px] font-bold uppercase tracking-widest ${meta.textClass}`}>{meta.label}</p>
             <p className="mt-1 font-serif text-2xl font-black leading-tight text-ink">{def.name}</p>
             <p className="mt-1 text-[13.5px] leading-snug text-ink-2">{def.description}</p>
-            <p className="mt-1.5 text-[11px] italic text-muted">{artFor(def).title}, {artFor(def).by}</p>
+            {!def.masked && <p className="mt-1.5 text-[11px] italic text-muted">{artFor(def).title}, {artFor(def).by}</p>}
           </div>
           <span className={`rounded-xl border px-4 py-1.5 text-sm font-bold ${meta.borderClass} ${meta.textClass}`}>
             +{def.points} points
@@ -70,7 +70,7 @@ function BadgeInfoModal({ detail, onClose }: { detail: Detail; onClose: () => vo
             <div className="rounded-2xl border border-line bg-card px-4 py-3">
               <p className="text-[13px] font-semibold text-ink">{detail.collector.how}.</p>
               <p className="mt-0.5 text-[12px] text-muted">
-                C&apos;est aujourd&apos;hui. Une seule chance par an.
+                {def.id === "event-fri13" ? "C'est aujourd'hui. Il faudra attendre le prochain vendredi 13." : "C'est aujourd'hui. Une seule chance par an."}
               </p>
             </div>
           ) : (
@@ -109,6 +109,7 @@ function BadgeInfoModal({ detail, onClose }: { detail: Detail; onClose: () => vo
  */
 export default function HomeBadges({ userId }: { userId: string }) {
   const [friends, setFriends] = useState<FriendBadge[] | null>(null);
+  const [mine, setMine] = useState<Set<string>>(new Set());
   const [next, setNext] = useState<NextBadge[] | null>(null);
   const [collectors, setCollectors] = useState<Collector[]>([]);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -156,7 +157,7 @@ export default function HomeBadges({ userId }: { userId: string }) {
         fetchBadgeStats(userId),
       ]);
       const unlocked = new Set(((mine ?? []) as { badge_id: string }[]).map((r) => r.badge_id));
-      if (!cancelled) setCollectors(todayCollectors(unlocked));
+      if (!cancelled) { setCollectors(todayCollectors(unlocked)); setMine(unlocked); }
       const today = new Date().toISOString().slice(0, 10);
       const firstLockedOfFamily = new Map<string, BadgeDef>();
       for (const def of BADGE_DEFS) {
@@ -235,7 +236,7 @@ export default function HomeBadges({ userId }: { userId: string }) {
         <div className="flex flex-col gap-1.5">
           <p className="text-[12px] text-muted">Derniers badges de tes amis</p>
           <div className="flex gap-2 no-scrollbar overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch]">
-            {friends.map((b) => (
+            {friends.map((f) => ({ ...f, def: maskSecret(f.def, mine) })).map((b) => (
               <button
                 key={`${b.userId}-${b.def.id}`}
                 type="button"

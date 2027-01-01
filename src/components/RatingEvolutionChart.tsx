@@ -41,7 +41,7 @@ export default function RatingEvolutionChart({ history, currentProgress, title =
 
   return (
     <div className="pt-1">
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-muted">{title}</p>
+      {title && <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-muted">{title}</p>}
       <ResponsiveContainer width="100%" height={108}>
         <AreaChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -26 }}>
           <defs>

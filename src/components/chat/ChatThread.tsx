@@ -130,11 +130,12 @@ export default function ChatThread({ otherId = "", group, otherName, compact = f
 
   // Réactions
   const [reactions, setReactions] = useState<Reaction[]>([]);
-  const [reactionsOn, setReactionsOn] = useState(!group); // pas de réactions dans les groupes pour l'instant
+  const [reactionsOn, setReactionsOn] = useState(true);
   const [pickerFor, setPickerFor] = useState<number | null>(null);
   const [pickerBelow, setPickerBelow] = useState(false);
   const idsRef = useRef<number[]>([]);
-  const reactionsOffRef = useRef(!!group);
+  const reactionsOffRef = useRef(false);
+  const reactionTable = group ? "chat_group_message_reactions" : "message_reactions";
 
   // Photo en attente d'envoi
   const [photo, setPhoto] = useState<{ file: File; preview: string } | null>(null);
@@ -215,10 +216,10 @@ export default function ChatThread({ otherId = "", group, otherName, compact = f
   const loadReactions = useCallback(async () => {
     const ids = idsRef.current;
     if (!ids.length || reactionsOffRef.current) return;
-    const { data, error: err } = await supabase.from("message_reactions").select("message_id, user_id, emoji").in("message_id", ids);
+    const { data, error: err } = await supabase.from(reactionTable).select("message_id, user_id, emoji").in("message_id", ids);
     if (err) { reactionsOffRef.current = true; setReactionsOn(false); return; } // table pas encore créée : on masque la fonction
     setReactions((data ?? []) as Reaction[]);
-  }, []);
+  }, [reactionTable]);
   useEffect(() => {
     if (!msgs.length) return;
     void loadReactions();
@@ -242,11 +243,11 @@ export default function ChatThread({ otherId = "", group, otherName, compact = f
     const mineNow = reactions.find((r) => r.message_id === m.id && r.user_id === me);
     if (mineNow && mineNow.emoji === emoji) {
       setReactions((prev) => prev.filter((r) => !(r.message_id === m.id && r.user_id === me)));
-      const { error: err } = await supabase.from("message_reactions").delete().eq("message_id", m.id).eq("user_id", me);
+      const { error: err } = await supabase.from(reactionTable).delete().eq("message_id", m.id).eq("user_id", me);
       if (err) void loadReactions();
     } else {
       setReactions((prev) => [...prev.filter((r) => !(r.message_id === m.id && r.user_id === me)), { message_id: m.id, user_id: me, emoji }]);
-      const { error: err } = await supabase.from("message_reactions").upsert({ message_id: m.id, user_id: me, emoji }, { onConflict: "message_id,user_id" });
+      const { error: err } = await supabase.from(reactionTable).upsert({ message_id: m.id, user_id: me, emoji }, { onConflict: "message_id,user_id" });
       if (err) void loadReactions();
     }
   };
@@ -313,6 +314,14 @@ export default function ChatThread({ otherId = "", group, otherName, compact = f
     }
     return map;
   }, [reactions, me]);
+
+  // Groupe : qui a réagi, « Toi » en premier
+  const reactedBy = (messageId: number, emoji: string) => {
+    if (!group) return "";
+    const ids = reactions.filter((r) => r.message_id === messageId && r.emoji === emoji).map((r) => r.user_id);
+    return ids.sort((a, b) => Number(b === me) - Number(a === me))
+      .map((id) => (id === me ? "Toi" : group.members.find((p) => p.id === id)?.name ?? "Ancien membre")).join(", ");
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -381,11 +390,13 @@ export default function ChatThread({ otherId = "", group, otherName, compact = f
                 {chips && chips.size > 0 && (
                   <div className={`mt-0.5 flex flex-wrap gap-1 ${mine ? "justify-end pr-8" : "justify-start pl-1"}`}>
                     {[...chips.entries()].map(([emoji, c]) => (
-                      <button key={emoji} type="button" onClick={() => void react(m, emoji)} aria-label={`${emoji} ${c.count}`}
+                      <button key={emoji} type="button" onClick={() => void react(m, emoji)} aria-label={`${emoji} ${reactedBy(m.id, emoji) || c.count}`}
                         className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] transition-transform duration-[140ms] active:scale-90 ${
                           c.mine ? "border-violet bg-violet-soft text-violet-deep" : "border-line bg-card text-ink-2"}`}>
                         <span className="text-[14px] leading-none">{emoji}</span>
-                        {c.count > 1 && <span className="font-semibold">{c.count}</span>}
+                        {group
+                          ? <span className="max-w-[200px] truncate text-[11px] font-semibold">{reactedBy(m.id, emoji)}</span>
+                          : c.count > 1 && <span className="font-semibold">{c.count}</span>}
                       </button>
                     ))}
                   </div>

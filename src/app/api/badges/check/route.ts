@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { BADGE_DEFS, BADGE_CUTOFF_DATE, getStatValue, type UserBadgeStats } from "../../../../lib/badges";
+import { playfulBadges } from "../../../../lib/playfulBadges.server";
 import { sendPushToUser } from "../../../../lib/push.server";
 
 export const dynamic = "force-dynamic";
@@ -698,6 +699,13 @@ export async function POST(req: NextRequest) {
         if (y < thisYear && arr.every(Boolean)) { award("goal-12-months"); break; }
       }
     }
+  }
+
+  // ── Badges ludiques (secrets, à plusieurs, champion du jour…) : seulement ce qui est fait depuis leur sortie ──
+  try {
+    for (const id of await playfulBadges(db, userId)) if (can(id)) award(id);
+  } catch (e) {
+    console.error("[badges] ludiques:", e); // les autres badges restent attribués
   }
 
   // ── 6. Dédoublonner (un badge ne peut être attribué qu'une fois) ──────────

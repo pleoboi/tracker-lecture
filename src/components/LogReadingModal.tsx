@@ -13,6 +13,7 @@ import QuizModal from "./QuizModal";
 import VisibilityToggle from "./VisibilityToggle";
 import QuoteComposer from "./QuoteComposer";
 import ShareBookModal from "./ShareBookModal";
+import BookRecap from "./BookRecap";
 import type { ShareCardInput } from "../lib/shareCard";
 import type { QuizQuestion, QuizResult } from "../lib/quiz";
 
@@ -175,8 +176,6 @@ function SessionStarRating({ value, onChange }: { value: number; onChange: (v: n
 interface CompletionStats {
   startDate: string | null;
   endDate: string;
-  durationDays: number;
-  pagesPerDay: number | null;
 }
 
 export default function LogReadingModal({
@@ -278,11 +277,15 @@ export default function LogReadingModal({
   // Fin de livre : les pages restantes partent du lendemain du dernier jour noté (jamais avant le début choisi)
   const finishStart = spreadFrom || date;
   const finishFrom = afterLastLog && afterLastLog > finishStart ? afterLastLog : finishStart;
+  // Dernière séance la veille ou le jour même : finir le livre revient à noter la dernière page.
+  // C'est une vraie séance, qui compte comme les autres (activité, champion du jour)
+  const finishIsSession = !!book && book.progress > 0 && !!afterLastLog && afterLastLog >= date && afterLastLog <= shiftDateISO(date, 1);
 
   // Passage en « J'ai fini le livre » : dernière page, et date de début = celle déjà enregistrée pour le livre
   const chooseFinish = async () => {
     if (!book || !user) return;
     setMode("finish");
+    setAfterLastLog(null);
     try { localStorage.setItem("swena:log-mode", "finish"); } catch {}
     setEndPage(String(isPercentMode ? 100 : book.pages));
     if (book.date_started) setSpreadFrom(book.date_started <= date ? book.date_started : date);
@@ -295,7 +298,15 @@ export default function LogReadingModal({
       .limit(1);
     const lastDate = last?.[0]?.date as string | undefined;
     setAfterLastLog(lastDate ? shiftDateISO(lastDate, 1) : null);
-    const def = book.date_started ?? (lastDate ? shiftDateISO(lastDate, 1) : date);
+    // Pas de date de début sur le livre : celle de la première séance notée
+    const { data: first } = book.date_started || !lastDate ? { data: null } : await supabase
+      .from("reading_logs")
+      .select("date")
+      .eq("book_id", book.id)
+      .eq("user_id", user.id)
+      .order("date", { ascending: true })
+      .limit(1);
+    const def = book.date_started ?? (first?.[0]?.date as string | undefined) ?? date;
     setSpreadFrom(def <= date ? def : date);
   };
   const chooseLog = () => {
@@ -348,7 +359,7 @@ export default function LogReadingModal({
     // Livre fini d'un coup : pages réparties (estimées) entre la date de début et la date de fin
     // Les jours déjà notés ne reçoivent pas de pages en plus
     const from = finishing ? finishFrom : spreadFrom;
-    if (finishing && !saveMode) saveMode = from && from < date ? "spread" : "single";
+    if (finishing && !saveMode) saveMode = !finishIsSession && from && from < date ? "spread" : "single";
     if (target < 0 || target > book.pages) {
       setError(`Page d'arrêt invalide (0 à ${book.pages}).`);
       return;
@@ -409,8 +420,8 @@ export default function LogReadingModal({
         user_id: user.id,
         session_notes: sessionNotes.trim() || null,
         session_photo_url: sessionPhotoUrl.trim() || null,
-        // Fin de livre notée d'un coup : ne compte pas pour le champion du jour
-        ...(finishing ? { estimated: true } : {}),
+        // Fin de livre notée d'un coup : ne compte pas pour le champion du jour, sauf si on suivait sa lecture
+        ...(finishing && !finishIsSession ? { estimated: true } : {}),
         // Colonne ajoutée par la migration v47 : envoyée seulement quand la session est privée
         ...(sessionPublic ? {} : { session_private: true }),
       });
@@ -455,11 +466,14 @@ export default function LogReadingModal({
     const hasSessionExtras = !!sessionNotes.trim() || !!sessionPhotoUrl.trim();
     if (completed) {
       // Récupère la date du premier log pour calculer les KPIs
+      // (relecture : on part du début de cette lecture, pas de la précédente)
+      const { data: past } = await supabase.from("book_read_sessions").select("id").eq("book_id", book.id).eq("user_id", user.id).limit(1);
       const { data: firstLog } = await supabase
         .from("reading_logs")
         .select("date")
         .eq("book_id", book.id)
         .eq("user_id", user.id)
+        .gte("date", (past?.length && book.date_started) || "1900-01-01")
         .order("date", { ascending: true })
         .limit(1);
 
@@ -467,14 +481,7 @@ export default function LogReadingModal({
       const startDate = [firstLog?.[0]?.date as string | undefined, mode === "finish" ? spreadFrom : undefined]
         .filter((d): d is string => !!d).sort()[0] ?? null;
       const endDate = date;
-      let durationDays = 1;
-      if (startDate) {
-        const ms = new Date(endDate).getTime() - new Date(startDate).getTime();
-        durationDays = Math.max(1, Math.round(ms / 86400000) + 1);
-      }
-      const pagesPerDay = book.pages && durationDays ? Math.round(book.pages / durationDays) : null;
-
-      setCompletionStats({ startDate, endDate, durationDays, pagesPerDay });
+      setCompletionStats({ startDate, endDate });
       setReviewRating(0);
       setReviewText("");
       setSaving(false);
@@ -635,7 +642,7 @@ export default function LogReadingModal({
           }
         >
           <div className="flex flex-col gap-4">
-            {/* Célébration : couverture, titre, et le résumé de la lecture */}
+            {/* Célébration : couverture et titre (les chiffres sont plus bas, dans « Ta lecture ») */}
             <div className="-mx-5 -mt-2 flex flex-col items-center gap-3 rounded-t-2xl bg-gradient-to-br from-violet/90 to-violet-deep px-5 pb-6 pt-7 text-center">
               {book.cover_url ? (
                 <Cover id={book.id} title={book.title} coverUrl={book.cover_url} className="h-[132px] w-[88px] shadow-2xl ring-1 ring-white/20" rounded="rounded-[5px]" />
@@ -645,12 +652,7 @@ export default function LogReadingModal({
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-white/65">Lecture terminée</p>
                 <p className="mt-1 font-serif text-[21px] font-black leading-tight text-cream">{book.title}</p>
-                {book.author && <p className="mt-0.5 text-[12.5px] text-white/65">{book.author}</p>}
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full bg-white/12 px-4 py-1.5 text-[12px] font-semibold text-white/90">
-                <span>{completionStats.durationDays} jour{completionStats.durationDays > 1 ? "s" : ""}</span>
-                {completionStats.pagesPerDay != null && <><span aria-hidden className="h-1 w-1 rounded-full bg-white/40" /><span>{completionStats.pagesPerDay} p./j</span></>}
-                {book.pages ? <><span aria-hidden className="h-1 w-1 rounded-full bg-white/40" /><span>{book.pages} pages</span></> : null}
+                <p className="mt-0.5 text-[12.5px] text-white/65">{[book.author, book.pages ? `${book.pages} pages` : null].filter(Boolean).join(" · ")}</p>
               </div>
             </div>
 
@@ -701,6 +703,9 @@ export default function LogReadingModal({
                 <p className="mt-0.5 font-serif text-[13px] font-bold text-ink">{fmtDate(completionStats.endDate)}</p>
               </div>
             </div>
+
+            {/* Résumé de la lecture : chiffres, courbe des notes, journal */}
+            {user && <BookRecap bookId={book.id} userId={user.id} pages={book.pages} startedOn={book.date_started ?? null} />}
 
             {/* Critique */}
             <div className="flex items-center gap-2">
@@ -819,8 +824,8 @@ export default function LogReadingModal({
                 <p className="font-serif text-[17px] font-bold text-ink">Bravo, {book.pages} pages lues !</p>
                 {book.progress > 0 && book.progress < book.pages ? (
                   <p className="mt-0.5 text-[12px] text-muted">
-                    Tu en étais à la page {book.progress}. Les {book.pages - book.progress} pages restantes seront réparties{" "}
-                    {finishFrom < date ? <>du {shortDate(finishFrom)} au {shortDate(date)}</> : <>sur le {shortDate(date)}</>}.
+                    Tu en étais à la page {book.progress}. {finishIsSession ? "Tes" : "Les"} {book.pages - book.progress} {finishIsSession ? "dernières pages comptent" : "pages restantes seront réparties"}{" "}
+                    {finishIsSession ? <>pour le {shortDate(date)}</> : finishFrom < date ? <>du {shortDate(finishFrom)} au {shortDate(date)}</> : <>sur le {shortDate(date)}</>}.
                   </p>
                 ) : (
                   <p className="mt-0.5 text-[12px] text-muted">Indique juste quand tu l&apos;as commencé et terminé.</p>
@@ -835,7 +840,9 @@ export default function LogReadingModal({
                 <DateNavBar value={date} onChange={(d) => { setDate(d); if (spreadFrom > d) setSpreadFrom(d); }} />
               </div>
               <p className="-mt-2 text-[11.5px] leading-snug text-muted">
-                Les pages sont réparties sur ces jours pour tes statistiques. Elles ne comptent pas pour le champion du jour.
+                {finishIsSession
+                  ? "C'est noté comme une séance normale : tes pages comptent dans tes statistiques et pour le champion du jour."
+                  : "Les pages sont réparties sur ces jours pour tes statistiques. Elles ne comptent pas pour le champion du jour."}
               </p>
             </>
           ) : (

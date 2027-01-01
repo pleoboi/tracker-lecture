@@ -56,7 +56,7 @@ export default function BookmarkBadge({ def, unlocked, progress, size = 56 }: {
   return (
     <div
       role="img"
-      aria-label={`${label}, ${TIER_META[tier].label}${unlocked ? "" : ", pas encore obtenu"}. Œuvre : ${art.title}, ${art.by}`}
+      aria-label={`${label}, ${TIER_META[tier].label}${unlocked ? "" : ", pas encore obtenu"}.${def.masked ? "" : " "}${def.masked ? "" : `Œuvre : ${art.title}, ${art.by}`}`}
       className="relative shrink-0"
       style={{ width: w, paddingTop: w * 0.27, filter: `drop-shadow(0 ${Math.max(2, w * 0.06)}px ${Math.max(3, w * 0.09)}px rgba(50,36,20,${unlocked ? 0.26 : 0.14}))` }}
     >
@@ -78,16 +78,19 @@ export default function BookmarkBadge({ def, unlocked, progress, size = 56 }: {
           className="relative"
           style={{
             aspectRatio: "2 / 3.9",
-            backgroundImage: `url(${w <= 84 ? artThumbUrl(art) : artUrl(art)})`,
+            backgroundImage: def.masked ? "linear-gradient(160deg, #5A1DCA, #22085F)" : `url(${w <= 84 ? artThumbUrl(art) : artUrl(art)})`,
             backgroundSize: "cover",
             backgroundPosition: "center",
             borderRadius: 2,
             boxShadow: "inset 0 0 0 1px rgba(0,0,0,.12)",
-            filter: unlocked ? undefined : `grayscale(${grey.toFixed(2)}) brightness(1.08) contrast(.86)`,
+            filter: def.masked ? undefined : unlocked ? undefined : `grayscale(${grey.toFixed(2)}) brightness(1.08) contrast(.86)`,
             opacity: unlocked ? 1 : 0.94,
           }}
         >
-          {showPlate && (
+          {def.masked && (
+            <span aria-hidden className="absolute inset-x-0 top-[26%] text-center font-serif font-black leading-none text-white/90" style={{ fontSize: w * 0.5 }}>?</span>
+          )}
+          {showPlate && !def.masked && (
             <div
               className="absolute text-center font-serif font-semibold uppercase leading-[1.1] text-[#2b2733]"
               style={{ left: "7%", right: "7%", bottom: "6%", background: "rgba(250,246,236,.95)", borderRadius: 2, padding: `${w * 0.04}px 2px ${w * 0.035}px`, fontSize: Math.max(7, w * 0.08), letterSpacing: "0.08em" }}

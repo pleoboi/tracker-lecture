@@ -3,8 +3,18 @@ import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { userUniverses, homeFor, needsWelcome } from "./lib/universes";
 
+// Ancienne adresse du même site (second projet Vercel) : Google n'y renvoie jamais, la connexion n'y était donc
+// jamais retenue et il fallait se reconnecter à chaque ouverture. On passe sur la bonne adresse.
+const OLD_HOST = "tracker-lectureoboi.vercel.app";
+const SITE = "https://tracker-lecture-nine.vercel.app";
+
 export async function proxy(request: NextRequest) {
   const reqPath = request.nextUrl.pathname;
+
+  // Pages seulement : les routes /api (tâches programmées comprises) et le service worker restent en place
+  if (request.headers.get("host") === OLD_HOST && request.method === "GET" && !reqPath.startsWith("/api/") && reqPath !== "/sw.js") {
+    return NextResponse.redirect(SITE + reqPath + request.nextUrl.search, 307);
+  }
 
   // Aperçus de développement (ex. /dev/wrapped) : uniquement en local, jamais en prod
   if (process.env.NODE_ENV === "development" && (reqPath.startsWith("/dev/") || reqPath.startsWith("/manga/apercu-") || reqPath === "/api/image-proxy")) {

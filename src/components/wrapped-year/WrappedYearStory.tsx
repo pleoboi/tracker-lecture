@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { WrappedYearData } from "../../lib/wrappedYear";
 import { buildSlides, nb, slideImages } from "./slides";
+import { snapshot } from "./snapshot";
 import "./wrapped-year.css";
 
 const SECONDS = 7;
@@ -133,19 +134,14 @@ export default function WrappedYearStory({ data, onClose }: { data: WrappedYearD
   const makeImage = async () => {
     const root = phone.current!;
     const el = slide.final ? (root.querySelectorAll<HTMLElement>(".wy-card")[card] ?? root.querySelector<HTMLElement>(".wy-card")!) : root.querySelector<HTMLElement>(".wy-slide")!;
-    const [{ toBlob }, css] = await Promise.all([import("html-to-image"), loadFonts(root), document.fonts.ready]);
+    const [css] = await Promise.all([loadFonts(root), document.fonts.ready]);
     const height = root.style.height;
     root.classList.add("snap");
     root.style.height = "640px";
     try {
       root.querySelectorAll<HTMLElement>("[data-count]").forEach((e) => { e.textContent = nb(Number(e.dataset.count)); });
       await nextFrame();
-      // includeQueryParams : sans lui, toutes les couvertures passées par /api/image-proxy seraient la même
-      const opt = { includeQueryParams: true, pixelRatio: 3, width: 360, height: 640, fontEmbedCSS: css, backgroundColor: "#1C1720" };
-      // Safari oublie parfois les images au premier passage : on en fait un pour rien
-      if (/^((?!chrome|android|crios).)*safari/i.test(navigator.userAgent)) await toBlob(el, opt);
-      const blob = await toBlob(el, opt);
-      if (!blob) throw new Error("image vide");
+      const blob = await snapshot(el, css);
       return new File([blob], `swena-wrapped-${data.year}.png`, { type: "image/png" });
     } finally {
       root.classList.remove("snap");

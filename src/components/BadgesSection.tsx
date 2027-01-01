@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "../lib/supabase";
 import {
-  BADGE_DEFS, TIER_META, getTotalPoints, getLevelProgress, getStatValue,
+  BADGE_DEFS, TIER_META, getTotalPoints, getLevelProgress, getStatValue, maskSecret, PLAYFUL_SINCE,
   BADGE_CUTOFF_DATE,
   type BadgeDef, type BadgeTier, type IconKey, type BadgeType, type UserBadgeStats,
 } from "../lib/badges";
@@ -32,6 +32,9 @@ const TYPE_GRADIENT: Record<BadgeType, [string, string][]> = {
   challenge:     [["#fbcfe8","#a21caf"],["#f9a8d4","#86198f"],["#f472b6","#701a75"],["#ec4899","#4a044e"]],
   milestone:     [["#ddd6fe","#5b21b6"],["#c4b5fd","#4c1d95"],["#a78bfa","#3b0764"],["#8b5cf6","#2e1065"]],
   referral:      [["#99f6e4","#0f766e"],["#5eead4","#0d6b63"],["#2dd4bf","#0b5e57"],["#14b8a6","#042f2e"]],
+  secret:        [["#c4b5fd","#5a1dca"],["#a78bfa","#4c1d95"],["#8b5cf6","#22085f"],["#7c3aed","#170540"]],
+  duo:           [["#fbcfe8","#be185d"],["#f9a8d4","#9d174d"],["#f472b6","#831843"],["#ec4899","#500724"]],
+  duel:          [["#fde68a","#b45309"],["#fcd34d","#92400e"],["#fbbf24","#78350f"],["#f59e0b","#451a03"]],
   genre_specific:[["#a7f3d0","#0e9668"],["#6ee7b7","#059669"],["#34d399","#047857"],["#10b981","#065f46"]],
 };
 
@@ -260,7 +263,7 @@ export function VictoryModal({ def, onClose }: { def: BadgeDef; onClose: () => v
         <div className={`flex flex-col items-center gap-3 px-6 py-8 ${meta.bgClass}`}>
           <BookmarkBadge def={def} unlocked size={190} />
           <div className="text-center">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted">Nouveau marque-page</p>
+            <p className="text-[10px] font-bold uppercase tracking-widest text-muted">{def.secret ? "Badge secret trouvé" : "Nouveau marque-page"}</p>
             <p className="mt-1 font-serif text-2xl font-black text-ink">{def.name}</p>
             <p className="mt-0.5 text-sm text-ink-2">{def.description}</p>
             <p className="mt-1.5 text-[11px] italic text-muted">{artFor(def).title}, {artFor(def).by}</p>
@@ -315,7 +318,7 @@ function BadgeDetailSheet({ def, unlocked, unlockedAt, onClose }: {
             <p className={`text-[10px] font-bold uppercase tracking-widest ${meta.textClass}`}>{meta.label}</p>
             <p className="font-serif text-xl font-black text-ink">{def.name}</p>
             <p className="mt-0.5 text-sm text-muted">{def.description}</p>
-            <p className="mt-1.5 text-[11px] italic text-muted">{artFor(def).title}, {artFor(def).by}</p>
+            {!def.masked && <p className="mt-1.5 text-[11px] italic text-muted">{artFor(def).title}, {artFor(def).by}</p>}
           </div>
           <span className={`rounded-xl border px-4 py-1.5 text-sm font-bold ${meta.borderClass} ${meta.textClass}`}>
             +{def.points} points
@@ -336,7 +339,7 @@ function BadgeDetailSheet({ def, unlocked, unlockedAt, onClose }: {
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 text-muted">
                 <rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
               </svg>
-              <p className="text-[12.5px] font-medium text-muted">Non obtenu</p>
+              <p className="text-[12.5px] font-medium text-muted">Non obtenu{def.fresh && ` · compté depuis le ${new Date(`${PLAYFUL_SINCE}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`}</p>
             </div>
           )}
         </div>
@@ -494,10 +497,12 @@ const TYPE_LABEL: Record<BadgeType, string> = {
   goal:"Objectifs", monthly_goal:"Objectif du mois",
   author:"Auteurs", champion_month:"Champion du mois", challenge:"Défis de club",
   milestone:"Ancienneté & bibliothèque", referral:"Parrainage", genre_specific:"Genres lus",
+  secret:"Badges secrets", duo:"À plusieurs", duel:"Champion du jour",
 };
 
 // ── Badges Hub (full-screen, style Garmin) ────────────────────────────────────
 const TYPE_ORDER: BadgeType[] = [
+  "secret", "duo", "duel",
   "volume", "genre", "genre_specific", "author", "sessions", "review", "pages", "streak",
   "performance", "time_of_day", "event", "social", "goal",
   "challenge", "milestone", "referral",
@@ -529,6 +534,8 @@ export function BadgesHub({ memberId, currentUserId, onClose, embedded }: {
   const [loading,       setLoading]       = useState(true);
   const [profile,       setProfile]       = useState<{ display_name: string; avatar_url: string | null } | null>(null);
   const [unlocked,      setUnlocked]      = useState<{ badge_id: string; unlocked_at: string }[]>([]);
+  // Les badges de la personne qui regarde : les secrets qu'elle n'a pas trouvés restent cachés, même chez un ami
+  const [mine,          setMine]          = useState<Set<string>>(new Set());
   const [stats,         setStats]         = useState<UserBadgeStats | null>(null);
   const [selected,      setSelected]      = useState<BadgeDef | null>(null);
   const [awardQueue,    setAwardQueue]    = useState<BadgeDef[]>([]);
@@ -560,6 +567,10 @@ export function BadgesHub({ memberId, currentUserId, onClose, embedded }: {
 
   useEffect(() => {
     let alive = true;
+    if (currentUserId && currentUserId !== memberId) {
+      supabase.from("user_badges").select("badge_id").eq("user_id", currentUserId)
+        .then(({ data }) => { if (alive) setMine(new Set(((data ?? []) as { badge_id: string }[]).map((r) => r.badge_id))); });
+    }
     const fetchAll = async () => {
       const [profileRes, ubRes, computedStats] = await Promise.all([
         supabase.from("user_profiles").select("display_name, avatar_url, sprint_eclair_count, sprint_bonus_points, challenge_bonus_points, quiz_bonus_points").eq("id", memberId).single(),
@@ -604,6 +615,8 @@ export function BadgesHub({ memberId, currentUserId, onClose, embedded }: {
   }, [memberId, currentUserId]);
 
   const unlockedSet = new Set(unlocked.map((u) => u.badge_id));
+  const own = currentUserId === memberId;
+  const viewer = own ? unlockedSet : mine;
   const totalPoints = getTotalPoints(unlockedSet) + sprintBonus + challengeBonus + quizBonus;
   const lvl         = getLevelProgress(totalPoints);
 
@@ -635,7 +648,7 @@ export function BadgesHub({ memberId, currentUserId, onClose, embedded }: {
     let best = -1;
     for (let i = tiers.length - 1; i >= 0; i--) if (unlockedSet.has(tiers[i].id)) { best = i; break; }
     const next = best + 1 < tiers.length ? tiers[best + 1] : null;
-    const shown = best >= 0 ? tiers[best] : tiers[0];
+    const shown = maskSecret(best >= 0 ? tiers[best] : tiers[0], viewer);
     let statVal = -1;
     let progress = 0;
     if (next && stats) {
@@ -659,7 +672,8 @@ export function BadgesHub({ memberId, currentUserId, onClose, embedded }: {
   // Derniers badges obtenus (tous paliers confondus), et ceux qu'on est le plus près de décrocher
   const recent = unlocked.slice(0, 8)
     .map((u) => ({ def: BADGE_DEFS.find((d) => d.id === u.badge_id), at: u.unlocked_at }))
-    .filter((r): r is { def: BadgeDef; at: string } => !!r.def);
+    .filter((r): r is { def: BadgeDef; at: string } => !!r.def)
+    .map((r) => ({ ...r, def: maskSecret(r.def, viewer) }));
   const almost = families
     .filter((f) => f.next && f.statVal >= 0 && f.progress > 0 && f.progress < 1)
     .sort((x, y) => y.progress - x.progress)
@@ -824,7 +838,7 @@ export function BadgesHub({ memberId, currentUserId, onClose, embedded }: {
                                 </span>
                               )}
                               <span className="text-[10.5px] leading-tight text-muted">
-                                {f.complete ? "Complet" : f.statVal >= 0 ? `${f.statVal.toLocaleString("fr-FR")} / ${f.next!.targetValue.toLocaleString("fr-FR")}` : f.isUnlocked ? TIER_META[f.shown.tier as BadgeTier].label : "À débloquer"}
+                                {f.complete ? "Complet" : f.statVal >= 0 ? `${f.statVal.toLocaleString("fr-FR")} / ${f.next!.targetValue.toLocaleString("fr-FR")}` : f.isUnlocked ? TIER_META[f.shown.tier as BadgeTier].label : f.shown.masked ? "À découvrir" : "À débloquer"}
                               </span>
                             </button>
                           );
@@ -869,6 +883,13 @@ export default function BadgesSection({ memberId, currentUserId }: {
   const [refreshKey, setRefreshKey] = useState(0);
   const [unlocked,   setUnlocked]   = useState<{ badge_id: string; unlocked_at: string }[]>([]);
   const [loading,    setLoading]    = useState(true);
+  const [mine,       setMine]       = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!currentUserId) return;
+    supabase.from("user_badges").select("badge_id").eq("user_id", currentUserId)
+      .then(({ data }) => setMine(new Set(((data ?? []) as { badge_id: string }[]).map((r) => r.badge_id))));
+  }, [currentUserId, refreshKey]);
 
   useEffect(() => {
     supabase.from("user_badges").select("badge_id, unlocked_at")
@@ -882,7 +903,8 @@ export default function BadgesSection({ memberId, currentUserId }: {
   const wonCount = unlocked.length;
   const recent   = unlocked.slice(0, 5)
     .map((ub) => ({ ub, def: BADGE_DEFS.find((d) => d.id === ub.badge_id) }))
-    .filter((x): x is { ub: typeof unlocked[0]; def: BadgeDef } => x.def !== undefined);
+    .filter((x): x is { ub: typeof unlocked[0]; def: BadgeDef } => x.def !== undefined)
+    .map((x) => ({ ...x, def: maskSecret(x.def, mine) }));
 
   return (
     <>

@@ -44,7 +44,7 @@ const MANGA_RE = /\bmanga|manhwa|manhua|webtoon/i;
 export const GENERIC_GENRES = new Set(["Roman", "Fiction", "Non-Fiction"]);
 
 export const norm = (s: string) => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-const workKey = (title: string, author: string | null) =>
+export const workKey = (title: string, author: string | null) =>
   `${norm(title.replace(/\(.*?\)/g, "")).replace(/^(l|le|la|les|un|une|des|the|a|an) /, "")}|${norm(author ?? "").split(" ").pop() ?? ""}`;
 
 let cache: { userId: string; promise: Promise<CatalogBook[]> } | null = null;

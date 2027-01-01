@@ -36,6 +36,19 @@ export const ARTWORKS: Record<string, Artwork> = {
   neige:     { key: "neige",     title: "Neige du soir à Kanbara",                      by: "Hiroshige, vers 1834" },
   averse:    { key: "averse",    title: "Averse soudaine à Shōno",                      by: "Hiroshige, vers 1834" },
   bebe:      { key: "bebe",      title: "Le Nouveau-né",                                by: "Matthijs Naiveu, 1675" },
+  sabines:   { key: "sabines",   title: "L'Enlèvement des Sabines",                    by: "Poussin, vers 1634" },
+  lune:      { key: "lune",      title: "Deux hommes contemplant la lune",              by: "Caspar David Friedrich, vers 1825" },
+  chevaux:   { key: "chevaux",   title: "Le Marché aux chevaux",                        by: "Rosa Bonheur, 1855" },
+  bohemienne:{ key: "bohemienne",title: "La Diseuse de bonne aventure",                 by: "Georges de La Tour, vers 1630" },
+  cartes:    { key: "cartes",    title: "Les Joueurs de cartes",                        by: "Cézanne, vers 1890" },
+  musiciens: { key: "musiciens", title: "Les Musiciens",                                by: "Caravage, 1597" },
+  ile:       { key: "ile",       title: "L'Île des morts",                              by: "Arnold Böcklin, 1880" },
+  rome:      { key: "rome",      title: "Rome antique",                                 by: "Panini, 1757" },
+  mezzetin:  { key: "mezzetin",  title: "Mezzetin",                                     by: "Watteau, vers 1719" },
+  nympheas:  { key: "nympheas",  title: "Le Pont sur un étang de nymphéas",             by: "Monet, 1899" },
+  orage:     { key: "orage",     title: "L'Orage",                                      by: "Pierre-Auguste Cot, 1880" },
+  lettre:    { key: "lettre",    title: "La Lettre d'amour",                            by: "Fragonard, vers 1770" },
+  coupe:     { key: "coupe",     title: "La Coupe du Titan",                            by: "Thomas Cole, 1833" },
 };
 
 /** Famille d'un badge : « builder-3 » devient « builder ». */
@@ -60,6 +73,11 @@ const BY_FAMILY: Record<string, string> = {
   "author-loyal": "lecteur", "author-collect": "tour", "author-contemp": "clair", "author-classic": "ruines",
   "review-long": "philosophe", "review-curator": "vermeer", "note-quote": "lecteur",
   "rating-harsh": "bataille", "rating-lover": "amour", "rating-balanced": "vermeer",
+  "secret-page394": "coupe", "secret-round": "fuji", "secret-onemore": "clair", "secret-rainbow": "nympheas",
+  "duo-telepathy": "bohemienne", "duo-advice": "lettre", "duo-soulmates": "lune", "duo-disagree": "cartes",
+  "champion-photofinish": "chevaux", "champion-heist": "sabines", "champion-second": "musiciens",
+  "book-pageturner": "orage", "book-revived": "aube", "book-timetravel": "rome", "book-reread": "enfants",
+  "event-apr1": "mezzetin", "event-apr23": "lecteur", "event-jun21": "moisson", "event-fri13": "ile",
   anniversary: "automne", "import-migrator": "averse", "isbn-librarian": "lecteur", referral: "amour",
 };
 
@@ -67,7 +85,7 @@ const BY_FAMILY: Record<string, string> = {
 const BY_TYPE: Record<string, string> = {
   volume: "tour", genre: "vague", genre_specific: "andes", sessions: "cypres", review: "vermeer", pages: "lecteur", streak: "moisson",
   time_of_day: "aube", performance: "marcheur", social: "enfants", goal: "sommet", event: "neige", challenge: "marcheur",
-  author: "lecteur", milestone: "automne", referral: "amour",
+  author: "lecteur", milestone: "automne", referral: "amour", secret: "coupe", duo: "lune", duel: "chevaux",
 };
 
 const POOL = Object.keys(ARTWORKS);
