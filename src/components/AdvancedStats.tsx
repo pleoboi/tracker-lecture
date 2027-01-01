@@ -300,7 +300,7 @@ export function PageCountHistogram({ books, onPick }: { books: Book[]; onPick?: 
             }
           />
           <Bar dataKey="value" radius={[4, 4, 0, 0]} className="cursor-pointer"
-            onClick={(_, i) => { const r = PAGE_RANGES[i]; onPick?.(`${r.label} pages`, completed.filter((b) => (b.pages ?? 0) >= r.min && (b.pages ?? 0) <= r.max)); }}>
+            onClick={(d) => { const r = PAGE_RANGES.find((x) => x.label === d.payload?.label); if (r) onPick?.(`${r.label} pages`, completed.filter((b) => (b.pages ?? 0) >= r.min && (b.pages ?? 0) <= r.max)); }}>
             {counts.map((c, i) => <Cell key={i} fill={c.fill} />)}
             <LabelList dataKey="value" position="top" style={{ fill: "var(--color-muted)", fontSize: 10 }} />
           </Bar>

@@ -1,54 +1,40 @@
 import Link from "next/link";
 import { SiteHeader, SiteFooter } from "../components/SiteChrome";
-import { publicCatalog, publicMemberLists, communityStats, publicQuotes } from "../lib/publicData.server";
-import { mostRead, topRated, type CatalogBook } from "../lib/explore";
-import { LISTS, matchList, topRows } from "../lib/curatedLists";
-import { BookTile, BookRow, SectionHead } from "../components/PublicBits";
+import { publicCatalog, communityStats } from "../lib/publicData.server";
+import { mostRead, norm, type CatalogBook } from "../lib/explore";
+import { genresWithLists, genreSlug } from "../lib/curatedLists";
+import { CANONICAL_GENRES } from "../lib/genres";
+import { BookTile } from "../components/PublicBits";
 import { ListLine } from "../components/explore/ListLines";
+import { LogoStacked, LogoWord } from "../components/SwenaLogo";
 import LandingShowcase from "../components/LandingShowcase";
 
 export const revalidate = 600;
 
-function Pitch({ title, desc, icon }: { title: string; desc: string; icon: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-5">
-      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-soft text-violet-deep">{icon}</span>
-      <h3 className="font-serif text-[16px] font-bold text-ink">{title}</h3>
-      <p className="text-[13px] leading-relaxed text-muted">{desc}</p>
-    </div>
-  );
-}
+const cta = "inline-block rounded-2xl px-10 py-3.5 text-[16px] font-semibold transition-opacity hover:opacity-85";
 
 export default async function LandingPage() {
-  const [catalog, members, stats, quotes] = await Promise.all([
+  const [catalog, stats] = await Promise.all([
     publicCatalog().catch(() => [] as CatalogBook[]),
-    publicMemberLists(3).catch(() => []),
     communityStats().catch(() => null),
-    publicQuotes(3).catch(() => []),
   ]);
 
-  // Chaque livre n'apparaît qu'une fois sur toute la page : on retire ce qui est déjà montré avant de remplir la rangée suivante.
-  const used = new Set<string>();
-  const take = (list: CatalogBook[], n: number) => {
-    const out = list.filter((b) => b.cover && !used.has(b.key)).slice(0, n);
-    out.forEach((b) => used.add(b.key));
-    return out;
-  };
-  const hero = take(mostRead(catalog, 200), 6);
-  const mosaic = mostRead(catalog, 60).slice(0, 24); // fond flouté du haut de page : décoratif
-  const popular = take(mostRead(catalog, 200), 14);
-  const rated = take(topRated(catalog, 200), 14);
-  const showcaseBooks = catalog.filter((b) => b.cover).sort((a, b) => b.ratingAvg * b.ratingCount - a.ratingAvg * a.ratingCount).slice(0, 10);
+  const popular = mostRead(catalog, 200);
+  const hero = popular.slice(0, 6); // six sur ordinateur, quatre sur téléphone
+  const mosaic = popular.slice(0, 24); // fond flouté du haut de page : décoratif
 
-  const top = topRows(catalog);
-  const prizes = LISTS.map((l) => ({ l, found: matchList(l, catalog).filter((r) => r.book) })).filter((c) => c.found.length > 0).slice(0, 2);
+  // Livres des écrans d'exemple : un seul par auteur, jamais ceux du haut de page
+  const authors = new Set(hero.map((b) => norm(b.author)));
+  const examples = popular.filter((b) => b.pages > 180 && !authors.has(norm(b.author)) && !!authors.add(norm(b.author))).slice(0, 12);
+
+  // Les deux genres où il y a le plus de livres
+  const inGenre = (g: string) => catalog.filter((b) => b.genres.includes(g)).length;
+  const genres = genresWithLists(catalog, CANONICAL_GENRES).map((g) => ({ ...g, total: inGenre(g.genre) })).sort((a, b) => b.total - a.total).slice(0, 2);
 
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
-
       <SiteHeader current="home" />
 
-      {/* En-tête */}
       <section className="relative overflow-hidden">
         {mosaic.length > 0 && (
           <div aria-hidden className="pointer-events-none absolute inset-0 grid grid-cols-6 gap-2 opacity-[0.22] blur-[3px] md:grid-cols-8 [&>*:nth-child(n+17)]:hidden md:[&>*:nth-child(n+17)]:block">
@@ -59,89 +45,61 @@ export default async function LandingPage() {
           </div>
         )}
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-paper/60 via-paper/70 to-paper" />
-        <div className="relative mx-auto flex max-w-3xl flex-col items-center px-6 pb-10 pt-14 text-center md:pt-24">
-          <h1 className="font-serif text-[24px] font-extrabold leading-[1.2] text-ink min-[400px]:text-[27px] md:text-[44px]">
-            Suis chaque page que tu lis.<br />
-            Garde les livres qui te font envie.<br />
-            <span className="italic text-violet">Dis à tes amis ce qui vaut le coup.</span>
-          </h1>
-          <Link href="/register" className="mt-8 rounded-2xl bg-violet px-9 py-3.5 text-[15.5px] font-semibold text-cream transition-opacity hover:opacity-85">
-            Commencer, c&apos;est gratuit
-          </Link>
-          <p className="mt-3 text-[12.5px] text-muted">
-            Déjà un compte ? <Link href="/login" className="font-semibold text-violet-deep hover:underline">Se connecter</Link> · Sur mobile et ordinateur
-          </p>
+        <div className="relative mx-auto flex max-w-3xl flex-col items-center px-6 pb-11 pt-12 text-center md:pb-14 md:pt-20">
+          <LogoStacked title="Swena" className="h-auto w-[190px] text-violet md:w-[270px]" />
+          <h1 className="mt-7 font-serif text-[23px] font-extrabold leading-tight text-ink min-[400px]:text-[25px] md:text-[38px]">Suis chaque page que tu lis</h1>
+          <Link href="/register" className={`mt-6 bg-violet text-cream ${cta}`}>Commencer</Link>
         </div>
         {hero.length > 0 && (
-          <div className="relative mx-auto grid max-w-4xl grid-cols-3 gap-3 px-6 pb-14 sm:grid-cols-6">
+          <div className="relative mx-auto grid max-w-4xl grid-cols-4 gap-2.5 px-6 pb-14 sm:grid-cols-6 sm:gap-3 max-sm:[&>*:nth-child(n+5)]:hidden">
             {hero.map((b) => <BookTile key={b.key} book={b} />)}
           </div>
         )}
       </section>
 
-      {/* Ce que Swena permet */}
-      <section className="mx-auto w-full max-w-5xl px-6 pb-12 md:px-10">
-        <p className="mb-3 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-muted">Swena te permet de…</p>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          <Pitch title="Suivre tes lectures" desc="Note chaque session, vois ta progression et tes statistiques se construire page après page."
-            icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5"><path strokeLinecap="round" strokeLinejoin="round" d="M4 19V5m0 14h16M8 15l3-4 3 2 4-6" /></svg>} />
-          <Pitch title="Découvrir ton prochain livre" desc="Explore les livres préférés de la communauté, les prix littéraires et des listes par genre."
-            icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5"><circle cx="12" cy="12" r="8.5" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 9l-2 5-5 1 2-5 5-1z" /></svg>} />
-          <Pitch title="Partager avec tes amis" desc="Suis tes amis, compare vos lectures, rejoins des clubs et publie tes propres listes."
-            icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5"><circle cx="9" cy="8" r="3.2" /><path strokeLinecap="round" d="M3.5 19c.6-3 2.8-4.6 5.5-4.6S13.9 16 14.5 19M16 11a2.8 2.8 0 100-5.6M17 14.6c1.8.5 3.1 2 3.5 4.4" /></svg>} />
-        </div>
-      </section>
+      <LandingShowcase books={examples} />
 
-      {/* Rangées de livres : jamais deux fois le même */}
-      {popular.length > 0 && (
-        <section className="mx-auto w-full max-w-5xl px-6 pb-10 md:px-10">
-          <SectionHead title="Les plus lus sur Swena" />
-          <BookRow books={popular} />
-        </section>
-      )}
-      {rated.length > 0 && (
-        <section className="mx-auto w-full max-w-5xl px-6 pb-10 md:px-10">
-          <SectionHead title="Les mieux notés" href="/decouvrir/listes/top-500" more="Top 500" />
-          <BookRow books={rated} rating />
-        </section>
-      )}
-
-      {/* Listes */}
-      {(top.length > 0 || members.length > 0 || prizes.length > 0) && (
-        <section className="mx-auto w-full max-w-3xl px-6 pb-8 md:px-10">
-          <SectionHead title="Listes" href="/decouvrir/listes" more="Toutes les listes" />
-          <ul>
-            {top.length > 0 && <ListLine href="/decouvrir/listes/top-500" title="Top 500 Swena" sub={`${top.length} livres · classé par note moyenne, mis à jour automatiquement`} covers={top.slice(0, 5).map((r) => ({ url: r.book!.cover, title: r.book!.title }))} />}
-            {members.map((l) => <ListLine key={l.id} href={`/decouvrir/listes/m-${l.id}`} title={l.title} sub={`${l.count} livres · par ${l.owner}${l.likes ? ` · ${l.likes} j'aime` : ""}`} covers={l.covers.map((url) => ({ url, title: l.title }))} />)}
-            {prizes.map(({ l, found }) => <ListLine key={l.slug} href={`/decouvrir/listes/${l.slug}`} title={l.title} sub={`${found.length} dans Swena`} covers={found.slice(0, 5).map((r) => ({ url: r.book!.cover, title: r.book!.title }))} />)}
-          </ul>
-        </section>
-      )}
-
-      {/* Un avant-goût de l'appli */}
-      <div className="mt-6 border-t border-line bg-violet-soft/30">
-        <LandingShowcase books={showcaseBooks} quotes={quotes} />
-      </div>
-
-      {/* Chiffres réels de la communauté */}
-      {stats && (
-        <section className="border-y border-line px-6 py-12 md:px-10">
-          <div className="mx-auto grid max-w-4xl grid-cols-2 gap-y-8 text-center md:grid-cols-4">
-            {[[stats.members, "lecteurs"], [stats.books, "livres"], [stats.completed, "lectures terminées"], [stats.pages, "pages lues"]].map(([n, l]) => (
-              <div key={l as string}>
-                <p className="font-serif text-[34px] font-black leading-none text-ink md:text-[42px]">{(n as number).toLocaleString("fr-FR")}</p>
-                <p className="mt-2 text-[12.5px] font-medium text-muted">{l}</p>
-              </div>
-            ))}
+      {genres.length > 0 && (
+        <section className="border-t border-line">
+          <div className="mx-auto w-full max-w-3xl px-6 py-12 md:px-10 md:py-16">
+            <h2 className="font-serif text-[24px] font-black leading-tight text-ink md:text-[30px]">Une idée de lecture ?</h2>
+            <ul className="mt-2">
+              {genres.map(({ genre, books, total }) => (
+                <ListLine key={genre} href={`/decouvrir/listes/${genreSlug(genre)}`} title={genre} sub={total > books.length ? `${books.length} livres sur ${total}` : `${books.length} livres`} covers={books.slice(0, 5).map((b) => ({ url: b.cover, title: b.title }))} />
+              ))}
+            </ul>
           </div>
         </section>
       )}
 
-      {/* Appel final */}
-      <section className="mx-auto flex max-w-2xl flex-col items-center gap-6 px-6 py-20 text-center">
-        <h2 className="font-serif text-[30px] font-black leading-tight text-ink md:text-4xl">Ta prochaine lecture commence ici</h2>
-        <p className="max-w-md text-[14.5px] leading-relaxed text-muted">Crée ton compte, ajoute ton livre en cours et note ta première session dès ce soir.</p>
-        <Link href="/register" className="rounded-2xl bg-violet px-9 py-4 text-[15.5px] font-semibold text-cream transition-opacity hover:opacity-85">Créer mon compte gratuitement</Link>
+      {/* D'où vient Swena */}
+      <section className="relative overflow-hidden bg-[#3B1296] text-white">
+        <div aria-hidden className="absolute inset-0 bg-cover bg-[position:100%_0%] md:bg-[position:100%_30%]" style={{ backgroundImage: "linear-gradient(100deg, #3B1296 45%, rgba(59,18,150,.35)), url(/wrapped/4.webp)" }} />
+        <div className="relative mx-auto w-full max-w-5xl px-6 py-16 md:px-10 md:py-24">
+          <h2 className="font-serif text-[28px] font-black leading-[1.12] md:text-[42px]">Swena, comme un rêve</h2>
+          <div className="mt-5 flex max-w-xl flex-col gap-4 text-[15.5px] leading-relaxed text-white/90 md:text-[16.5px]">
+            <p>Swena vient de <i className="font-semibold text-white">sueño</i>, « rêve » en espagnol. Parce qu&apos;un bon livre fait exactement ça : tu l&apos;ouvres, et tu pars ailleurs.</p>
+            <p>Derrière Swena, il y a quelques jeunes qui aiment lire. On cherchait un endroit simple pour suivre nos lectures et en parler entre amis. On ne l&apos;a pas trouvé, alors on l&apos;a créé.</p>
+            <p>Le site est tout récent : il est né en juillet 2026 et on le construit sur notre temps libre. Beaucoup de nouveautés viennent des idées de ceux qui l&apos;utilisent. En arrivant maintenant, tu participes à la suite.</p>
+          </div>
+          {stats && (
+            <dl className="mt-9 grid max-w-xl grid-cols-2 gap-4 border-t border-white/25 pt-6">
+              {([[stats.completed, "lectures terminées"], [stats.pages, "pages lues"]] as [number, string][]).map(([n, l]) => (
+                <div key={l} className="flex flex-col-reverse justify-end">
+                  <dt className="mt-1.5 text-[12px] leading-tight text-white/80">{l}</dt>
+                  <dd className="font-serif text-[22px] font-black leading-none min-[400px]:text-[24px] md:text-[34px]">{n.toLocaleString("fr-FR")}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <LogoWord className="mt-10 h-auto w-[120px]" />
+        </div>
+      </section>
+
+      <section className="mx-auto flex max-w-2xl flex-col items-center px-6 py-16 text-center md:py-20">
+        <h2 className="font-serif text-[28px] font-black leading-tight text-ink md:text-4xl">Ta prochaine lecture commence ici</h2>
+        <p className="mt-3 max-w-md text-[14.5px] leading-relaxed text-muted">C&apos;est gratuit, sur téléphone et sur ordinateur.</p>
+        <Link href="/register" className={`mt-6 bg-violet text-cream ${cta}`}>Commencer</Link>
       </section>
 
       <SiteFooter />

@@ -1,6 +1,7 @@
 "use client";
 
 import { BOOK_PANEL } from "./BookSheet";
+import { ratingRange } from "../lib/books";
 
 import { useId, useState } from "react";
 import {
@@ -406,7 +407,7 @@ function RatingsTooltip({ active, payload }: any) {
   const p = payload[0].payload;
   return (
     <div className="rounded-lg border border-line bg-card px-3 py-2 text-xs font-semibold text-ink shadow-sm">
-      <span className="text-violet-deep">{p.label}</span> — {p.value} livre{p.value > 1 ? "s" : ""}
+      <span className="text-violet-deep">{p.label}</span> ({p.range}) · {p.value} livre{p.value > 1 ? "s" : ""}
     </div>
   );
 }
@@ -418,6 +419,8 @@ export function RatingsChart({ counts, average, total, onBarClick }: { counts: n
       stars,
       label: stars.toFixed(1).replace(".", ",") + "★",
       name: HALF_LABELS[i],
+      range: ratingRange(i),
+      index: i,
       value: c,
     };
   });
@@ -452,7 +455,7 @@ export function RatingsChart({ counts, average, total, onBarClick }: { counts: n
               />
               <YAxis hide domain={[0, "dataMax"]} />
               <Tooltip cursor={{ fill: "color-mix(in srgb, var(--color-violet) 10%, transparent)" }} content={<RatingsTooltip />} />
-              <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={34} className={onBarClick ? "cursor-pointer" : ""} onClick={(_, i) => onBarClick?.(i)}>
+              <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={34} className={onBarClick ? "cursor-pointer" : ""} onClick={(d: any) => onBarClick?.(d.payload.index)}>
                 {data.map((d, i) => (
                   <Cell key={i} fill={barFill(d.stars)} />
                 ))}

@@ -230,6 +230,7 @@ export function Modal({
   centered = false,
   fullscreen = false,
   above = false,
+  art,
 }: {
   open: boolean;
   onClose: () => void;
@@ -239,6 +240,8 @@ export function Modal({
   children: React.ReactNode;
   /** Sur téléphone : plein écran (recherche avec clavier), au lieu d'un panneau qui monte du bas. */
   fullscreen?: boolean;
+  /** Habillage du Wrapped : image de fond sur toute la fenêtre, texte blanc, titre seulement lu (le contenu porte le sien). */
+  art?: string;
   /** Ouverte depuis la messagerie, elle-même au-dessus de la page. */
   above?: boolean;
   /** Zone d'action ancrée en bas, hors zone de défilement (reste toujours visible). */
@@ -268,18 +271,19 @@ export function Modal({
     >
       <div
         // Hauteur bornée en dvh pour que le clavier virtuel / la barre Safari ne masquent rien.
-        className={`animate-fadeIn flex w-full max-w-md flex-col overflow-hidden bg-paper shadow-2xl sm:max-h-[88dvh] sm:rounded-3xl sm:border sm:border-line ${
+        className={`animate-fadeIn flex w-full max-w-md flex-col overflow-hidden ${art ? "relative bg-[#3B1296] bg-no-repeat text-white" : "bg-paper"} shadow-2xl sm:max-h-[88dvh] sm:rounded-3xl sm:border sm:border-line ${
           fullscreen ? "h-[100dvh] pt-[env(safe-area-inset-top)] sm:h-auto sm:pt-0" : centered ? "max-h-[80dvh] rounded-3xl border border-line" : "max-h-[90dvh] rounded-t-3xl border border-line"
         }`}
+        style={art ? { backgroundImage: `linear-gradient(180deg, rgba(59,18,150,0) 110px, #3B1296 205px), url(${art})`, backgroundSize: "100% 100%, 100% auto", backgroundPosition: "0 0, 0 -64px" } : undefined}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Corps défilant */}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-6 [touch-action:pan-y]">
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <h2 className="font-serif text-2xl font-black text-ink">{title}</h2>
+          <div className={art ? "absolute right-5 top-5" : "mb-5 flex items-center justify-between gap-3"}>
+            <h2 className={art ? "sr-only" : "font-serif text-2xl font-black text-ink"}>{title}</h2>
             <button
               onClick={onClose}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line bg-card text-ink-2 hover:text-ink"
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${art ? "border-white/25 bg-white/15 text-white" : "border-line bg-card text-ink-2 hover:text-ink"}`}
               aria-label="Fermer"
             >
               ✕
@@ -290,7 +294,7 @@ export function Modal({
 
         {/* Pied d'action ancré (sticky), toujours visible, respecte la safe-area iOS */}
         {footer && (
-          <div className="shrink-0 border-t border-line bg-paper px-6 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+          <div className={`shrink-0 ${art ? "" : "border-t border-line bg-paper"} px-6 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]`}>
             {footer}
           </div>
         )}

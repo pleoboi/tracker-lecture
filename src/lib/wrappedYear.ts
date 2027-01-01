@@ -57,7 +57,7 @@ export function wrappedYearOpen(now = new Date()): boolean {
   return now >= wrappedYearOpensAt();
 }
 
-/** Tout janvier : le Wrapped de l'année passe devant celui de décembre. */
+/** Tout janvier : le Wrapped de l'année remplace celui du mois. */
 export function wrappedYearSeason(now = new Date()): boolean {
   return now.getFullYear() === WRAPPED_YEAR + 1 && now.getMonth() === 0;
 }

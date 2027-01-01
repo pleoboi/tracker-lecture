@@ -1,203 +1,257 @@
-// Aperçus de l'appli pour la page d'accueil visiteur : des écrans réalistes (exemple), pas des icônes.
-// Les prénoms et chiffres des cartes sont des exemples ; les couvertures et citations viennent de Swena.
-import Link from "next/link";
+// Ce que Swena a de différent, pour la page d'accueil visiteur : les amis, les statistiques, le calendrier.
+// Les écrans reprennent ceux de l'appli ; les comptes et les chiffres sont inventés, les couvertures viennent de Swena.
 import type { CatalogBook } from "../lib/explore";
-import type { PublicQuote } from "../lib/publicData.server";
-
-const Cover = ({ book, className = "" }: { book?: CatalogBook; className?: string }) => (
-  <span className={`block overflow-hidden rounded-[4px] bg-violet-soft ring-1 ring-line ${className}`}>
-    {book?.cover
-      // eslint-disable-next-line @next/next/no-img-element
-      ? <img src={book.cover} alt={book.title} loading="lazy" className="h-full w-full object-cover" />
-      : null}
-  </span>
-);
-
-const card = "rounded-2xl border border-line bg-card shadow-[0_24px_50px_-28px_rgba(40,20,90,0.45)]";
-
-function Block({ kicker, title, text, cta = "Créer mon compte", flip = false, children }: { kicker: string; title: React.ReactNode; text: string; cta?: string; flip?: boolean; children: React.ReactNode }) {
-  return (
-    <section className="mx-auto grid w-full max-w-6xl items-center gap-10 px-6 py-14 md:grid-cols-2 md:gap-16 md:px-10 md:py-20">
-      <div className={flip ? "md:order-2" : ""}>
-        <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-violet-deep">{kicker}</p>
-        <h2 className="mt-3 font-serif text-[28px] font-black leading-[1.12] text-ink md:text-[40px]">{title}</h2>
-        <p className="mt-4 max-w-md text-[15px] leading-relaxed text-ink-2">{text}</p>
-        <Link href="/register" className="mt-6 inline-block text-[14px] font-semibold text-violet-deep hover:underline">{cta} →</Link>
-      </div>
-      <div className={`relative ${flip ? "md:order-1" : ""}`}>{children}</div>
-    </section>
-  );
-}
+import { BADGE_DEFS } from "../lib/badges";
+import { BOOK_PANEL } from "../lib/panel";
+import { ChampionFrost } from "./ChampionWinterVariants";
+import BookmarkBadge from "./BookmarkArt";
 
 const fr = (n: number) => n.toLocaleString("fr-FR");
 
-/** 1. Lecture en cours : progression, séance du jour, série. */
-function Reading({ book }: { book?: CatalogBook }) {
-  const week = [34, 52, 18, 61, 40, 74, 38]; // pages par jour
-  const days = ["L", "M", "M", "J", "V", "S", "D"];
-  const streak = [1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+function Head({ title, text, center = false }: { title: string; text: string; center?: boolean }) {
   return (
-    <div className="relative mx-auto h-[430px] w-full max-w-[460px]">
-      <div className={`${card} absolute left-0 top-0 w-[82%] p-5`}>
-        <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">En cours</p>
-        <div className="mt-3 flex gap-4">
-          <Cover book={book} className="aspect-[2/3] w-[84px] shrink-0" />
-          <div className="min-w-0 flex-1">
-            <p className="line-clamp-2 font-serif text-[16px] font-bold leading-tight text-ink">{book?.title ?? "Ton livre du moment"}</p>
-            <p className="mt-0.5 truncate text-[12px] text-muted">{book?.author}</p>
-            <p className="mt-4 text-[26px] font-black leading-none text-ink">63<span className="text-[14px] font-semibold text-muted"> %</span></p>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-violet-soft"><div className="h-full w-[63%] rounded-full bg-violet" /></div>
-            <p className="mt-1.5 text-[11.5px] text-muted">page 252 sur 400</p>
-          </div>
-        </div>
-        <div className="mt-4 rounded-xl bg-violet px-4 py-2.5 text-center text-[13px] font-semibold text-cream">Noter ma lecture</div>
-      </div>
+    <div className={center ? "mx-auto max-w-2xl text-center" : ""}>
+      <h2 className="font-serif text-[28px] font-black leading-[1.12] text-ink md:text-[40px]">{title}</h2>
+      <p className={`mt-3 text-[15px] leading-relaxed text-ink-2 md:text-[16px] ${center ? "mx-auto max-w-xl" : "max-w-md"}`}>{text}</p>
+    </div>
+  );
+}
 
-      <div className={`${card} absolute bottom-0 right-0 w-[60%] rotate-[2deg] p-4`}>
-        <div className="flex items-baseline justify-between">
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">Cette semaine</p>
-          <p className="text-[12px] font-semibold text-violet-deep">317 pages</p>
-        </div>
-        <div className="mt-3 flex items-end gap-2">
-          {week.map((v, i) => (
-            <div key={i} className="flex flex-1 flex-col items-center justify-end gap-1.5">
-              <div className="w-full rounded-[4px] bg-violet" style={{ height: Math.round(v * 0.95), opacity: i === 5 ? 1 : 0.55 }} />
-              <span className="text-[9.5px] font-medium text-muted">{days[i]}</span>
+const Example = () => <p className="mt-5 text-center text-[11.5px] text-muted">Exemple avec des comptes et des chiffres inventés</p>;
+
+/* ── 1. Les amis ─────────────────────────────────────────────────────────── */
+
+const FRIENDS: { day?: string; who: string; color: string; pages: number; at: number; likes: number; rating?: string; champion?: boolean }[] = [
+  { day: "Aujourd'hui", who: "Camille", color: "#723fd1", pages: 86, at: 0.58, likes: 4, champion: true },
+  { who: "Hugo", color: "#4e8c8a", pages: 41, at: 0.34, likes: 2 },
+  { who: "Jade", color: "#9b5c8f", pages: 0, at: 1, likes: 6, rating: "4.5" },
+  { day: "Hier", who: "Inès", color: "#5b6ba8", pages: 64, at: 0.81, likes: 3 },
+  { who: "Malo", color: "#8c6a4a", pages: 28, at: 0.17, likes: 1 },
+  { who: "Camille", color: "#723fd1", pages: 52, at: 0.44, likes: 5 },
+];
+
+function Activity({ books }: { books: CatalogBook[] }) {
+  return (
+    <div className="mx-auto max-w-4xl">
+      <p className="mb-3 font-serif text-[18px] font-semibold italic text-ink">Activité du club</p>
+      <ChampionFrost champion={{ name: "Camille", pages: 86 }} yesterday={{ name: "Inès", pages: 64 }} />
+      <div className="no-scrollbar -mx-6 mt-4 flex gap-3.5 overflow-x-auto px-6 pb-1 md:mx-0 md:px-0">
+        {FRIENDS.slice(0, books.length).map((f, i) => {
+          const b = books[i];
+          const page = Math.min(b.pages, Math.max(Math.round(b.pages * f.at), f.pages + 12));
+          return (
+            <div key={i} className="w-[128px] shrink-0">
+              <p className="h-5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{f.day}</p>
+              <div className="flex items-center gap-1.5">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold text-white" style={{ background: f.color }}>{f.who[0]}</span>
+                <span className="text-[12px] font-semibold text-ink">{f.who}</span>
+              </div>
+              <div className="relative mt-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={b.cover!} alt={b.title} loading="lazy" className="aspect-[3/4] w-full rounded-[4px] object-cover shadow-sm" />
+                {f.champion && (
+                  <span className="absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-violet-deep shadow-sm" title="Champion du jour">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fde68a" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 9H4.500a2.500 2.500 0 0 1 0-5H6M18 9h1.500a2.500 2.500 0 0 0 0-5H18M6 2h12v7a6 6 0 0 1-12 0zM12 15v6M7 22h10" /></svg>
+                  </span>
+                )}
+              </div>
+              <p className="mt-2 truncate text-[11px] font-semibold text-ink">{b.title}</p>
+              <p className="truncate text-[10px] text-muted">{b.author}</p>
+              <p className={`mt-1.5 text-[11px] font-semibold ${f.rating ? "text-gold" : "text-ink-2"}`}>{f.rating ? `★ ${f.rating}` : `+${f.pages} p.`}</p>
+              <div className={`mt-1.5 h-[3px] overflow-hidden rounded-full bg-line ${f.rating ? "invisible" : ""}`}><div className="h-full rounded-full bg-violet" style={{ width: `${(page / b.pages) * 100}%` }} /></div>
+              <div className="mt-1.5 flex items-center justify-between text-[10px] text-muted">
+                <span>{f.rating ? "Terminé" : `p. ${page} / ${b.pages}`}</span>
+                <span className="font-bold" style={{ color: "#e05c7a" }}>♥ {f.likes}</span>
+              </div>
             </div>
-          ))}
-        </div>
-      </div>
-
-      <div className={`${card} absolute bottom-3 left-0 w-[38%] -rotate-[3deg] p-4`}>
-        <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">Série</p>
-        <p className="mt-1 text-[24px] font-black leading-none text-ink">12 <span className="text-[13px] font-semibold text-muted">jours</span></p>
-        <div className="mt-3 grid grid-cols-7 gap-1">
-          {streak.map((on, i) => <span key={i} className={`aspect-square rounded-[3px] ${on ? "bg-violet" : "bg-violet-soft"}`} />)}
-        </div>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-/** 2. Statistiques de l'année. */
+const CHAMPION_STEPS = [
+  ["Tu lis", "Après ta lecture, tu notes la page où tu t'es arrêté. Ça prend quelques secondes."],
+  ["Tu passes devant", "Celui ou celle qui a lu le plus de pages dans la journée devient champion du jour."],
+  ["On recommence demain", "Les compteurs repartent à zéro chaque jour, et tes trophées restent dans tes statistiques."],
+];
+
+/* ── 2. Les statistiques ─────────────────────────────────────────────────── */
+
+const MONTHS = ["Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Aoû", "Sep", "Oct", "Nov", "Déc"];
+const PAGES = [1180, 1020, 1340, 1260, 980, 1410, 1650, 1720, 1130, 1060, 940, 1130]; // 14 820 au total
+const BOOKS = [3, 3, 4, 3, 2, 4, 5, 5, 3, 3, 2, 4]; // 41 au total
+
+function Curve({ title, data, max, ticks, id }: { title: string; data: number[]; max: number; ticks: number[]; id: string }) {
+  const L = 34, R = 314, T = 10, B = 120;
+  const pt = data.map((v, i) => [L + (i * (R - L)) / 11, B - (v / max) * (B - T)] as const);
+  const r = (n: number) => Math.round(n * 10) / 10;
+  const line = pt.map(([x, y], i) => {
+    if (!i) return `M${r(x)} ${r(y)}`;
+    const [px, py] = pt[i - 1], m = (px + x) / 2;
+    return `C${r(m)} ${r(py)} ${r(m)} ${r(y)} ${r(x)} ${r(y)}`;
+  }).join("");
+  return (
+    <div className={`${BOOK_PANEL} min-w-0 p-4`}>
+      <p className="font-serif text-[15px] font-medium text-ink">{title}</p>
+      <svg viewBox="0 0 326 140" className="mt-2 w-full" role="img" aria-label={`${title}, mois par mois`}>
+        <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--color-violet)" stopOpacity=".28" /><stop offset="1" stopColor="var(--color-violet)" stopOpacity="0" /></linearGradient></defs>
+        {[0, ...ticks].map((t) => {
+          const y = B - (t / max) * (B - T);
+          return <g key={t}><line x1={L} x2={R} y1={y} y2={y} stroke="var(--color-line)" /><text x={L - 7} y={y + 3} textAnchor="end" fontSize="9" fill="var(--color-muted)">{t ? fr(t) : ""}</text></g>;
+        })}
+        <path d={`${line}L${R} ${B}L${L} ${B}Z`} fill={`url(#${id})`} />
+        <path d={line} fill="none" stroke="var(--color-violet)" strokeWidth="2.4" strokeLinecap="round" />
+        {MONTHS.map((m, i) => <text key={m} x={pt[i][0]} y={135} textAnchor="middle" fontSize="8.5" fill="var(--color-muted)">{m}</text>)}
+      </svg>
+    </div>
+  );
+}
+
 function Stats() {
-  const months = [3, 5, 2, 6, 4, 7, 3, 5, 6, 2, 4, 3];
-  const genres: [string, number][] = [["Thriller", 36], ["Roman", 27], ["Fantasy", 19], ["Histoire", 12]];
+  const tiles = [["Pages lues", fr(14820), ""], ["Livres lus", "41", ""], ["Moyenne / jour", "41", "pages"], ["Journée record", "186", "pages"]];
   return (
-    <div className={`${card} mx-auto w-full max-w-[470px] p-6`}>
-      <div className="flex items-baseline justify-between">
-        <p className="font-serif text-[18px] font-bold text-ink">Ton année en lecture</p>
-        <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">2026</span>
-      </div>
-      <div className="mt-5 grid grid-cols-3 gap-3">
-        {[["34", "livres terminés"], ["11\u00a0240", "pages lues"], ["4,1", "note moyenne"]].map(([n, l]) => (
-          <div key={l} className="rounded-xl bg-violet-soft/60 px-3 py-3">
-            <p className="text-[22px] font-black leading-none text-ink">{n}</p>
-            <p className="mt-1.5 text-[11px] leading-tight text-muted">{l}</p>
+    <div className="mx-auto flex max-w-4xl flex-col gap-5">
+      <div className="grid grid-cols-2 gap-x-5 gap-y-5 md:grid-cols-4">
+        {tiles.map(([l, n, u]) => (
+          <div key={l} className={`${BOOK_PANEL} px-4 py-3.5`}>
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{l}</p>
+            <p className="mt-1 whitespace-nowrap font-serif text-[24px] font-black leading-tight text-ink">{n}{u && <span className="ml-1 text-[12px] font-medium text-muted">{u}</span>}</p>
           </div>
         ))}
       </div>
-      <p className="mt-6 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">Livres terminés par mois</p>
-      <div className="mt-2 flex h-[84px] items-end gap-1.5">
-        {months.map((v, i) => <div key={i} className="flex-1 rounded-t-[4px] bg-violet" style={{ height: `${(v / 7) * 100}%`, opacity: 0.35 + (v / 7) * 0.65 }} />)}
-      </div>
-      <div className="mt-1 flex justify-between text-[9.5px] font-medium text-muted"><span>janv.</span><span>juin</span><span>déc.</span></div>
-      <p className="mt-6 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">Genres préférés</p>
-      <ul className="mt-2.5 flex flex-col gap-2.5">
-        {genres.map(([g, p]) => (
-          <li key={g} className="flex items-center gap-3 text-[12.5px]">
-            <span className="w-[68px] shrink-0 font-medium text-ink">{g}</span>
-            <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-violet-soft"><span className="block h-full rounded-full bg-violet" style={{ width: `${p * 2.4}%` }} /></span>
-            <span className="w-8 text-right text-muted">{p} %</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** 3. Le club : fil d'activité et champion du jour. */
-function Club({ books }: { books: CatalogBook[] }) {
-  const feed = [
-    { who: "Léa", what: "a terminé", note: "★★★★★", b: books[0] },
-    { who: "Hugo", what: "a lu 48 pages de", note: "", b: books[1] },
-    { who: "Inès", what: "a commencé", note: "", b: books[2] },
-  ];
-  return (
-    <div className="relative mx-auto h-[470px] w-full max-w-[460px]">
-      <div className={`${card} absolute left-0 top-0 w-[92%] p-5`}>
-        <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">Activité de tes amis</p>
-        <ul className="mt-3 flex flex-col divide-y divide-line/70">
-          {feed.map((f) => (
-            <li key={f.who} className="flex items-center gap-3 py-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet text-[13px] font-bold text-cream">{f.who[0]}</span>
-              <p className="min-w-0 flex-1 text-[12.5px] leading-snug text-ink-2">
-                <span className="font-semibold text-ink">{f.who}</span> {f.what} <span className="font-semibold text-ink">{f.b?.title}</span>
-                {f.note && <span className="ml-1 text-violet">{f.note}</span>}
-              </p>
-              <Cover book={f.b} className="aspect-[2/3] w-9 shrink-0" />
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className={`${card} absolute bottom-0 right-0 w-[62%] rotate-[2deg] p-4`}>
-        <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">Champion du jour</p>
-        <div className="mt-3 flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-violet text-[15px] font-bold text-cream">C</span>
-          <div>
-            <p className="text-[14px] font-bold text-ink">Camille</p>
-            <p className="text-[12px] text-muted">64 pages aujourd&apos;hui</p>
+      <div className={`${BOOK_PANEL} p-4`}>
+        <div className="flex items-center gap-3.5">
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-ink/70 bg-violet text-cream">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden><path d="M12 3C9 6.500 8.500 9.500 10.500 12.500C8.500 12 7.500 10 8.500 8C5.500 11 5 16.500 8.500 19.500C9.500 20.500 10.800 21 12 21C15.500 21 19 17.500 19 14C19 11 17 9 15 8C16 10.500 14.500 12.500 13 12C14.500 9 14 5.500 12 3Z" /></svg>
+          </span>
+          <div className="flex-1">
+            <p className="text-[10.5px] font-bold uppercase tracking-wide text-muted">Série en cours</p>
+            <p className="font-serif text-3xl font-bold leading-none text-ink">34 <span className="text-sm font-semibold text-muted">jours</span></p>
+          </div>
+          <div className="text-right">
+            <p className="text-[10.5px] font-bold uppercase tracking-wide text-muted">Record</p>
+            <p className="font-serif text-2xl font-bold leading-none text-ink">96 <span className="text-xs font-semibold text-muted">j.</span></p>
           </div>
         </div>
-        <div className="mt-4 flex items-end gap-1.5">
-          {[["2", 56], ["1", 80], ["3", 40]].map(([r, h]) => (
-            <div key={r} className="flex flex-1 items-end justify-center rounded-t-[6px] bg-violet-soft pb-1.5 text-[12px] font-bold text-violet-deep" style={{ height: Number(h) }}>{r}</div>
-          ))}
+        <div className="mt-3.5 flex gap-1" aria-hidden>
+          {Array.from({ length: 14 }, (_, i) => <span key={i} className={`h-6 flex-1 rounded-[4px] border ${i < 13 ? "border-violet-deep/60 bg-violet" : "border-dashed border-ink/60"}`} />)}
         </div>
+        <p className="mt-3 text-[12.5px] text-muted">Chaque jour où tu lis allonge ta série. Quelques pages suffisent pour la garder.</p>
+      </div>
+      <div className="grid gap-5 md:grid-cols-2">
+        <Curve id="landing-pages" title="Pages lues" data={PAGES} max={1800} ticks={[900, 1800]} />
+        <Curve id="landing-livres" title="Livres lus" data={BOOKS} max={6} ticks={[3, 6]} />
       </div>
     </div>
   );
 }
 
-/** 4. Citations : celles que les membres ont rendues publiques (sans leur nom). */
-function Quotes({ quotes }: { quotes: PublicQuote[] }) {
-  const tilt = ["-rotate-[1.5deg]", "rotate-[1deg] md:translate-x-6", "-rotate-[0.5deg] md:-translate-x-2"];
+/* ── 3. Le calendrier ────────────────────────────────────────────────────── */
+
+/** Octobre 2026 commence un jeudi. Livre lu chaque jour (numéro), null = pas de lecture. */
+const OCTOBER: (number | null)[] = [0, 0, 0, 0, 1, 1, 1, null, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, null, 3, 4, 4, 4, 4, 5, 5, 5, 5, 5];
+const TWO_BOOKS = 15; // ce jour-là, deux livres : le deuxième dépasse derrière
+
+function Calendar({ books }: { books: CatalogBook[] }) {
+  const img = (i: number, cls = "") => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={books[i].cover!} alt="" loading="lazy" className={`absolute inset-0 h-full w-full rounded-[3px] object-cover shadow-md ${cls}`} />
+  );
   return (
-    <div className="mx-auto flex w-full max-w-[470px] flex-col gap-4">
-      {quotes.map((q, i) => (
-        <figure key={q.id} className={`${card} ${tilt[i % 3]} p-6`}>
-          <svg viewBox="0 0 24 24" className="h-5 w-5 text-violet" fill="currentColor" aria-hidden><path d="M7.2 6C4.9 7.2 3.5 9.4 3.5 12.300V18h6v-6H6.600c.1-1.8 1.1-3.1 2.6-3.800L7.2 6zm9.5 0c-2.3 1.2-3.7 3.4-3.7 6.300V18h6v-6h-2.900c.1-1.8 1.1-3.1 2.6-3.800L16.7 6z" /></svg>
-          <blockquote className="mt-2 font-serif text-[16.5px] leading-relaxed text-ink">{q.body}</blockquote>
-          <figcaption className="mt-4 flex items-center gap-3 border-t border-line/70 pt-3 text-[12px] text-muted">
-            {q.cover
-              // eslint-disable-next-line @next/next/no-img-element
-              ? <img src={q.cover} alt="" className="h-10 w-7 rounded-[3px] object-cover ring-1 ring-line" />
-              : null}
-            <span className="min-w-0"><span className="block truncate font-semibold text-ink">{q.book}</span>{q.author ? `${q.author}` : ""}{q.page ? ` · p. ${q.page}` : ""}</span>
-          </figcaption>
-        </figure>
-      ))}
+    <div className="mx-auto w-full max-w-[460px] rounded-3xl border border-line bg-paper p-4 shadow-[0_24px_50px_-28px_rgba(40,20,90,0.45)]" role="img" aria-label="Calendrier d'octobre 2026 : la couverture du livre lu chaque jour">
+      <p className="text-center font-serif text-[17px] font-semibold text-ink">Octobre 2026</p>
+      <p className="text-center text-[11.5px] text-muted">29 jours de lecture · 6 livres</p>
+      <div className="mt-3 grid grid-cols-7 gap-1.5">
+        {["L", "M", "M", "J", "V", "S", "D"].map((d, i) => <span key={i} className="text-center text-[10px] font-bold text-muted">{d}</span>)}
+        {[0, 1, 2].map((i) => <span key={`v${i}`} />)}
+        {OCTOBER.map((b, i) => (
+          <div key={i} className={`relative isolate aspect-[2/3] ${b === null ? "rounded-md bg-card/70" : ""} ${i + 1 === TWO_BOOKS ? "z-10" : ""}`}>
+            {i + 1 === TWO_BOOKS && img(3, "origin-bottom-left translate-x-[3px] rotate-[8deg] -z-10")}
+            {b !== null && img(b)}
+            {b !== null && <span className="absolute inset-x-0 bottom-0 h-6 rounded-b-[3px] bg-gradient-to-t from-black/75 to-transparent" />}
+            <span className={`absolute bottom-1 left-1 font-serif text-[12px] font-black leading-none ${b === null ? "text-muted" : "text-white"}`}>{i + 1}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
-export default function LandingShowcase({ books, quotes }: { books: CatalogBook[]; quotes: PublicQuote[] }) {
+/* ── 4. Le reste ─────────────────────────────────────────────────────────── */
+
+const MORE: [string, string][] = [
+  ["Objectifs", "Choisis un nombre de livres ou de pages pour l'année et suis ton avance."],
+  ["Clubs et messages", "Lisez le même livre à plusieurs et parlez-en au fil des pages."],
+  ["Avis et citations", "Note tes livres au dixième près et garde les phrases qui t'ont marqué."],
+  ["Manga", "Un espace à part pour ta mangathèque, tes tomes et tes chapitres."],
+  ["Import facile", "Récupère ton historique Goodreads ou scanne le code-barres d'un livre."],
+  ["Wrapped", "En janvier, toute ton année de lecture racontée en images."],
+];
+
+export default function LandingShowcase({ books }: { books: CatalogBook[] }) {
+  const badges = [1, 2, 3].flatMap((t) => BADGE_DEFS.filter((d) => d.tier === t && !d.isSpecial && !d.startDate).slice(t, t + 1));
+  const wrap = "mx-auto w-full max-w-6xl px-6 py-14 md:px-10 md:py-20";
   return (
     <>
-      <Block kicker="Ta lecture" title={<>Chaque session compte,<br />chaque page se voit.</>} text="Note où tu t'es arrêté, vois ta progression avancer et garde ta série de jours de lecture. Une minute après avoir refermé ton livre, c'est enregistré.">
-        <Reading book={books[0]} />
-      </Block>
-      <Block flip kicker="Tes statistiques" title={<>Ton année de lecture,<br />en un coup d&apos;œil.</>} text="Livres terminés, pages, rythme mois par mois, genres préférés, note moyenne : tout se calcule tout seul, au fil de tes sessions. Et chaque année, ton récapitulatif.">
-        <Stats />
-      </Block>
-      <Block kicker="Ton club" title={<>Lis avec tes amis,<br />pas seul dans ton coin.</>} text="Suis tes amis, vois ce qu'ils lisent, comparez vos pages et gagnez la place de champion du jour. Messages, clubs de lecture et défis sont déjà là.">
-        <Club books={books.slice(1, 4)} />
-      </Block>
-      {quotes.length > 0 && (
-        <Block flip kicker="Tes citations" title={<>Garde les phrases<br />qui t&apos;ont marqué.</>} text="Note un passage avec sa page, choisis de le garder pour toi ou de le partager. Les citations des membres se parcourent livre par livre." cta="Rejoindre Swena">
-          <Quotes quotes={quotes} />
-        </Block>
+      {books.length >= 6 && (
+        <section className="border-t border-line">
+          <div className={wrap}>
+            <Head center title="Lis avec tes amis" text="Tu vois ce que tes amis lisent, où ils en sont et ce qu'ils en pensent. Tu peux aimer, commenter et te comparer à eux, tous les jours." />
+            <div className="mt-9"><Activity books={books.slice(0, 6)} /></div>
+            <div className="mx-auto mt-10 max-w-4xl">
+              <h3 className="font-serif text-[20px] font-extrabold text-ink">Le champion du jour, comment ça marche ?</h3>
+              <ol className="mt-4 grid gap-4 md:grid-cols-3 md:gap-6">
+                {CHAMPION_STEPS.map(([t, d], i) => (
+                  <li key={t} className="flex gap-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet text-[14px] font-bold text-white">{i + 1}</span>
+                    <div><p className="text-[14.5px] font-bold text-ink">{t}</p><p className="mt-0.5 text-[13.5px] leading-relaxed text-ink-2">{d}</p></div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <Example />
+          </div>
+        </section>
       )}
+
+      <section className="border-t border-line bg-violet-soft/40">
+        <div className={wrap}>
+          <Head center title="Regarde ta lecture en chiffres" text="Pages, livres, rythme, records et série de jours : tes statistiques se calculent toutes seules dès que tu notes une lecture." />
+          <div className="mt-9"><Stats /></div>
+          <Example />
+        </div>
+      </section>
+
+      {books.length >= 12 && (
+        <section className="border-t border-line">
+          <div className={`${wrap} grid items-center gap-9 md:grid-cols-2 md:gap-14`}>
+            <Head title="Chaque jour de lecture a sa couverture" text="Le calendrier se remplit avec les livres que tu lis. D'un coup d'œil, tu revois ton mois, tes longues soirées et le livre que tu as dévoré en trois jours." />
+            <Calendar books={books.slice(6, 12)} />
+          </div>
+        </section>
+      )}
+
+      <section className="border-t border-line">
+        <div className={`${wrap} grid items-center gap-10 md:grid-cols-[2fr_3fr] md:gap-14`}>
+          <div className="text-center md:text-left">
+            <h2 className="font-serif text-[26px] font-black leading-[1.12] text-ink md:text-[34px]">Des badges à débloquer</h2>
+            <p className="mt-3 text-[15px] leading-relaxed text-ink-2">Chaque étape de ta vie de lecteur débloque un marque-page illustré par une œuvre d&apos;art.</p>
+            <div className="mt-6 flex justify-center gap-5 md:justify-start">
+              {badges.map((d) => <div key={d.id} className="w-[86px] text-center"><div className="flex justify-center"><BookmarkBadge def={d} unlocked size={92} /></div><p className="mt-2 text-[11.5px] font-semibold text-ink">{d.name}</p></div>)}
+            </div>
+          </div>
+          <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+            {MORE.map(([t, d]) => (
+              <div key={t} className="border-l-2 border-violet pl-4">
+                <dt className="font-serif text-[16px] font-bold text-ink">{t}</dt>
+                <dd className="mt-0.5 text-[13.5px] leading-relaxed text-ink-2">{d}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
     </>
   );
 }

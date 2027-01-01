@@ -13,6 +13,7 @@ import {
   RatingsChart,
   type FriendLine,
 } from "../../components/DashboardWidgets";
+import { ratingBucket, ratingRange } from "../../lib/books";
 import { DateRangePicker, buildRange, DEFAULT_RANGE, type DateRange } from "../../components/DateRangePicker";
 import PodiumModal from "../../components/PodiumModal";
 import ReadingStreak from "../../components/ReadingStreak";
@@ -362,7 +363,7 @@ export default function DashboardPage() {
   let ratingSum = 0, ratedCount = 0;
   books.forEach((b) => {
     const r = b.rating || 0;
-    if (r > 0) { ratingCounts[Math.min(9, Math.max(0, Math.round(r * 2) - 1))]++; ratingSum += r; ratedCount++; }
+    if (r > 0) { ratingCounts[ratingBucket(r)]++; ratingSum += r; ratedCount++; }
   });
   const ratingAvg = ratedCount > 0 ? ratingSum / ratedCount : 0;
 
@@ -590,7 +591,7 @@ export default function DashboardPage() {
           )}
 
           <RatingsChart counts={ratingCounts} average={ratingAvg} total={ratedCount}
-            onBarClick={(i) => pick(`Notés ${((i + 1) / 2).toFixed(1).replace(".", ",")} / 5`, books.filter((b) => (b.rating ?? 0) > 0 && Math.min(9, Math.max(0, Math.round((b.rating ?? 0) * 2) - 1)) === i))} />
+            onBarClick={(i) => pick(`Notés ${ratingRange(i)}`, books.filter((b) => (b.rating ?? 0) > 0 && ratingBucket(b.rating ?? 0) === i))} />
           <PaperStats books={books} onPick={pick} />
 
           {showDeepAnalysis ? (

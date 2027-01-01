@@ -1,5 +1,14 @@
 import type { Book, ReadingLog } from "./types";
 
+/** Barre de la répartition des notes (0 = ½ … 9 = 5) : chaque barre va jusqu'à sa note, 5 = de 4,6 à 5. */
+export const ratingBucket = (r: number) => Math.min(9, Math.max(0, Math.ceil(r * 2 - 1e-6) - 1));
+
+/** « de 4,6 à 5 » pour la barre 9. */
+export function ratingRange(i: number): string {
+  const f = (n: number) => String(Math.round(n * 10) / 10).replace(".", ",");
+  return `de ${f(i / 2 + 0.1)} à ${f((i + 1) / 2)}`;
+}
+
 const SPINE_COLORS = [
   "var(--color-spine-1)",
   "var(--color-spine-2)",

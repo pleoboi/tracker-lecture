@@ -31,7 +31,7 @@ import { splitAuthors, authorHref } from "../../../lib/authors";
 import { tagBookSeries } from "../../../lib/seriesTag";
 import { CANONICAL_GENRES, normalizeGenres } from "../../../lib/genres";
 import { isAdminUser } from "../../../lib/admins";
-import RatingEvolutionChart from "../../../components/RatingEvolutionChart";
+import RatingCompare from "../../../components/RatingCompare";
 import { useMemberReading, memberStatus, MemberReadingCard, MemberReadingOverview, MemberReadingShared } from "../../../components/MemberReading";
 
 const GENRES: string[] = [...CANONICAL_GENRES];
@@ -1172,12 +1172,11 @@ export default function BookDetailPage() {
               </div>
             )}
 
-            {/* Graphique évolution des notes : seulement pour ceux qui notent au fil de la lecture */}
-            {ratingHistory.length > 0 && (
-              <div className="border-t border-line pt-3">
-                <RatingEvolutionChart history={ratingHistory} currentProgress={activeBook!.progress} />
-              </div>
-            )}
+            {/* Évolution des notes, la mienne et celle d'un autre lecteur, en pourcentage du livre */}
+            <RatingCompare
+              mine={{ rating: activeBook!.rating || null, status: activeBook!.status, pages: activeBook!.pages, history: ratingHistory }}
+              members={memberActivity}
+            />
 
             {/* Historique des lectures : relectures archivées puis la lecture actuelle, dans l'ordre */}
             {(() => {

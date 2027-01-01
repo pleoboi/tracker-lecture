@@ -992,7 +992,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user?.id || typeof window === "undefined") return;
     const today = new Date();
-    // En janvier, celui de l'année passe devant (celui de décembre reste sur l'accueil)
+    // En janvier, celui de l'année prend sa place
     if (wrappedYearSeason(today)) return;
     if (today.getDate() > 7) return;
     const prevMonthDate = new Date(today.getFullYear(), today.getMonth() - 1, 1);

@@ -17,7 +17,7 @@ export function SiteHeader({ current }: { current?: "login" | "register" | "faq"
   return (
     <header className="sticky top-0 z-50 border-b border-line bg-paper" style={{ paddingTop: "var(--sat)" }}>
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 min-[420px]:px-5 md:gap-4 md:px-10">
-        <Link href="/" aria-label="Swena, accueil" className="shrink-0">
+        <Link href="/" aria-label="Swena, accueil" className={`shrink-0 ${current === "home" ? "logo-on-scroll" : ""}`}>
           <SwenaWordmark className="h-[18px] w-auto min-[400px]:h-[22px] min-[430px]:h-[26px] md:h-8" />
         </Link>
 

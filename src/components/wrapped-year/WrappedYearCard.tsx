@@ -22,12 +22,12 @@ export default function WrappedYearCard({ className = "" }: { className?: string
 
   if (!open) return null;
   return (
-    <Link href={WRAPPED_YEAR_PATH} className={`relative block overflow-hidden rounded-2xl bg-[#5A1DCA] p-5 text-white shadow-md transition-transform active:scale-[0.99] ${className}`}>
-      <span aria-hidden className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: "linear-gradient(90deg, rgba(34,10,92,.72), rgba(34,10,92,.25)), url(/wrapped/4.webp)" }} />
-      <span className="relative flex items-center gap-4">
-        <span className="min-w-0 flex-1">
-          <span className="block font-serif text-[20px] font-black leading-tight">Ton Wrapped {WRAPPED_YEAR}</span>
-          <span className="mt-0.5 block text-[13px] font-medium text-white/85">Ton année de lecture est prête</span>
+    <Link href={WRAPPED_YEAR_PATH} className={`relative block overflow-hidden rounded-2xl bg-[#3B1296] bg-cover bg-[position:100%_0%] px-5 pb-5 pt-4 text-white shadow-md transition-transform active:scale-[0.99] ${className}`} style={{ backgroundImage: "url(/wrapped/4.webp)" }}>
+      <span className="flex items-end justify-between gap-3">
+        <span className="min-w-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/wrapped/wrapped.webp" alt="Ton Wrapped" className="block h-auto w-[118px] brightness-0 invert" />
+          <span className="-ml-0.5 mt-1 block font-serif text-[62px] font-extrabold leading-[0.9] tracking-[-0.06em]">{WRAPPED_YEAR}</span>
         </span>
         <span className="shrink-0 rounded-full bg-[#E9ECEF] px-4 py-2 text-[13px] font-bold text-[#1C1720]">Découvrir</span>
       </span>

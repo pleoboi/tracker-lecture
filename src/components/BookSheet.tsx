@@ -8,8 +8,7 @@ import { Modal } from "./ui";
  * Cadre des blocs de statistiques : une feuille encadrée posée sur deux autres
  * (pile de pages), l'équivalent « livre » du cadre BD des stats manga.
  */
-export const BOOK_PANEL =
-  "rounded-xl border border-ink/70 bg-card shadow-[4px_4px_0_-1px_var(--color-card),4px_4px_0_0_color-mix(in_srgb,var(--color-ink)_28%,transparent),8px_8px_0_-1px_var(--color-card),8px_8px_0_0_color-mix(in_srgb,var(--color-ink)_14%,transparent)]";
+export { BOOK_PANEL } from "../lib/panel";
 
 export type SheetState = { title: string; books: Book[] } | null;
 export type PickFn = (title: string, books: Book[]) => void;

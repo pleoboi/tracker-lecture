@@ -659,3 +659,16 @@ html.admin {
 @layer base {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { max-width: 100%; }
 }
+
+/* Comparaison des notes : moi, et le lecteur choisi (couleurs vérifiées pour les daltoniens) */
+.rating-compare { --compare-me: #723fd1; --compare-other: #d1611a; }
+html.dark .rating-compare { --compare-me: #9a74ea; --compare-other: #d9702b; }
+
+/* Graphiques : pas de cadre noir après un clic (au clavier, l'infobulle montre déjà la barre choisie) */
+.recharts-wrapper, .recharts-wrapper *:focus, .recharts-wrapper *:focus-visible { outline: none !important; }
+
+/* Page d'accueil visiteur : le logo est déjà en grand en haut, celui de l'en-tête apparaît en descendant */
+@supports (animation-timeline: scroll()) {
+  .logo-on-scroll { animation: logoOnScroll linear both; animation-timeline: scroll(root); animation-range: 120px 240px; }
+}
+@keyframes logoOnScroll { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }

@@ -22,6 +22,8 @@ import FriendsQuotes from "../../components/FriendsQuotes";
 import { isHtmlNote, noteToHtml } from "../../lib/noteHtml";
 import WrappedStory, { IconGlyph } from "../../components/WrappedStory";
 import WrappedYearCard from "../../components/wrapped-year/WrappedYearCard";
+import YearGoals from "../../components/YearGoals";
+import { wrappedYearSeason } from "../../lib/wrappedYear";
 import { getMonthlyWrapped, type WrappedStats } from "../../lib/wrapped";
 import { notifyUser } from "../../lib/push.client";
 import HomeSuggestions from "../../components/HomeSuggestions";
@@ -64,21 +66,6 @@ function clearSessionCache(key: string) {
   try {
     sessionStorage.removeItem(key);
   } catch { /* ignore */ }
-}
-
-// Phrases d'accroche Swena : une par jour, et celle du soir après 21 h
-const TAGLINES = [
-  "Chaque page ouvre un monde.",
-  "Cultive ton imaginaire.",
-  "L'évasion au quotidien.",
-  "Le plaisir de tourner la page.",
-  "Des histoires plein la tête.",
-];
-function tagline() {
-  const now = new Date();
-  if (now.getHours() >= 21 || now.getHours() < 5) return "Encore une page avant de dormir.";
-  const day = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 86400000);
-  return TAGLINES[day % TAGLINES.length];
 }
 
 function greeting() {
@@ -144,6 +131,14 @@ export default function AccueilPage() {
   // Wrapped du mois précédent — teaser cliquable sur l'accueil
   const [wrapped, setWrapped] = useState<WrappedStats | null>(null);
   const [showWrapped, setShowWrapped] = useState(false);
+  const [yearSeason, setYearSeason] = useState(false);
+  useEffect(() => {
+    const check = () => setYearSeason(wrappedYearSeason());
+    check();
+    // L'app reste souvent ouverte en arrière-plan d'un jour à l'autre
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, []);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   // Members
@@ -779,7 +774,6 @@ export default function AccueilPage() {
           <h1 className="font-serif text-[2rem] font-black leading-tight text-ink">
             {greeting()}{displayName ? `, ${displayName}` : ""}
           </h1>
-          <p className="text-[15px] font-medium italic text-ink-2">{tagline()}</p>
         </div>
         {/* CTA desktop uniquement (mobile = bouton + dans la nav) */}
         <div className="hidden gap-2 md:flex">
@@ -816,7 +810,7 @@ export default function AccueilPage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <h2 className="font-serif text-lg font-semibold italic text-ink">En cours</h2>
-              <span className="font-sans text-sm text-muted">({reading.length})</span>
+              <span className="font-sans text-sm text-muted">{reading.length}</span>
             </div>
             <Link href="/bibliotheque" className="text-[11px] font-semibold text-violet-deep transition-opacity hover:opacity-70">
               Bibliothèque →
@@ -934,8 +928,8 @@ export default function AccueilPage() {
       {/* Citations partagées par les amis */}
       {userId && <FriendsQuotes userId={userId} />}
 
-      {/* Wrapped du mois précédent */}
-      {wrapped && (
+      {/* Wrapped du mois précédent (en janvier, celui de l'année prend sa place) */}
+      {wrapped && !yearSeason && (
         <section className="reveal flex flex-col gap-3" style={{ "--delay": "0.2s" } as React.CSSProperties}>
           <button
             onClick={() => setShowWrapped(true)}
@@ -1217,6 +1211,7 @@ export default function AccueilPage() {
 
       {likersOf && <Likers {...likersOf} me={userId} above onClose={() => setLikersOf(null)} />}
       {userId && <CollectorReminder userId={userId} />}
+      {userId && <YearGoals userId={userId} />}
       <Lightbox src={lightboxUrl} onClose={() => setLightboxUrl(null)} />
     </div>
   );
@@ -1287,6 +1282,7 @@ function ActivityCarouselItem({
     ? (children: React.ReactNode) => <Link href={`/membre/${log.user_id}`} className="flex items-center gap-1.5 overflow-hidden">{children}</Link>
     : (children: React.ReactNode) => <div className="flex items-center gap-1.5 overflow-hidden">{children}</div>;
 
+  const showPage = log.eventType !== "start" && !log.isCompletion && (log.bookPages ?? 0) > 0 && log.end_page > 0;
   const hasReview = !!log.bookReview;
   const hasSessionText = (log.allNotes?.length ?? 0) > 0 || !!log.session_notes;
   const hasSessionPhoto = (log.allPhotos?.length ?? 0) > 0 || !!log.session_photo_url;
@@ -1295,6 +1291,14 @@ function ActivityCarouselItem({
 
   return (
     <div className="flex w-[128px] shrink-0 flex-col gap-2">
+      {/* Qui lit : la première chose qu'on voit */}
+      {avatarLink(
+        <>
+          <AvatarImg url={log.memberAvatar} name={log.memberName} className="h-6 w-6 shrink-0 text-[9px]" />
+          <span className="truncate text-[12px] font-semibold text-ink">{log.memberName}</span>
+        </>
+      )}
+
       {/* Couverture cliquable */}
       <Link
         href={`/livre/${log.book_id}`}
@@ -1384,28 +1388,20 @@ function ActivityCarouselItem({
       </div>
 
       {/* Barre de progression — sessions de lecture uniquement */}
-      {log.eventType !== "start" && !log.isCompletion && (log.bookPages ?? 0) > 0 && log.end_page > 0 && (
-        <div className="flex flex-col gap-0.5">
+      {showPage && (
+        <div>
           <div className="h-[3px] w-full overflow-hidden rounded-full bg-line">
             <div
               className="h-full rounded-full bg-violet"
               style={{ width: `${Math.min(100, (log.end_page / log.bookPages!) * 100)}%` }}
             />
           </div>
-          <p className="text-[8.5px] text-muted">
-            p.{log.end_page} / {log.bookPages}
-          </p>
         </div>
       )}
 
-      {/* Avatar + pseudo + like : calé en bas de la carte, pour que les cœurs soient tous alignés */}
+      {/* Page atteinte + like : calé en bas de la carte, pour que les cœurs soient tous alignés */}
       <div className="mt-auto flex h-[18px] items-center justify-between gap-1">
-        {avatarLink(
-          <>
-            <AvatarImg url={log.memberAvatar} name={log.memberName} className="h-4 w-4 shrink-0 text-[7px]" />
-            <span className="truncate text-[10px] font-medium text-muted">{log.memberName}</span>
-          </>
-        )}
+        <span className="truncate text-[10px] text-muted">{showPage ? `p. ${log.end_page} / ${log.bookPages}` : ""}</span>
         {/* Le cœur aime ou n'aime plus ; le chiffre montre qui a aimé. Sur sa propre activité, tout ouvre la liste. */}
         {log.eventType !== "start" && (own ? count > 0 : true) && (
           <div className="flex shrink-0 items-center" style={own || likeData?.liked ? { color: "#e05c7a" } : undefined}>

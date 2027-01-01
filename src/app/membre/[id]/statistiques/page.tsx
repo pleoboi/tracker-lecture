@@ -6,7 +6,7 @@ import { supabase } from "../../../../lib/supabase";
 import { maskPrivateSessions } from "../../../../lib/privacy";
 import { useAuth } from "../../../../lib/auth-context";
 import type { Book, ReadingLog } from "../../../../lib/types";
-import { isCompleted } from "../../../../lib/books";
+import { isCompleted, ratingBucket } from "../../../../lib/books";
 import { ObjectiveChart, RatingsChart } from "../../../../components/DashboardWidgets";
 import {
   GenreBreakdown,
@@ -90,8 +90,7 @@ export default function MemberStatistiquesPage() {
   completed.forEach((b) => {
     const r = b.rating || 0;
     if (r > 0) {
-      const bucket = Math.min(9, Math.max(0, Math.round(r * 2) - 1));
-      ratingCounts[bucket] += 1;
+      ratingCounts[ratingBucket(r)] += 1;
       ratingSum += r;
       ratedCount += 1;
     }
